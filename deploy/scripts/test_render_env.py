@@ -9,9 +9,9 @@ import render_env  # noqa: E402
 
 DIGEST = "sha256:" + "ab" * 32
 APP_SECRETS = {"DB_APP_PASSWORD": "app-pw"}
-DB_SECRETS = {"DB_OWNER_PASSWORD": "owner-pw", "DB_APP_PASSWORD": "app-pw",
+DB_SECRETS = {"DB_OWNER_PASSWORD": "owner-pw", "DB_APP_PASSWORD": "app-pw", "DB_MONITOR_PASSWORD": "mon-pw",
               "S3_ACCESS_KEY": "ak", "S3_SECRET_KEY": "sk"}
-OPS_SECRETS = {"NTFY_TOPIC": "topic", "GRAFANA_ADMIN_USER": "admin", "GRAFANA_ADMIN_PASSWORD": "gpw"}
+OPS_SECRETS = {"NTFY_TOPIC": "topic", "GRAFANA_ADMIN_USER": "ops-admin", "GRAFANA_ADMIN_PASSWORD": "gpw"}
 
 
 def parse(text):
@@ -75,8 +75,8 @@ class OtherRoles(unittest.TestCase):
     def test_db_role_has_no_image(self):
         env = render("prod", "db", DB_SECRETS)
         self.assertNotIn("IMAGE", env)
-        self.assertEqual(set(env), {"DB_OWNER_PASSWORD", "DB_APP_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY",
-                                    "BACKUP_ENV", "VM_IP"})
+        self.assertEqual(set(env), {"DB_OWNER_PASSWORD", "DB_APP_PASSWORD", "DB_MONITOR_PASSWORD",
+                                    "S3_ACCESS_KEY", "S3_SECRET_KEY", "BACKUP_ENV", "VM_IP"})
         # VM_IP is the DB host's own address (db-prod), not app-prod's
         self.assertEqual((env["BACKUP_ENV"], env["VM_IP"]), ("prod", "10.1.2.21"))
 
@@ -90,9 +90,22 @@ class OtherRoles(unittest.TestCase):
         with self.assertRaises(KeyError):
             render("prod", "db", secrets)
 
+    def test_db_role_missing_monitor_password(self):
+        secrets = dict(DB_SECRETS)
+        del secrets["DB_MONITOR_PASSWORD"]
+        with self.assertRaises(KeyError) as ctx:
+            render("prod", "db", secrets)
+        self.assertIn("DB_MONITOR_PASSWORD", str(ctx.exception))
+
     def test_ops_role_keys(self):
         self.assertEqual(render("prod", "ops", OPS_SECRETS),
-                         {"NTFY_TOPIC": "topic", "GRAFANA_ADMIN_USER": "admin", "GRAFANA_ADMIN_PASSWORD": "gpw"})
+                         {"NTFY_TOPIC": "topic", "GRAFANA_ADMIN_USER": "ops-admin", "GRAFANA_ADMIN_PASSWORD": "gpw"})
+
+    def test_grafana_admin_user_admin_is_refused(self):
+        for bad in ("admin", "Admin"):
+            with self.assertRaises(ValueError) as ctx:
+                render("prod", "ops", {**OPS_SECRETS, "GRAFANA_ADMIN_USER": bad})
+            self.assertIn("GRAFANA_ADMIN_USER", str(ctx.exception))
 
     def test_unused_secrets_do_not_leak_into_other_roles(self):
         env = render("prod", "app", {**DB_SECRETS, **OPS_SECRETS})

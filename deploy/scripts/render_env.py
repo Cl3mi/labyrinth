@@ -9,6 +9,15 @@ the same name (in CI: the GitHub environment's secrets); a missing one is an err
 that names it. The output holds exactly the role's keys, one KEY='value' per line,
 single-quoted so Compose takes `$` and spaces literally. --digest is required for
 the app role: the game image is always deployed by digest.
+
+Secrets per role (SECRETS below):
+  app  DB_APP_PASSWORD
+  db   DB_OWNER_PASSWORD, DB_APP_PASSWORD, DB_MONITOR_PASSWORD (labyrinth_monitor,
+       used by postgres-exporter; deploy/db/set_monitor_password.sh sets it on
+       every deploy), S3_ACCESS_KEY, S3_SECRET_KEY
+  ops  NTFY_TOPIC (the private ntfy.sh topic alerts go to), GRAFANA_ADMIN_USER
+       (never "admin", the name every password-guessing bot tries first),
+       GRAFANA_ADMIN_PASSWORD
 """
 import argparse
 import json
@@ -23,7 +32,7 @@ _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 SECRETS = {
     "app": ("DB_APP_PASSWORD",),
-    "db": ("DB_OWNER_PASSWORD", "DB_APP_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY"),
+    "db": ("DB_OWNER_PASSWORD", "DB_APP_PASSWORD", "DB_MONITOR_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY"),
     "ops": ("NTFY_TOPIC", "GRAFANA_ADMIN_USER", "GRAFANA_ADMIN_PASSWORD"),
 }
 
@@ -57,6 +66,8 @@ def _db(v: dict, s: dict) -> list[tuple[str, object]]:
 
 
 def _ops(s: dict) -> list[tuple[str, object]]:
+    if s["GRAFANA_ADMIN_USER"].strip().lower() == "admin":
+        raise ValueError("GRAFANA_ADMIN_USER: must not be 'admin' (the first name a password guesser tries)")
     return [(k, s[k]) for k in SECRETS["ops"]]
 
 

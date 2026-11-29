@@ -3,6 +3,8 @@
 # Production (db-prod, its own VM), env file from `render_env.py prod db`:
 #   docker compose --env-file .env -f db/compose.yml up -d --wait postgres
 #   db/migrate.sh prod
+#   db/set_monitor_password.sh prod
+#   docker compose --env-file .env -f db/compose.yml up -d postgres-exporter
 # Staging and the laptop run it in the same Compose project as the app stack,
 # with compose.staging.yml on top (see there).
 #
@@ -11,6 +13,11 @@
 # - pg_hba.conf: the game containers (labyrinth_app) only from app-prod, the owner
 #   (migrations, backups) and the monitor only from loopback, everything else is
 #   rejected; scram-sha-256 everywhere;
+# - postgres-exporter (db-prod only): host network, listens on the internal address
+#   :9187 for Prometheus on ops (ufw: from 10.1.2.10), logs in as
+#   labyrinth_monitor (pg_monitor: statistics, no table data) over loopback.
+#   Its password is set by set_monitor_password.sh on every deploy, because
+#   init/01-roles.sh only runs on an empty data directory;
 # - roles: init/01-roles.sh runs once, when the data directory is empty;
 # - the superuser has no password: it can only log in over the container's local
 #   socket (peer), i.e. via `docker exec`. The entrypoint insists on an initial
@@ -67,7 +74,7 @@ services:
       # read by init/01-roles.sh on the first start only
       DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
-      DB_MONITOR_PASSWORD: ${DB_MONITOR_PASSWORD:-}
+      DB_MONITOR_PASSWORD: ${DB_MONITOR_PASSWORD:?DB_MONITOR_PASSWORD is not set}
     volumes:
       # fail closed: without the data volume /srv/data/postgres does not exist and
       # the container is not created (a short-syntax bind would create an empty
@@ -90,4 +97,29 @@ services:
       start_period: 60s
       start_interval: 1s
       retries: 3
+    logging: *logging
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
+    network_mode: host
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - --web.listen-address=10.1.2.21:9187
+      # what the dashboards and alerts need; the defaults minus per-table detail
+      - --no-collector.stat_user_tables
+      - --no-collector.statio_user_tables
+    environment:
+      DATA_SOURCE_URI: 127.0.0.1:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: labyrinth_monitor
+      DATA_SOURCE_PASS: ${DB_MONITOR_PASSWORD:?DB_MONITOR_PASSWORD is not set}
     logging: *logging

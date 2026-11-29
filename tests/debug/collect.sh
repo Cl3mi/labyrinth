@@ -42,6 +42,14 @@ if docker ps --filter "name=^s2t-.*traefik" --format '{{.Names}}' 2>/dev/null | 
   done
 fi
 
+# Prometheus of the local ops stack (127.0.0.1:19090): targets with their health
+# and last error, firing and pending alerts, the rule groups' health.
+if docker ps --filter "name=^s2t-.*prometheus" --format '{{.Names}}' 2>/dev/null | grep -q .; then
+  curl -fsS --max-time 5 "http://127.0.0.1:19090/api/v1/targets" >"$out/prometheus-targets.json" 2>&1
+  curl -fsS --max-time 5 "http://127.0.0.1:19090/api/v1/alerts" >"$out/prometheus-alerts.json" 2>&1
+  curl -fsS --max-time 5 "http://127.0.0.1:19090/api/v1/rules" >"$out/prometheus-rules.json" 2>&1
+fi
+
 # Test Postgres (s2t-*-pg: the image level's, the stack's s2t-stack-pg and the
 # DB tests' s2t-db?-pg): row counts and the last 5 games. game_snapshot holds
 # player names and reconnect tokens, so it is only counted, never printed. The DB

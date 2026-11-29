@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Level unit: Maven build and tests, Python unit tests, shell lint.
+# Level unit: Maven build and tests, Python unit tests, alert rule tests and ops
+# configuration checks, shell lint.
 # MANAGEMENT_API_URL points at a dead address so no test server registers in the
 # shared lobby.
 
@@ -33,6 +34,23 @@ unit_shellcheck() {
   shellcheck -x "${files[@]}"
 }
 
+# Every alert rule against its promtool test (deploy/ops/prometheus/rules/tests).
+unit_alert_rules() {
+  cd "$REPO_ROOT/deploy/ops/prometheus/rules/tests" || return
+  promtool test rules ./*_test.yml
+}
+
+# The ops configurations as the services read them. promtool check config also
+# checks every rule file the configuration loads.
+unit_ops_configs() {
+  cd "$REPO_ROOT/deploy/ops" || return
+  promtool check config prometheus/prometheus.yml
+  promtool check rules prometheus/rules/*.yml
+  amtool check-config alertmanager/alertmanager.yml
+  python3 -m json.tool grafana/dashboards/overview.json >/dev/null
+  python3 -m json.tool grafana/dashboards/slo.json >/dev/null
+}
+
 level_unit() {
   check maven-contracts unit_maven_contracts
   check maven-management-client unit_maven_management_client
@@ -42,5 +60,7 @@ level_unit() {
     UNIT_PY_DIR=$dir check "python-${dir#./}" unit_python
   done < <(cd "$REPO_ROOT" && find . \( -name .git -o -name target -o -name node_modules -o -name out \) -prune \
              -o -name 'test_*.py' -printf '%h\n' | sort -u)
+  check alert-rules unit_alert_rules
+  check ops-configs unit_ops_configs
   check shellcheck unit_shellcheck
 }

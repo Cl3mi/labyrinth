@@ -8,5 +8,6 @@
   "instance_prefix": "prod",
   "db_host": "10.1.2.21",
   "management_api_url": "https://mgmt.dvl.spalx.dev",
-  "backup_env": "prod"
+  "backup_env": "prod",
+  "cadvisor": true
 }

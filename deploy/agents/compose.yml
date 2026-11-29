@@ -97,15 +97,19 @@ services:
       ALLOY_VM: ${ALLOY_VM:?ALLOY_VM is not set}
     command:
       - run
-      - --storage.path=/var/lib/alloy/data
+      # not under /var/lib/alloy: that directory belongs to the image's alloy user
+      # (0700), and root without capabilities cannot enter it
+      - --storage.path=/alloy-data
       - --server.http.listen-addr=127.0.0.1:12345
       - --disable-reporting
       - /etc/alloy/config.alloy
     volumes:
-      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # ../agents/...: resolves the same when this file follows deploy/app/compose.yml
+      # (the local stack is one Compose project)
+      - ../agents/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       # read positions: without them a restart ships every line again
-      - alloy-data:/var/lib/alloy/data
+      - alloy-data:/alloy-data
 
 volumes:
   alloy-data:

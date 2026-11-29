@@ -1,0 +1,131 @@
+# promtool test rules: every alert of slo.yml fires once and stays silent once.
+# Labels of the inputs are what Prometheus stores after relabelling (see
+# prometheus.yml): env and instance (<prefix>-N) on every per-instance series.
+rule_files: [../slo.yml]
+evaluation_interval: 1m
+
+tests:
+  # --- joinable: all four conditions, per env --------------------------------
+  - interval: 1m
+    input_series:
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x10'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x10'}
+      - {series: 'probe_success{env="prod",instance="prod-1",job="game_probe"}', values: '1x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1",job="node"}', values: '1x10'}
+      # staging-1: listed and running, but in a game
+      - {series: 'labyrinth_instance_in_lobby{env="staging",instance="staging-1"}', values: '1x10'}
+      - {series: 'labyrinth_instance_status{env="staging",instance="staging-1",status="LOBBY"}', values: '0x10'}
+      - {series: 'labyrinth_instance_status{env="staging",instance="staging-1",status="IN_GAME"}', values: '1x10'}
+      - {series: 'probe_success{env="staging",instance="staging-1",job="game_probe"}', values: '1x10'}
+      - {series: 'labyrinth_instance_running{env="staging",instance="staging-1",job="node"}', values: '1x10'}
+    promql_expr_test:
+      - expr: labyrinth:joinable:bool
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'labyrinth:joinable:bool{env="prod"}', value: 1}
+          - {labels: 'labyrinth:joinable:bool{env="staging"}', value: 0}
+
+  # each condition alone makes an instance not joinable
+  - interval: 1m
+    input_series:
+      # prod-1: not in the lobby
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '0x10'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x10'}
+      - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1"}', values: '1x10'}
+      # prod-2: handshake fails (game down behind a running Traefik)
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-2"}', values: '1x10'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-2",status="LOBBY"}', values: '1x10'}
+      - {series: 'probe_success{env="prod",instance="prod-2"}', values: '0x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-2"}', values: '1x10'}
+      # prod-3: stale lobby entry of a stopped container
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-3"}', values: '1x10'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-3",status="LOBBY"}', values: '1x10'}
+      - {series: 'probe_success{env="prod",instance="prod-3"}', values: '1x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-3"}', values: '0x10'}
+    promql_expr_test:
+      - expr: labyrinth:joinable:bool
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'labyrinth:joinable:bool{env="prod"}', value: 0}
+
+  # --- NoFreeInstance -----------------------------------------------------------
+  - name: NoFreeInstance fires after 2m without a joinable prod instance
+    interval: 1m
+    input_series:
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x10'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1 1 1 0x8'}
+      - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1"}', values: '1x10'}
+    alert_rule_test:
+      - {eval_time: 4m, alertname: NoFreeInstance, exp_alerts: []}
+      - eval_time: 6m
+        alertname: NoFreeInstance
+        exp_alerts:
+          - exp_labels: {severity: critical, env: prod}
+            exp_annotations: {summary: NoFreeInstance prod}
+  - name: NoFreeInstance silent while prod has a joinable instance and for staging
+    interval: 1m
+    input_series:
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x10'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x10'}
+      - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1"}', values: '1x10'}
+      - {series: 'probe_success{env="staging",instance="staging-1"}', values: '0x10'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: NoFreeInstance, exp_alerts: []}
+
+  # --- SLOBurnFast: 1h and 5m above 14.4 (error ratio > 7.2 %) ------------------
+  - name: SLOBurnFast fires on a full outage after 1h of good service
+    interval: 1m
+    input_series:
+      # good for 60 min, then nothing joinable for 10 min
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x70'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x70'}
+      - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x60 0x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1"}', values: '1x70'}
+    alert_rule_test:
+      - {eval_time: 60m, alertname: SLOBurnFast, exp_alerts: []}
+      - eval_time: 70m
+        alertname: SLOBurnFast
+        exp_alerts:
+          - exp_labels: {severity: critical, env: prod}
+            exp_annotations: {summary: SLOBurnFast prod}
+  - name: SLOBurnFast silent when only the 5m window burns (one short blip)
+    interval: 1m
+    input_series:
+      # 2 bad minutes in an hour: 1h error ratio 3.3 % (burn 6.7), 5m is 40 %
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x70'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x70'}
+      - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x66 0 0 1 1 1'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1"}', values: '1x70'}
+    alert_rule_test:
+      - {eval_time: 69m, alertname: SLOBurnFast, exp_alerts: []}
+
+  # --- SLOBurnSlow: 6h and 30m above 6 (error ratio > 3 %) ----------------------
+  - name: SLOBurnSlow fires on a partial outage over hours
+    interval: 5m
+    input_series:
+      # good for 2 h, then joinable only every second 5-minute sample: from then
+      # on both windows see an error ratio of about 50 %
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x96'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x96'}
+      - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x24 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1"}', values: '1x96'}
+    alert_rule_test:
+      - {eval_time: 2h, alertname: SLOBurnSlow, exp_alerts: []}
+      - eval_time: 8h
+        alertname: SLOBurnSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: SLOBurnSlow prod}
+  - name: SLOBurnSlow silent at 99.5 % (budget used at exactly the planned rate)
+    interval: 5m
+    input_series:
+      # one bad 5-minute sample in 6 h: error ratio 1.4 %, burn 2.8
+      - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x96'}
+      - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x96'}
+      - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x60 0 1x35'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-1"}', values: '1x96'}
+    alert_rule_test:
+      - {eval_time: 8h, alertname: SLOBurnSlow, exp_alerts: []}

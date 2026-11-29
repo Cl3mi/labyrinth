@@ -1,0 +1,227 @@
+# Ops stack on the ops VM: metrics, logs, dashboards, alerts.
+#
+#   python3 deploy/scripts/render_env.py prod ops > ops/.env          # mode 0600
+#   python3 deploy/scripts/render_targets.py /srv/data/prometheus-targets prod staging
+#   docker compose --env-file ops/.env -f ops/compose.yml up -d
+#
+# Secrets (ops env file, render_env.py role ops): NTFY_TOPIC, GRAFANA_ADMIN_USER
+# (never "admin"), GRAFANA_ADMIN_PASSWORD. Data lives on the data volume
+# (/srv/data, 20 GB, mounted fail-closed like the database's): the directories
+# prometheus (uid 65534), prometheus-targets, alertmanager (65534), loki (10001)
+# and grafana (472) must exist there with these owners, otherwise the
+# containers are not created.
+#
+# - prometheus, alertmanager, blackbox, lobby-exporter: bridge network `ops`
+#   (172.30.84.0/24); Prometheus and Alertmanager publish their UI/API on
+#   127.0.0.1 only (SSH tunnel). Prometheus reaches the other VMs' exporters and
+#   the game ports through the host's NAT, i.e. from 10.1.2.10. The exporters on
+#   ops itself (node-exporter, cAdvisor, Loki) listen on the host and are reached
+#   from this network, so ufw on ops allows 172.30.84.0/24 to 9100, 8080 and 3100;
+# - loki: host network, :3100 for Alloy on every VM (ufw: 10.1.2.0/24 and the
+#   agents network 172.30.83.0/24 of the local Alloy);
+# - grafana: host network, :3000 (reached through the public port forward, from
+#   the VPN only). Anonymous access and sign-up are off, brute-force protection
+#   (account lockout after failed logins) is on, the admin user comes from the
+#   env file; data sources and dashboards are provisioned read-only;
+# - alertmanager: renders /alertmanager/webhook_url (mode 0600) from NTFY_TOPIC at
+#   every start, then runs; Alertmanager reads the URL from that file
+#   (url_file), so the topic is in no config file;
+# - lobby-exporter: polls the shared lobby at most every 15 s (labyrinth_instance_*
+#   for the SLI, foreign entries for LobbySpoofing);
+# - paths are written as ../ops/... so they resolve the same when this file
+#   follows deploy/app/compose.yml (the local stack: one Compose project).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+    tag: "{{.Name}}"
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: *logging
+
+services:
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    user: "65534:65534"
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 128
+    networks: [ops]
+    ports:
+      - 127.0.0.1:9090:9090
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=6GB
+      - --web.listen-address=:9090
+    volumes:
+      - ../ops/prometheus:/etc/prometheus:ro
+      - type: bind
+        source: ${OPS_TARGETS_DIR:-/srv/data/prometheus-targets}
+        target: /etc/prometheus-targets
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/data/prometheus
+        target: /prometheus
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+
+  alertmanager:
+    <<: *hardening
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    user: "65534:65534"
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    networks: [ops]
+    ports:
+      - 127.0.0.1:9093:9093
+    environment:
+      # read by the entrypoint below only; never written into a config file
+      ALERT_WEBHOOK_URL: https://ntfy.sh/${NTFY_TOPIC:?NTFY_TOPIC is not set}?template=alertmanager
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        umask 077
+        printf '%s' "$$ALERT_WEBHOOK_URL" > /alertmanager/webhook_url.tmp
+        mv -f /alertmanager/webhook_url.tmp /alertmanager/webhook_url
+        unset ALERT_WEBHOOK_URL
+        exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml \
+          --storage.path=/alertmanager --web.listen-address=:9093 \
+          --cluster.listen-address=
+    volumes:
+      - ../ops/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - type: bind
+        source: /srv/data/alertmanager
+        target: /alertmanager
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9093/-/ready"]
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+
+  blackbox:
+    <<: *hardening
+    image: prom/blackbox-exporter:v0.27.0@sha256:a50c4c0eda297baa1678cd4dc4712a67fdea713b832d43ce7fcc5f9bea05094d
+    user: "65534:65534"
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    networks: [ops]
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+      - --web.listen-address=:9115
+    volumes:
+      - ../ops/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+
+  lobby-exporter:
+    <<: *hardening
+    image: python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+    user: "65534:65534"
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    networks: [ops]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+      LOBBY_URL: ${LOBBY_URL:-https://mgmt.dvl.spalx.dev/servers}
+    command: [python3, /deploy/ops/lobby-exporter/lobby_exporter.py, --envs, "${LOBBY_ENVS:-prod,staging}", --port, "9300"]
+    # same layout as the repo: the exporter imports ../../lib/lobby.py and reads ../../envs
+    volumes:
+      - ../ops/lobby-exporter:/deploy/ops/lobby-exporter:ro
+      - ../lib:/deploy/lib:ro
+      - ../envs:/deploy/envs:ro
+
+  loki:
+    <<: *hardening
+    image: grafana/loki:3.5.7@sha256:0eaee7bf39cc83aaef46914fb58f287d4f4c4be6ec96b86c2ed55719a75e49c8
+    network_mode: host
+    user: "10001:10001"
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+    command: [-config.file=/etc/loki/config.yml]
+    volumes:
+      - ../ops/loki/config.yml:/etc/loki/config.yml:ro
+      - type: bind
+        source: /srv/data/loki
+        target: /loki
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/ready"]
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
+
+  grafana:
+    <<: *hardening
+    image: grafana/grafana:12.1.1@sha256:a1701c2180249361737a99a01bc770db39381640e4d631825d38ff4535efa47d
+    network_mode: host
+    user: "472:472"
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 256
+    environment:
+      GF_SERVER_HTTP_PORT: "3000"
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?GRAFANA_ADMIN_USER is not set}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is not set}
+      GF_SECURITY_DISABLE_BRUTE_FORCE_LOGIN_PROTECTION: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_LOG_MODE: console
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+      PROMETHEUS_URL: ${GRAFANA_PROMETHEUS_URL:-http://127.0.0.1:9090}
+      LOKI_URL: ${GRAFANA_LOKI_URL:-http://127.0.0.1:3100}
+    volumes:
+      - ../ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../ops/grafana/dashboards:/etc/grafana/dashboards:ro
+      - type: bind
+        source: /srv/data/grafana
+        target: /var/lib/grafana
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
+      retries: 3
+
+networks:
+  ops:
+    ipam:
+      config:
+        - subnet: 172.30.84.0/24

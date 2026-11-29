@@ -29,7 +29,8 @@ def parse_servers(raw: bytes) -> list[LobbyEntry] | None:
     """Parse a `GET /servers` body. None if it is not a JSON list."""
     try:
         data = json.loads(raw)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        # RecursionError: deeply nested arrays ("[[[[..."), well inside the body limit
         return None
     if not isinstance(data, list):
         return None

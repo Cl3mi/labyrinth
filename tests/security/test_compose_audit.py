@@ -178,10 +178,11 @@ class RealFiles(unittest.TestCase):
         self.assertEqual(compose_audit.audit([os.path.join(REPO, "deploy/app/compose.yml")]), [])
 
     def test_app_stack_with_local_override_passes(self):
-        # the local override completes the DB stack's postgres service, so the
-        # laptop's file set includes the DB files
+        # the local override completes services of the DB, agents and ops stacks,
+        # so the laptop's file set includes all of them
         files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/db/compose.yml",
-                                                 "deploy/db/compose.staging.yml", "deploy/local/compose.override.yml")]
+                                                 "deploy/db/compose.staging.yml", "deploy/agents/compose.yml",
+                                                 "deploy/ops/compose.yml", "deploy/local/compose.override.yml")]
         self.assertEqual(compose_audit.audit(files), [])
 
     def test_db_stack_prod_passes(self):
@@ -199,14 +200,16 @@ class RealFiles(unittest.TestCase):
         # Docker hands out addresses from ip_range only, so a container started
         # while game-N is stopped can never take game-N's fixed address
         import ipaddress
-        files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/local/compose.override.yml")]
+        files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/agents/compose.yml",
+                                                 "deploy/ops/compose.yml", "deploy/local/compose.override.yml")]
         with open(files[0]) as f:
             net = compose_audit.yaml.load(f, Loader=compose_audit._Loader)["networks"]["labyrinth"]
         cfg = net["ipam"]["config"][0]
         subnet, dynamic = ipaddress.ip_network(cfg["subnet"]), ipaddress.ip_network(cfg["ip_range"])
         self.assertTrue(dynamic.subnet_of(subnet))
         fixed = [ipaddress.ip_address(n["ipv4_address"]) for svc in compose_audit.load(files).values()
-                 for n in (svc.get("networks") or {}).values() if isinstance(n, dict) and "ipv4_address" in n]
+                 for n in (svc.get("networks") if isinstance(svc.get("networks"), dict) else {}).values()
+                 if isinstance(n, dict) and "ipv4_address" in n]
         self.assertEqual(len(fixed), 12)  # traefik, fake lobby, game-1..10
         for ip in fixed:
             self.assertIn(ip, subnet)

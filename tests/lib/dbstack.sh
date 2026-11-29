@@ -3,7 +3,8 @@
 # deploy/db/compose.yml + compose.staging.yml (+ tests/db/compose.test.yml: data
 # in tmpfs), roles from deploy/db/init, migrated by deploy/db/migrate.sh.
 #   Compose project s2t-<p>, container s2t-<p>-pg, network s2t-<p>-net.
-# Exports DB_CONTAINER, DB_OWNER_PASSWORD, DB_APP_PASSWORD (random per run) for
+# Exports DB_CONTAINER, DB_OWNER_PASSWORD, DB_APP_PASSWORD, DB_MONITOR_PASSWORD
+# (random per run) for
 # the deploy/db scripts. Never prints a password.
 # shellcheck source-path=SCRIPTDIR
 
@@ -27,7 +28,8 @@ dbs_up() {
   export DB_CONTAINER="s2t-$p-pg"
   DB_OWNER_PASSWORD=$(_dbs_secret)
   DB_APP_PASSWORD=$(_dbs_secret)
-  export DB_OWNER_PASSWORD DB_APP_PASSWORD
+  DB_MONITOR_PASSWORD=$(_dbs_secret)
+  export DB_OWNER_PASSWORD DB_APP_PASSWORD DB_MONITOR_PASSWORD
   dbs_compose "$p" up -d --quiet-pull --wait --wait-timeout 60 postgres
 }
 

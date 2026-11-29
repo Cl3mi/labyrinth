@@ -17,6 +17,10 @@ AWS_CLI_IMAGE='amazon/aws-cli:2.42.0@sha256:a731f68fd7e3a3d084e5936b8213042fe4ef
 # ops stack's own pin).
 # shellcheck disable=SC2034 # used by test_redaction.sh
 LOKI_IMAGE='grafana/loki:3.5.7@sha256:0eaee7bf39cc83aaef46914fb58f287d4f4c4be6ec96b86c2ed55719a75e49c8'
+# promtool and amtool come with the Prometheus and Alertmanager images the ops stack
+# runs (deploy/ops/compose.yml pins the same ones; deploy/ops/test_ops_compose.py checks it).
+PROMETHEUS_IMAGE='prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996'
+ALERTMANAGER_IMAGE='prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba'
 # age has no official image: built locally from tests/lib/age.Dockerfile (Alpine
 # package, version pinned there). The tag names that version; a change of the
 # Dockerfile needs a new tag.
@@ -154,3 +158,24 @@ age-keygen() {
     --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
     "$AGE_IMAGE" age-keygen "$@"
 }
+
+# _prom_tool <image> <tool> <args...>: a tool from a Prometheus project image, no
+# network, the repo read-only.
+_prom_tool() {
+  local image=$1 tool=$2 local_bin
+  shift 2
+  if local_bin=$(type -P "$tool"); then
+    "$local_bin" "$@"
+    return
+  fi
+  docker run --rm -i --name "s2t-$tool-$$-$RANDOM" --network none \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" -w "$PWD" \
+    --entrypoint "/bin/$tool" "$image" "$@"
+}
+
+# promtool <args...>: e.g. `promtool test rules <file>`, `promtool check config <file>`.
+promtool() { _prom_tool "$PROMETHEUS_IMAGE" promtool "$@"; }
+
+# amtool <args...>: e.g. `amtool check-config <file>`.
+amtool() { _prom_tool "$ALERTMANAGER_IMAGE" amtool "$@"; }

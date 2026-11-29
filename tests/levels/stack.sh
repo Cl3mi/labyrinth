@@ -31,30 +31,49 @@ STACK_PG=s2t-stack-pg
 APP_COMPOSE="$REPO_ROOT/deploy/app/compose.yml"
 DB_COMPOSE="$REPO_ROOT/deploy/db/compose.yml"
 DB_STAGING_COMPOSE="$REPO_ROOT/deploy/db/compose.staging.yml"
+AGENTS_COMPOSE="$REPO_ROOT/deploy/agents/compose.yml"
+OPS_COMPOSE="$REPO_ROOT/deploy/ops/compose.yml"
 LOCAL_OVERRIDE="$REPO_ROOT/deploy/local/compose.override.yml"
+# Locally app, db, agents and ops are one Compose project (the override adapts all
+# of them); this level starts only the app and db services, level full the rest.
+# STACK_EXTRA_FILES: more -f files (level full adds its generated override).
+STACK_EXTRA_FILES=()
 
 stack_compose() {
+  local extra=() f
+  for f in "${STACK_EXTRA_FILES[@]}"; do extra+=(-f "$f"); done
   DB_CONTAINER=$STACK_PG docker compose -p "$STACK_PROJECT" --env-file "$STACK_ENV_DIR/local.env" \
-    -f "$APP_COMPOSE" -f "$DB_COMPOSE" -f "$DB_STAGING_COMPOSE" -f "$LOCAL_OVERRIDE" "$@"
+    -f "$APP_COMPOSE" -f "$DB_COMPOSE" -f "$DB_STAGING_COMPOSE" -f "$AGENTS_COMPOSE" -f "$OPS_COMPOSE" \
+    -f "$LOCAL_OVERRIDE" "${extra[@]}" "$@"
 }
 
 _stack_secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 
-# Renders the local app + db env into one file (outside tests/out, so the
+# Renders the local app + db + ops env into one file (outside tests/out, so the
 # collector never sees it), with throwaway passwords. The digest is the local
 # image's ID; the override runs the local image by tag. The S3 keys are unused
-# here (test_backup.sh has its own local S3).
+# here (test_backup.sh has its own local S3), the ntfy topic too (the local
+# Alertmanager sends to webhook-sink). Plus the local-only keys of the override:
+# Alloy's labels, node-exporter's textfile directory, Prometheus' target files.
 stack_render() {
   local digest
   digest=$(docker image inspect -f '{{.Id}}' "${GAME_IMAGE:-labyrinth-server:dev}")
+  mkdir -p "$STACK_ENV_DIR/textfile" "$STACK_ENV_DIR/targets"
+  chmod 0755 "$STACK_ENV_DIR/textfile" "$STACK_ENV_DIR/targets"
   (
     umask 077
-    export DB_APP_PASSWORD DB_OWNER_PASSWORD S3_ACCESS_KEY=unused S3_SECRET_KEY=unused
+    export DB_APP_PASSWORD DB_OWNER_PASSWORD DB_MONITOR_PASSWORD S3_ACCESS_KEY=unused S3_SECRET_KEY=unused
+    export NTFY_TOPIC=unused-locally GRAFANA_ADMIN_USER=s2t-admin GRAFANA_ADMIN_PASSWORD
     DB_APP_PASSWORD=$(_stack_secret)
     DB_OWNER_PASSWORD=$(_stack_secret)
+    DB_MONITOR_PASSWORD=$(_stack_secret)
+    GRAFANA_ADMIN_PASSWORD=$(_stack_secret)
     {
       python3 "$REPO_ROOT/deploy/scripts/render_env.py" local app --digest "$digest"
       python3 "$REPO_ROOT/deploy/scripts/render_env.py" local db
+      python3 "$REPO_ROOT/deploy/scripts/render_env.py" local ops
+      printf "%s='%s'\n" ALLOY_ENV local ALLOY_VM laptop \
+        LOCAL_TEXTFILE_DIR "$STACK_ENV_DIR/textfile" OPS_TARGETS_DIR "$STACK_ENV_DIR/targets"
     } >"$STACK_ENV_DIR/local.env"
   )
 }
@@ -72,11 +91,16 @@ stack_config() {
   local e d="sha256:0000000000000000000000000000000000000000000000000000000000000000"
   for e in local staging prod; do
     DB_APP_PASSWORD=x python3 "$REPO_ROOT/deploy/scripts/render_env.py" "$e" app --digest "$d" >"$STACK_ENV_DIR/$e.cfg.env"
-    DB_APP_PASSWORD=x DB_OWNER_PASSWORD=y S3_ACCESS_KEY=a S3_SECRET_KEY=b \
+    DB_APP_PASSWORD=x DB_OWNER_PASSWORD=y DB_MONITOR_PASSWORD=z S3_ACCESS_KEY=a S3_SECRET_KEY=b \
       python3 "$REPO_ROOT/deploy/scripts/render_env.py" "$e" db >>"$STACK_ENV_DIR/$e.cfg.env"
     docker compose -p "s2t-cfg-$e" --env-file "$STACK_ENV_DIR/$e.cfg.env" -f "$APP_COMPOSE" config -q
     echo "config app $e ok"
   done
+  # ops (on the ops VM, its own project): Grafana hardening and retention as rendered
+  NTFY_TOPIC=t GRAFANA_ADMIN_USER=u GRAFANA_ADMIN_PASSWORD=p \
+    python3 "$REPO_ROOT/deploy/scripts/render_env.py" prod ops >"$STACK_ENV_DIR/ops.cfg.env"
+  config_json "$STACK_ENV_DIR/ops.cfg.env" "$OPS_COMPOSE" | python3 "$REPO_ROOT/deploy/ops/check_ops_config.py"
+  echo "config ops ok"
   # prod: the DB stack alone on db-prod; staging: next to the app stack
   expect_eq "prod postgres network and listen addresses" "host listen_addresses=10.1.2.21,127.0.0.1" \
     "$(config_json "$STACK_ENV_DIR/prod.cfg.env" "$DB_COMPOSE" | python3 -c \
@@ -88,8 +112,10 @@ stack_config() {
   python3 "$REPO_ROOT/tests/security/compose_audit.py" "$APP_COMPOSE"
   python3 "$REPO_ROOT/tests/security/compose_audit.py" "$DB_COMPOSE"
   python3 "$REPO_ROOT/tests/security/compose_audit.py" "$APP_COMPOSE" "$DB_COMPOSE" "$DB_STAGING_COMPOSE"
-  # the local override completes the DB stack's service, so it is audited with it
-  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$APP_COMPOSE" "$DB_COMPOSE" "$DB_STAGING_COMPOSE" "$LOCAL_OVERRIDE"
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$OPS_COMPOSE"
+  # the local override completes the services of all five files, so it is audited with them
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$APP_COMPOSE" "$DB_COMPOSE" "$DB_STAGING_COMPOSE" \
+    "$AGENTS_COMPOSE" "$OPS_COMPOSE" "$LOCAL_OVERRIDE"
 }
 
 # Postgres, then the migration job, as a deploy does it.
@@ -98,6 +124,8 @@ stack_db_migrate() {
   stack_compose down -v --remove-orphans >/dev/null 2>&1 || true
   stack_compose up -d --wait --wait-timeout 90 postgres
   DB_CONTAINER=$STACK_PG DB_ENV_FILE="$STACK_ENV_DIR/local.env" "$REPO_ROOT/deploy/db/migrate.sh" local
+  # every deploy: the monitor role's password (the init script ran only once)
+  DB_CONTAINER=$STACK_PG DB_ENV_FILE="$STACK_ENV_DIR/local.env" "$REPO_ROOT/deploy/db/set_monitor_password.sh" local
   expect_eq "applied migrations" "1 2 3" "$(DB_ASSERT_PG=$STACK_PG DB_ASSERT_USER=postgres db_query \
     "SELECT string_agg(version, ' ' ORDER BY installed_rank) FROM flyway_schema_history WHERE success;")"
 }
@@ -186,7 +214,6 @@ stack_access_log() {
 # Monitoring agents (deploy/agents): compose config and audit, node-exporter
 # answering on VM_IP (127.0.0.1 here; its textfile directory is a temp dir, so the
 # laptop gets no /var/lib/node_exporter), then the Alloy pipeline test.
-AGENTS_COMPOSE="$REPO_ROOT/deploy/agents/compose.yml"
 AGENTS_PROJECT=s2t-agents
 agents_compose() {
   VM_IP=127.0.0.1 ALLOY_ENV=local ALLOY_VM=laptop docker compose -p "$AGENTS_PROJECT" \

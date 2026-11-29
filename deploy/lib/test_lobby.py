@@ -47,7 +47,7 @@ class LobbyTest(unittest.TestCase):
         self.assertEqual(lobby.foreign_entries(entries, "Team02 Prod #", "1.2.3.4", 9082, 3), 0)
 
     def test_malformed_json_is_none(self):
-        for bad in (b"", b"{not json", b'{"a": 1}', b'"str"'):
+        for bad in (b"", b"{not json", b'{"a": 1}', b'"str"', b"[" * 100000):
             self.assertIsNone(lobby.parse_servers(bad))
         self.assertEqual(lobby.parse_servers(b"[]"), [])
         # items without usable fields are skipped, not fatal

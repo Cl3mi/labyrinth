@@ -1,0 +1,29 @@
+# Alertmanager on ops: every alert goes to a private ntfy.sh topic (the team's
+# phones). The webhook URL contains the topic, which is the only secret of the
+# topic, so it is not in this file: compose.yml renders it into
+# /alertmanager/webhook_url (mode 0600) from NTFY_TOPIC at every start, as
+# https://ntfy.sh/<topic>?template=alertmanager (ntfy formats Alertmanager's JSON
+# itself). Locally the URL points at a webhook sink instead.
+#
+# What a notification shows: the alert labels, which the rules restrict to
+# alertname, severity, env and instance, and the summary annotation (the same
+# three values). Nothing else is put on the phone or on ntfy.sh.
+route:
+  receiver: ntfy
+  group_by: [alertname, env, instance]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+# a page for an environment suppresses the warnings it causes there
+inhibit_rules:
+  - source_matchers: [alertname = NoFreeInstance]
+    target_matchers: [alertname =~ "SLOBurnFast|SLOBurnSlow"]
+    equal: [env]
+
+receivers:
+  - name: ntfy
+    webhook_configs:
+      - url_file: /alertmanager/webhook_url
+        send_resolved: true
+        max_alerts: 10
