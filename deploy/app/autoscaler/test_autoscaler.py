@@ -103,6 +103,12 @@ class DecideTest(unittest.TestCase):
         big = Config(min_free=2, min_running=2, max_instances=1)
         self.assertEqual(decide([inst(1, conns=1)], cfg=big).start, [])
 
+    def test_unhealthy_restarted_even_with_open_connections(self):
+        ins = [inst(1, health="unhealthy", conns=3), inst(2, conns=3), inst(3)]
+        acts = decide(ins, unhealthy={1: NOW - 61}, idle={n: LONG_IDLE for n in (1, 2, 3)})
+        self.assertEqual(acts.restart, [1])
+        self.assertNotIn(2, acts.restart + acts.stop)
+
     def test_does_not_stop_what_it_restarts_or_starts(self):
         ins = [inst(1), inst(2), inst(3, health="unhealthy"), inst(4)]
         acts = decide(ins, idle={n: LONG_IDLE for n in (1, 2, 3, 4)}, unhealthy={3: NOW - 90})
@@ -144,8 +150,31 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(a.parse_open_connections(text), {1: 3, 3: 0})
         self.assertIsNone(a.parse_open_connections(""))
         self.assertIsNone(a.parse_open_connections("<html>not metrics</html>"))
-        # a Traefik page without our series: no connections through Traefik
-        self.assertEqual(a.parse_open_connections("traefik_config_reloads_total 1\n"), {})
+
+    def test_metric_family_absent_is_unknown(self):
+        # renamed metric or changed page: every instance unknown
+        self.assertIsNone(a.parse_open_connections("traefik_config_reloads_total 1\n"))
+        self.assertIsNone(a.parse_open_connections('traefik_open_conns{entrypoint="game1"} 0\n'))
+
+    def test_family_present_missing_series_is_zero_unparseable_is_none(self):
+        head = "# TYPE traefik_open_connections gauge\n"
+        got = a.parse_open_connections(head + 'traefik_open_connections{entrypoint="game1",protocol="TCP"} 2\n')
+        self.assertEqual(got, {1: 2})  # game2 missing -> main reads 0
+        for bad in ("NaN", "+Inf", "1e3", "abc", "-1"):
+            got = a.parse_open_connections(
+                head + f'traefik_open_connections{{entrypoint="game1",protocol="TCP"}} {bad}\n'
+                'traefik_open_connections{entrypoint="game1",protocol="WebSocket"} 1\n')
+            self.assertIsNone(got[1], bad)
+        got = a.parse_open_connections(head + 'traefik_open_connections{entrypoint="game1"} 1 1700000000\n')
+        self.assertEqual(got, {1: 1})
+
+    def test_entrypoint_label_boundary(self):
+        head = "# TYPE traefik_open_connections gauge\n"
+        got = a.parse_open_connections(
+            head + 'traefik_open_connections{xentrypoint="game1",protocol="TCP"} 5\n'
+            'traefik_open_connections{entrypoint="game1x",protocol="TCP"} 5\n'
+            'traefik_open_connections{entrypoint="mygame1",protocol="TCP"} 5\n')
+        self.assertEqual(got, {})
 
     def test_prom_output(self):
         ins = [inst(1), inst(2, health="unhealthy"), stopped(3)]
@@ -154,6 +183,51 @@ class ParseTest(unittest.TestCase):
         self.assertIn('labyrinth_instance_running{env="prod",instance="3"} 0', out)
         self.assertIn('labyrinth_instance_healthy{env="prod",instance="2"} 0', out)
         self.assertIn('labyrinth_instance_healthy{env="prod",instance="1"} 1', out)
+
+    def _main_env(self, d, metrics):
+        return {"AUTOSCALER_STATE_DIR": os.path.join(d, "state"), "AUTOSCALER_PAUSE_FILE": d + "/none",
+                "AUTOSCALER_PROM_FILE": d + "/p.prom", "LOBBY_URL": "http://127.0.0.1:9/servers",
+                "METRICS_URL": "http://127.0.0.1:9/m", "PUBLIC_HOST": "h"}
+
+    def test_dry_run_has_no_side_effects(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls = []
+            rc = a.main(["--dry-run"], env=self._main_env(d, None), runner=lambda *x: calls.append(x) or "")
+            self.assertEqual(rc, 0)
+            self.assertEqual([c for c in calls if "up" in c or "stop" in c or "restart" in c], [])
+            self.assertEqual(os.listdir(d), [])
+
+    def test_state_dir_error_does_not_stop_healing(self):
+        with tempfile.TemporaryDirectory() as d:
+            blocker = os.path.join(d, "file")
+            open(blocker, "w").close()
+            env = self._main_env(d, None)
+            env["AUTOSCALER_STATE_DIR"] = os.path.join(blocker, "sub")  # makedirs fails
+            calls = []
+            unhealthy_row = '{"Service":"game-1","State":"running","Health":"unhealthy"}'
+            orig = a.update_unhealthy
+            a.update_unhealthy = lambda i, prev, now: {1: now - 100}
+            try:
+                rc = a.main([], env=env, runner=lambda *x: calls.append(x) or unhealthy_row)
+            finally:
+                a.update_unhealthy = orig
+            self.assertEqual(rc, 0)
+            self.assertTrue(any("restart" in c for c in calls))
+
+    def test_http_get_caps_response(self):
+        import http.server, threading
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200); self.end_headers()
+                self.wfile.write(b"x" * (a.MAX_BODY + 10))
+            def log_message(self, *x): pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with self.assertRaises(ValueError):
+                a._http_get(f"http://127.0.0.1:{srv.server_port}/", 5)
+        finally:
+            srv.shutdown(); srv.server_close()
 
     def test_pause_file_does_nothing(self):
         with tempfile.TemporaryDirectory() as d:

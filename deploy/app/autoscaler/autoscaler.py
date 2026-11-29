@@ -7,6 +7,7 @@ The lobby is shared with other teams and unauthenticated, so it is only used
 to learn whether an instance looks busy. Stopping needs a local signal: the
 number of open connections Traefik reports. Unknown counts as busy.
 """
+import http.client
 import json
 import os
 import re
@@ -57,6 +58,10 @@ def decide(instances, lobby_ok: bool, idle_since: dict, unhealthy_since: dict, n
     acts = Actions()
     insts = sorted((i for i in instances if i.n <= cfg.max_instances), key=lambda i: i.n)
 
+    # Healing is deliberately independent of open connections: the signal is
+    # Docker's own healthcheck (local, not lobby data), and a hung container
+    # with stuck connections serves nobody. The never-touch-busy rule guards
+    # stop decisions, which rest on untrusted lobby data.
     for i in insts:
         if i.running and i.health == "unhealthy":
             since = unhealthy_since.get(i.n)
@@ -124,25 +129,44 @@ def parse_compose_ps(text: str) -> dict[int, tuple[bool, str | None]] | None:
     return result
 
 
-_CONN = re.compile(r'^traefik_open_connections\{([^}]*)\}\s+([0-9.eE+-]+)\s*$')
-_ENTRYPOINT = re.compile(r'entrypoint="game(\d+)"')
+_FAMILY = "traefik_open_connections"
+_SERIES = re.compile(r'^traefik_open_connections\{([^}]*)\}\s+(\S+)(?:\s+-?\d+)?\s*$')
+_ENTRYPOINT = re.compile(r'(?:^|,)\s*entrypoint="game(\d+)"\s*(?:,|$)')
+_NUMBER = re.compile(r'^\d+(?:\.\d+)?$')
 
 
-def parse_open_connections(text: str) -> dict[int, int] | None:
-    """Sum of traefik_open_connections per gameN entrypoint. None if not a Traefik metrics page."""
-    if not any(line.startswith("traefik_") for line in text.splitlines()):
+def parse_open_connections(text: str) -> dict[int, int | None] | None:
+    """Open connections per gameN entrypoint, summed over protocols.
+
+    None if the metric family is absent (renamed metric, wrong page): every
+    count is then unknown. If the family is present, an entrypoint without a
+    series has no connections yet (Traefik creates the gauge on the first one)
+    and is simply missing from the result. An entrypoint with an unparseable
+    value maps to None (unknown).
+    """
+    lines = text.splitlines()
+    if not any(l.startswith(f"# TYPE {_FAMILY} ") or l.startswith(_FAMILY + "{") or l.startswith(_FAMILY + " ")
+               for l in lines):
         return None
-    result = {}
-    for line in text.splitlines():
-        m = _CONN.match(line)
+    result: dict[int, int | None] = {}
+    for line in lines:
+        if not line.startswith(_FAMILY + "{"):
+            continue
+        m = _SERIES.match(line)
         if not m:
+            # Series line we cannot read: poison any entrypoint it names.
+            ep = _ENTRYPOINT.search(line[len(_FAMILY):].split("}")[0])
+            if ep:
+                result[int(ep.group(1))] = None
             continue
         ep = _ENTRYPOINT.search(m.group(1))
-        if ep:
-            try:
-                result[int(ep.group(1))] = result.get(int(ep.group(1)), 0) + int(float(m.group(2)))
-            except ValueError:
-                pass
+        if not ep:
+            continue
+        n = int(ep.group(1))
+        if not _NUMBER.match(m.group(2)):
+            result[n] = None
+        elif result.get(n, 0) is not None:
+            result[n] = result.get(n, 0) + int(float(m.group(2)))
     return result
 
 
@@ -172,9 +196,15 @@ def _atomic_write(path: str, content: str) -> None:
     os.replace(tmp, path)
 
 
+MAX_BODY = 1024 * 1024
+
+
 def _http_get(url: str, timeout: float) -> bytes:
     with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 (fixed http(s) URLs from config)
-        return r.read()
+        data = r.read(MAX_BODY + 1)
+    if len(data) > MAX_BODY:
+        raise ValueError(f"response from {url} larger than {MAX_BODY} bytes")
+    return data
 
 
 def _docker(*args: str) -> str:
@@ -221,7 +251,7 @@ def main(argv=None, env=None, runner=None) -> int:
     entries = None
     try:
         entries = lobbylib.parse_servers(_http_get(lobby_url, 5))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         print(f"lobby unreachable: {exc}", file=sys.stderr)
     lobby_ok = entries is not None
     views = lobbylib.view(entries or [], prefix, host, base_port, cfg.max_instances)
@@ -229,29 +259,39 @@ def main(argv=None, env=None, runner=None) -> int:
     conns = None
     try:
         conns = parse_open_connections(_http_get(metrics_url, 5).decode("utf-8", "replace"))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         print(f"metrics unreachable: {exc}", file=sys.stderr)
 
     instances = []
     for n in range(1, cfg.max_instances + 1):
         running, health = ps.get(n, (False, None))
-        # Without a metrics page the count is unknown (busy); a Traefik page that
-        # has no series for an entrypoint means nothing ever connected through it.
-        oc = None if conns is None else conns.get(n, 0)
+        # No metric family on the page: unknown (busy). Family present but no series
+        # for this entrypoint: nothing ever connected through it, so 0.
+        oc = None if conns is None else conns.get(n, 0)  # None inside conns = unparseable
         lv = views[n] if lobby_ok and views[n].matches else None
         instances.append(Instance(n, running, health, lv, oc))
 
-    os.makedirs(state_dir, exist_ok=True)
     idle_path, unh_path = os.path.join(state_dir, "idle.json"), os.path.join(state_dir, "unhealthy.json")
-    idle = update_idle(instances, _load(idle_path), now)
-    unhealthy = update_unhealthy(instances, _load(unh_path), now)
+    try:
+        if not dry:
+            os.makedirs(state_dir, exist_ok=True)
+        idle_prev, unh_prev = _load(idle_path), _load(unh_path)
+    except OSError as exc:
+        print(f"cannot use state dir {state_dir}: {exc}", file=sys.stderr)
+        idle_prev, unh_prev = {}, {}
+    idle = update_idle(instances, idle_prev, now)
+    unhealthy = update_unhealthy(instances, unh_prev, now)
     acts = decide(instances, lobby_ok, idle, unhealthy, now, cfg)
-    for n in acts.stop + acts.restart + acts.start:  # a restarted or started instance is not idle
-        idle.pop(n, None)
-    for n in acts.restart:
-        unhealthy.pop(n, None)
-    _atomic_write(idle_path, json.dumps(idle))
-    _atomic_write(unh_path, json.dumps(unhealthy))
+    if not dry:
+        for n in acts.stop + acts.restart + acts.start:  # a restarted or started instance is not idle
+            idle.pop(n, None)
+        for n in acts.restart:
+            unhealthy.pop(n, None)
+        try:
+            _atomic_write(idle_path, json.dumps(idle))
+            _atomic_write(unh_path, json.dumps(unhealthy))
+        except OSError as exc:
+            print(f"cannot write state: {exc}", file=sys.stderr)
 
     plan = [("up -d --no-deps", acts.start, ["up", "-d", "--no-deps"]),
             ("stop", acts.stop, ["stop"]), ("restart", acts.restart, ["restart"])]
@@ -265,6 +305,8 @@ def main(argv=None, env=None, runner=None) -> int:
                     print(f"{label} game-{n} failed: {exc}", file=sys.stderr)
 
     prom = env.get("AUTOSCALER_PROM_FILE", "/var/lib/node_exporter/textfile/autoscaler.prom")
+    if dry:
+        return 0
     try:
         _atomic_write(prom, render_prom(name, instances))
     except OSError as exc:
