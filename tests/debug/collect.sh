@@ -20,11 +20,30 @@ fi
 docker ps -a >"$out/docker-ps.txt" 2>&1
 
 # Per container (COLLECT_PREFIXES only): state with health log, last 300 log lines.
+# The game container's log holds test player names (smoke-<RUN_ID>-n) only.
 for prefix in "${COLLECT_PREFIXES[@]}"; do
   docker ps -a --filter "name=^${prefix}" --format '{{.Names}}' 2>/dev/null | while IFS= read -r c; do
     docker inspect --format '{{json .State}}' "$c" >"$out/$c.state.json" 2>&1
     docker logs --tail 300 "$c" >"$out/$c.log" 2>&1
   done
+done
+
+# Fake lobbies (s2t-*-lobby): GET /servers.
+docker ps --filter "name=^s2t-.*-lobby$" --format '{{.Names}}' 2>/dev/null | while IFS= read -r c; do
+  docker exec "$c" python3 -c 'import sys, urllib.request; sys.stdout.write(urllib.request.urlopen("http://127.0.0.1:8080/servers", timeout=5).read().decode())' \
+    >"$out/$c.servers.json" 2>&1
+done
+
+# Test Postgres (s2t-*-pg): row counts and the last 5 games. game_snapshot holds
+# player names, so it is only counted, never printed.
+docker ps --filter "name=^s2t-.*-pg$" --format '{{.Names}}' 2>/dev/null | while IFS= read -r c; do
+  docker exec -i "$c" psql -U labyrinth -d labyrinth -X >"$out/$c.db.txt" 2>&1 <<'SQL'
+SELECT 'game' AS table_name, status, count(*) FROM game GROUP BY status
+UNION ALL SELECT 'player_result', NULL, count(*) FROM player_result
+UNION ALL SELECT 'game_snapshot', NULL, count(*) FROM game_snapshot;
+SELECT id, instance_id, server_name, status, started_at, ended_at, player_count
+FROM game ORDER BY started_at DESC LIMIT 5;
+SQL
 done
 
 exit 0

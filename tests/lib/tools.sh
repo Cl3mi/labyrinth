@@ -9,6 +9,8 @@ TOOLS_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # Pinned images (tag + digest).
 MAVEN_IMAGE='maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976'
 SHELLCHECK_IMAGE='koalaman/shellcheck:v0.10.0@sha256:2097951f02e735b613f4a34de20c40f937a6c8f18ecb170612c88c34517221fb'
+HADOLINT_IMAGE='hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d'
+TRIVY_IMAGE='aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
 
 # Runs shellcheck with the given arguments.
 shellcheck() {
@@ -20,6 +22,40 @@ shellcheck() {
       --user "$(id -u):$(id -g)" \
       -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" -w "$PWD" \
       "$SHELLCHECK_IMAGE" "$@"
+  fi
+}
+
+# Runs hadolint with the given arguments (Dockerfile paths relative to $PWD).
+hadolint() {
+  local local_bin
+  if local_bin=$(type -P hadolint); then
+    "$local_bin" "$@"
+  else
+    docker run --rm --name "s2t-hadolint-$$" \
+      --user "$(id -u):$(id -g)" \
+      -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" -w "$PWD" \
+      "$HADOLINT_IMAGE" hadolint "$@"
+  fi
+}
+
+# Runs trivy with the given arguments. The vulnerability databases are cached in
+# ~/.cache/trivy. The accepted findings in .trivyignore.yaml (repo root) apply
+# unless TRIVY_IGNOREFILE names another file. The container gets no Docker socket:
+# scan a local image with `docker save` + `trivy image --input <tar>` (the tar must
+# be under the repo).
+trivy() {
+  local local_bin cache="${XDG_CACHE_HOME:-$HOME/.cache}/trivy"
+  local ignore="${TRIVY_IGNOREFILE:-$TOOLS_REPO_ROOT/.trivyignore.yaml}"
+  if local_bin=$(type -P trivy); then
+    TRIVY_IGNOREFILE=$ignore "$local_bin" "$@"
+  else
+    mkdir -p "$cache"
+    docker run --rm --name "s2t-trivy-$$" \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp -e TRIVY_CACHE_DIR=/cache \
+      -e TRIVY_IGNOREFILE="$ignore" \
+      -v "$cache:/cache" \
+      -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" -w "$PWD" \
+      "$TRIVY_IMAGE" "$@"
   fi
 }
 

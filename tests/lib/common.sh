@@ -5,6 +5,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 OUT_DIR="$REPO_ROOT/tests/out/$RUN_ID"
 FAILED=0
+# Functions a level registers to clean up after the run (after the collector).
+# shellcheck disable=SC2034 # used by check.sh and the level files
+TEARDOWN=()
 
 mkdir -p "$OUT_DIR"
 

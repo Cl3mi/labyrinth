@@ -1,0 +1,26 @@
+# Vulnerabilities the image scan accepts on purpose. Each entry says why the game
+# server is not exposed and expires, so the scan fails again for a new decision.
+# Read by tests/lib/tools.sh (TRIVY_IGNOREFILE) on laptops and in CI.
+vulnerabilities:
+  - id: CVE-2026-47884
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc
+    statement: >-
+      Needs a Spring MVC XsltView rendering a view whose name is not set
+      explicitly. The server renders no MVC views: no XsltView, no view
+      resolver or template/XSLT engine on the classpath, no controllers. It
+      serves only the WebSocket /game and the Actuator endpoints. Fixed only in
+      Spring Framework 7 (Spring Boot 4); no open-source 6.2.x release has the
+      fix. Moving to Spring Boot 4 is the real fix and is still open.
+    expired_at: 2027-01-31
+  - id: CVE-2026-47890
+    purls:
+      - pkg:maven/org.springframework/spring-webmvc
+    statement: >-
+      Needs Server-Sent Events with view fragments. The server uses no SSE (no
+      SseEmitter, ServerSentEvent or text/event-stream) and renders no MVC
+      views; it serves only the WebSocket /game and the Actuator endpoints.
+      Fixed only in Spring Framework 7 (Spring Boot 4); no open-source 6.2.x
+      release has the fix. Moving to Spring Boot 4 is the real fix and is
+      still open.
+    expired_at: 2027-01-31

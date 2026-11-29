@@ -7,6 +7,7 @@
 # are outside the chain and run only when named.
 # Output: PASS|FAIL <name> <seconds>s per check; full log in tests/out/<RUN_ID>/check.log.
 # On a failure tests/debug/collect.sh gathers debugging data and the folder is printed.
+# Then the functions levels added to TEARDOWN run (e.g. removing test containers).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -64,11 +65,18 @@ for l in "${levels[@]}"; do
   "level_$l"
 done
 
+teardown() {
+  local t
+  for t in "${TEARDOWN[@]}"; do "$t" >/dev/null 2>&1 || true; done
+}
+
 if [ "$FAILED" -gt 0 ]; then
   "$HERE/debug/collect.sh" "$OUT_DIR" || true
+  teardown
   echo "FAILED: $FAILED check(s)"
   echo "log:     ${OUT_DIR#"$REPO_ROOT"/}/check.log"
   echo "collect: ${OUT_DIR#"$REPO_ROOT"/}/collect"
   exit 1
 fi
+teardown
 echo "ALL PASSED ($RUN_ID)"
