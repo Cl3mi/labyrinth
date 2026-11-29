@@ -1,11 +1,32 @@
-# getUsername() uses in Labyrinth.Server/src/main that are not log statements.
+# Uses of a player name in Labyrinth.Server/src/main that are not log paths:
+# getUsername(), the record accessor username() and a plain `username` variable.
 # test_redaction.sh builds a fixture line from every use that reaches a log
-# (log.<level>(...), gameLogger.log/error(...), beginTurn(...)) and fails on any
-# other use that is not listed here, so a new log path cannot slip through unseen.
-# Format: <path suffix> | <regex that matches the statement> | <why it is safe>
+# (log.<level>(...), gameLogger.log/error(...), beginTurn(...)) or an exception
+# message (throw new X(...)) and fails on any other use that is not listed here,
+# so a new log path cannot slip through unseen.
+# Format: <path suffix> | <regex that matches the statement> | <why it is safe>  (separator: space, bar, space)
+game/GameService.java | join\(String username\) | parameter
+game/GameService.java | game\.join\(username\) | hands the name to the registry
+game/abstractions/IPlayerRegistry.java | addPlayer\(String username\) | interface declaration
+game/models/Game.java | join\(String username\) | parameter
+game/models/Game.java | playerRegistry\.addPlayer\(username\) | hands the name to the registry
+game/models/Player.java | String username; | field
+game/models/Player.java | Player\(UUID id, String username\) | constructor parameter
+game/models/Player.java | this\.username = | field assignment
+game/models/Player.java | name='" \+ username | Player.toString; reaches a log only inside an event's toString (EventPublisher "Failed to publish event async"), covered by fixture ev001 and the rule on `name='...', currentTile=`
+game/services/PlayerRegistry.java | addPlayer\(String username\) | parameter
+game/services/PlayerRegistry.java | isUsernameAvailable\(username\) | comparison
+game/services/PlayerRegistry.java | isUsernameAvailable\(String username\) | parameter
+game/services/PlayerRegistry.java | new Player\(UUID\.randomUUID\(\), username\) | constructor call
 game/services/PlayerRegistry.java | noneMatch\(p -> p\.getUsername\(\)\.equalsIgnoreCase | comparison, nothing is written
 game/services/GameInitializerService.java | startMeta\.put\("player_" | replay metadata kept in memory and the snapshot, not logged
 messaging/commands/handler/ConnectCommandHandler.java | connectNewPlayer\(session, payload\.getUsername\(\)\) | request payload handed to the registry
 messaging/commands/handler/ConnectCommandHandler.java | payload\.getUsername\(\) == null | blank check on the request payload
+messaging/commands/handler/ConnectCommandHandler.java | connectNewPlayer\(WebSocketSession session, String username\) | parameter
+messaging/commands/handler/ConnectCommandHandler.java | gameService\.join\(username\) | hands the name to the game
 messaging/mapper/PlayerInfoMapper.java | dto\.setName\( | DTO for the client, not logged
+persistence/GameSnapshot.java | record PlayerState\( | snapshot record component
 persistence/GameSnapshotMapper.java | p\.getUsername\(\), | snapshot row (deleted after 24 h), not logged
+persistence/GameSnapshotMapper.java | new Player\(ps\.id\(\), ps\.username\(\)\) | constructor call
+persistence/GameSnapshotMapper.java | tileAt\(board, ps\.(position|home)\(\), ps\.username\(\)\) | the throw inside tileAt is a fixture
+persistence/GameSnapshotMapper.java | static Tile tileAt\( | parameter

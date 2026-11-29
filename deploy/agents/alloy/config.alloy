@@ -59,98 +59,132 @@ loki.process "redact" {
     expression = "(?s)^(\\s+at |\\s+\\.\\.\\. \\d+ more|Caused by:)"
   }
 
-  // 2. names. A name is untrusted (spaces, quotes, any characters), so every rule
-  // anchors on the fixed text on both sides of the name and takes everything in
-  // between, up to the end of the line where the name closes the message; the one
-  // capture group is what gets replaced. One rule per message format of the server.
-  // AI START/END line
+  // 2. names. A name is untrusted (spaces, quotes, any characters, even the text
+  // another rule looks for). Every message rule is anchored at the start of the
+  // line: the logback prefix (date, level, pid, ---, [app] [thread], logger, " : ")
+  // and then the fixed head of ONE message format of the server. Nothing in a name
+  // can then start a rule, and the name is everything up to the fixed tail of the
+  // format (greedy: the last occurrence of the tail) or the end of the line. The
+  // one capture group is what gets replaced. Exception header lines (first line of
+  // a stack trace, no prefix) are anchored at "<class>: ".
+  // AI START/END
   stage.replace {
     source     = "output"
-    expression = "\\bAI (?:START|END): (.+) ==="
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: === AI (?:START|END): (.+) ===$"
     replace    = "***"
   }
   // AI ERROR
   stage.replace {
     source     = "output"
-    expression = "\\bAI ERROR for (.+)$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: AI ERROR for (.+)$"
     replace    = "***"
   }
   // AI turn lines
   stage.replace {
     source     = "output"
-    expression = "\\bAI (.+) - "
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: AI (.+) - "
     replace    = "***"
   }
   // Moving
   stage.replace {
     source     = "output"
-    expression = "Moving (.+) to \\d+/\\d+$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: Moving (.+) to \\d+/\\d+$"
     replace    = "***"
   }
   // Player collected/disconnected/game over
   stage.replace {
     source     = "output"
-    expression = "Player (.+) (?:collected (?:treasure|bonus)|has been disconnected|triggered game over)"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: (?:\\[[A-Za-z_ ]+\\] )?Player (.+) (?:collected (?:treasure|bonus)|has been disconnected|triggered game over)"
     replace    = "***"
   }
   // for player
   stage.replace {
     source     = "output"
-    expression = "for player:? (.+)$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: (?:\\[[A-Za-z_ ]+\\] )?(?:Game is not in IN_GAME state, cannot enable AI|Turn timer exceeded|Starting turn) for player:? (.+)$"
     replace    = "***"
   }
   // Assigned
   stage.replace {
     source     = "output"
-    expression = "Assigned '.*' to (.+)$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[TREASURE DEBUG\\] Assigned '.*?' to (.+)$"
     replace    = "***"
   }
   // treasures
   stage.replace {
     source     = "output"
-    expression = "\\[TREASURE DEBUG\\] (.+) has \\d+ treasures$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[TREASURE DEBUG\\] (.+) has \\d+ treasures$"
     replace    = "***"
   }
   // Winner
   stage.replace {
     source     = "output"
-    expression = "Winner: (.+)$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[GAME_OVER\\] Game Over\\. Winner: (.+)$"
     replace    = "***"
   }
   // achievement
   stage.replace {
     source     = "output"
-    expression = "\\[ACHIEVEMENT\\] (.+) earned "
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[ACHIEVEMENT\\] (.+) earned "
     replace    = "***"
   }
   // resume
   stage.replace {
     source     = "output"
-    expression = "Resuming turn of (.+) after restore$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[NEXT_TURN\\] Resuming turn of (.+) after restore$"
     replace    = "***"
   }
   // to move
   stage.replace {
     source     = "output"
-    expression = "to move: (.+)$"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[NEXT_TURN\\] New Player to move: (.+)$"
+    replace    = "***"
+  }
+  // restore failed: unknown treasure
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: Could not restore game \\S+, marking it aborted: Unknown treasure \\d+ for (.+)$"
+    replace    = "***"
+  }
+  // restore failed: not on the board
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: Could not restore game \\S+, marking it aborted: Player (.+) is not on the board$"
+    replace    = "***"
+  }
+  // exception header: unknown treasure
+  stage.replace {
+    source     = "output"
+    expression = "^[\\w.$]+: Unknown treasure \\d+ for (.+)$"
+    replace    = "***"
+  }
+  // exception header: not on the board
+  stage.replace {
+    source     = "output"
+    expression = "^[\\w.$]+: Player (.+) is not on the board$"
+    replace    = "***"
+  }
+  // Player.toString inside an event
+  stage.replace {
+    source     = "output"
+    expression = ", name='(.+)', currentTile="
     replace    = "***"
   }
   // jackson token
   stage.replace {
     source     = "output"
-    expression = "Unrecognized token '(.+)': "
+    expression = "^[\\w.$]+: Unrecognized token '(.+)': "
     replace    = "***"
   }
   // jackson char
   stage.replace {
     source     = "output"
-    expression = "Unexpected character \\('(.+)' \\(code"
+    expression = "^[\\w.$]+: Unexpected character \\('(.+)' \\(code"
     replace    = "***"
   }
   // jackson value
   stage.replace {
     source     = "output"
-    expression = "from String \"(.+)\": "
+    expression = "^[\\w.$]+: Cannot deserialize value of type `[^`]*` from String \\\"(.+)\\\": "
     replace    = "***"
   }
   // identifier token
@@ -162,7 +196,7 @@ loki.process "redact" {
   // json identifierToken
   stage.replace {
     source     = "output"
-    expression = "\"identifierToken\"\\s*:\\s*\"([^\"]+)\""
+    expression = "\\\"identifierToken\\\"\\s*:\\s*\\\"([^\\\"]+)\\\""
     replace    = "***"
   }
 

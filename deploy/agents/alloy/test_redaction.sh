@@ -4,7 +4,9 @@
 #   - one line per logging path that passes getUsername() (fixtures.py reads every
 #     use under Labyrinth.Server/src/main, so a new statement is covered without
 #     touching this file and an unknown use fails the test), filled with a hostile
-#     name (spaces, quotes, non-ASCII);
+#     name (spaces, quotes, non-ASCII) and with names that contain the text another
+#     message format looks for (`Zq - Wq`, `Zq for player Wq`, ...), each name in its
+#     own container (the rate limit is per container);
 #   - a stack trace, a NetBird address, an identifierToken, Jackson parse errors that
 #     echo client input, a flood of 500 lines.
 # Asserts through the Loki API: every fixture line arrived, no word of the name, the
@@ -25,11 +27,15 @@ CONFIG=${ALLOY_CONFIG:-$HERE/config.alloy}
 ALLOY_IMAGE=$(sed -n 's/^ *image: *\(grafana\/alloy:[^ ]*\).*/\1/p' "$HERE/../compose.yml" | head -1)
 [ -n "$ALLOY_IMAGE" ] || { echo "no Alloy image in deploy/agents/compose.yml" >&2; exit 1; }
 WORK=$(mktemp -d)
-# hostile on purpose: spaces, quotes, non-ASCII; every word of it is searched for
-NAME='Zelda "Link" Ünïcode'
+# Hostile on purpose: spaces, quotes, non-ASCII, and the anchor text of the masking
+# rules inside the name. Every fixture runs with every name; none of WORDS may be
+# stored (a whole line may be over-masked).
+NAMES=('Zelda "Link" Ünïcode' 'Zq - Wq' 'Zq for player Wq' 'Zq AI ERROR for Wq'
+  'Zq collected treasure Wq' 'Zq has been disconnected Wq' "Zq Assigned 'x' to Wq" 'Zq to move: Wq')
+WORDS=(Zelda Link Ünïcode Zq Wq)
 IP=10.98.4.17
 TOKEN=tok-9f8e7d6c5b4a
-UUID=6f1c2a3e-8d47-4b19-a0c5-3e92d71b8f64
+UUID=0b9d4c2e-51a7-4f36-8e0d-7a6c1f2b3d45
 
 # shellcheck disable=SC2317 # runs from the EXIT trap
 cleanup() {
@@ -44,52 +50,62 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # --- fixtures from the code ---------------------------------------------------
-# Every getUsername() use in the server code (fixtures.py); fails on a use that is
-# neither a log path nor in username_allowlist.txt.
-python3 "$HERE/fixtures.py" "$REPO_ROOT" "$NAME" >"$WORK/statements.jsonl"
-N=$(wc -l <"$WORK/statements.jsonl")
-[ "$N" -ge 38 ] || { echo "expected at least 38 log paths with getUsername(), found $N" >&2; exit 1; }
-echo "fixtures: $N log statements with getUsername()"
-grep -h -o '"level": "[A-Z]*"' "$WORK/statements.jsonl" | sort | uniq -c | tr '\n' ' '; echo
+# Every name use in the server code (fixtures.py); fails on a use that is neither a
+# log path nor in username_allowlist.txt. One container (game-1 .. game-8) per name.
+mkdir -p "$WORK/fx"
+for k in "${!NAMES[@]}"; do
+  python3 "$HERE/fixtures.py" "$REPO_ROOT" "${NAMES[$k]}" >"$WORK/fx/$((k + 1)).jsonl"
+done
+N=$(wc -l <"$WORK/fx/1.jsonl")
+[ "$N" -ge 40 ] || { echo "expected at least 40 log paths with a player name, found $N" >&2; exit 1; }
+echo "fixtures: $N log lines per name, ${#NAMES[@]} names"
+grep -h -o '"level": "[A-Z]*"' "$WORK/fx/1.jsonl" | sort | uniq -c | tr '\n' ' '; echo
 
-dir=$WORK/containers/abc123
-mkdir -p "$dir"
-python3 - "$WORK/statements.jsonl" "$dir/abc123-json.log" "$IP" "$TOKEN" "$NAME" "$UUID" <<'PY'
-import json, sys, datetime
-stmts, dest, ip, token, name, uuid = sys.argv[1:7]
+python3 - "$WORK" "$IP" "$TOKEN" "$UUID" "${NAMES[@]}" <<'PY'
+import json, sys, datetime, os
+work, ip, token, uuid, *names = sys.argv[1:]
 def ts():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f") + "000Z"
 def rec(tag, msg):
     return json.dumps({"log": msg + "\n", "stream": "stdout", "time": ts(), "attrs": {"tag": tag}})
-lines = []
-fx = [json.loads(l) for l in open(stmts)]
-for i, f in enumerate(fx):
-    lines.append(rec("game-1", f"2026-11-29T10:00:00.000Z {f['level']:>5} 1 --- [main] fixture [fx{i:03d}] : {f['msg']}"))
-lines += [
-    rec("game-1", "2026-11-29T10:00:01.000Z ERROR 1 --- [main] fixture [tr001] : request failed"),
-    rec("game-1", "java.lang.IllegalStateException: boom"),
-    rec("game-1", "\tat labyrinth.server.Foo.bar(Foo.java:12)"),
-    rec("game-1", "\tat labyrinth.server.Foo.baz(Foo.java:34)"),
-    rec("game-1", "\t... 5 more"),
-    rec("game-1", "Caused by: java.lang.RuntimeException: inner"),
-    rec("game-1", "\tat labyrinth.server.Inner.run(Inner.java:56)"),
-    rec("game-1", f"2026-11-29T10:00:02.000Z  INFO 1 --- [main] fixture [ip001] : client {ip} connected"),
-    rec("game-1", f'2026-11-29T10:00:02.000Z  INFO 1 --- [main] fixture [tk001] : body {{"identifierToken":"{token}","x":1}}'),
-    rec("game-1", f"2026-11-29T10:00:02.000Z  WARN 1 --- [main] fixture [id001] : Player with identifier token {uuid} not found. Trying to create a new user with given username"),
+for k, name in enumerate(names, 1):
+    tag = f"game-{k}"
+    lines = []
+    def logline(level, mark, msg):
+        # Spring Boot's console pattern: date, level, pid, ---, [app] [thread], logger, " : ", message
+        lines.append(rec(tag, f"2026-11-29T10:00:00.000Z {level:>5} 1 --- [labyrinth] [  nio-8080-exec-1] fixture.{mark:<30} : {msg}"))
+    fx = [json.loads(l) for l in open(f"{work}/fx/{k}.jsonl")]
+    for i, f in enumerate(fx):
+        if f["raw"]:
+            lines.append(rec(tag, f["msg"]))   # exception header: first line of a stack trace
+        else:
+            logline(f["level"], f"fx{i:03d}", f["msg"])
+    logline("ERROR", "tr001", "request failed")
+    lines += [rec(tag, "java.lang.IllegalStateException: boom"),
+              rec(tag, "\tat labyrinth.server.Foo.bar(Foo.java:12)"),
+              rec(tag, "\tat labyrinth.server.Foo.baz(Foo.java:34)"),
+              rec(tag, "\t... 5 more"),
+              rec(tag, "Caused by: java.lang.RuntimeException: inner"),
+              rec(tag, "\tat labyrinth.server.Inner.run(Inner.java:56)")]
+    logline("INFO", "ip001", f"client {ip} connected")
+    logline("INFO", "tk001", f'body {{"identifierToken":"{token}","x":1}}')
+    logline("WARN", "id001", f"Player with identifier token {uuid} not found. Trying to create a new user with given username")
+    # an event's toString embeds Player.toString (EventPublisher: "Failed to publish event async")
+    logline("ERROR", "ev001", f"Failed to publish event async: PlayerUpdatedEvent[player=Player{{id='11111111-2222-4333-8444-555555555555', name='{name}', currentTile=null, homeTile=null}}]")
     # Jackson parse errors echo client input (GameWebSocketHandler logs them with the stack trace)
-    rec("game-1", "2026-11-29T10:00:03.000Z ERROR 1 --- [main] fixture [jk001] : Error handling WebSocket message"),
-    rec("game-1", f"com.fasterxml.jackson.core.JsonParseException: Unrecognized token '{name}': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')"),
-    rec("game-1", f' at [Source: (String)"{name}"; line: 1, column: 6]'),
-    rec("game-1", "2026-11-29T10:00:03.000Z ERROR 1 --- [main] fixture [jk002] : Error handling WebSocket message"),
-    rec("game-1", f'com.fasterxml.jackson.databind.exc.InvalidFormatException: Cannot deserialize value of type `java.lang.Integer` from String "{name}": not a valid `java.lang.Integer` value'),
-    rec("game-1", f"com.fasterxml.jackson.core.JsonParseException: Unexpected character ('{name}' (code 90)): expected a valid value"),
-]
-open(dest, "w").write("\n".join(lines) + "\n")
-flood = [rec("game-9", f"2026-11-29T10:00:03.000Z  INFO 1 --- [main] fixture : flood {i}") for i in range(500)]
-open(dest.replace("abc123-json", "def456-json"), "w").write("\n".join(flood) + "\n")
+    logline("ERROR", "jk001", "Error handling WebSocket message")
+    lines += [rec(tag, f"com.fasterxml.jackson.core.JsonParseException: Unrecognized token '{name}': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')"),
+              rec(tag, f' at [Source: (String)"{name}"; line: 1, column: 6]')]
+    logline("ERROR", "jk002", "Error handling WebSocket message")
+    lines += [rec(tag, f'com.fasterxml.jackson.databind.exc.InvalidFormatException: Cannot deserialize value of type `java.lang.Integer` from String "{name}": not a valid `java.lang.Integer` value'),
+              rec(tag, f"com.fasterxml.jackson.core.JsonParseException: Unexpected character ('{name}' (code 90)): expected a valid value")]
+    d = f"{work}/containers/abc{k:03d}"
+    os.makedirs(d)
+    open(f"{d}/abc{k:03d}-json.log", "w").write("\n".join(lines) + "\n")
+flood = [rec("game-9", f"2026-11-29T10:00:03.000Z  INFO 1 --- [labyrinth] [main] fixture : flood {i}") for i in range(500)]
+open(f"{work}/flood.log", "w").write("\n".join(flood) + "\n")
 PY
 mkdir -p "$WORK/containers/def456"
-mv "$dir/def456-json.log" "$WORK/flood.log"
 
 # --- Loki and Alloy -------------------------------------------------------------
 cat >"$WORK/loki.yml" <<'YML'
@@ -146,11 +162,11 @@ query() {
 for s in json.load(sys.stdin)["data"]["result"]:
     for _, l in s["values"]: print(l)'
 }
-end=$((SECONDS + 40))
+# every container has at least its N fixture lines, plus the static ones
+end=$((SECONDS + 60))
 while :; do
-  got=$(query '{container="game-1"}' | wc -l)
-  # frames (4 lines) are dropped, the exception header and 'Caused by' stay or go
-  [ "$got" -ge $((N + 6)) ] && break
+  got=$(query '{container=~"game-[1-8]"}' | wc -l)
+  [ "$got" -ge $(( (N + 6) * ${#NAMES[@]} )) ] && break
   [ $SECONDS -lt $end ] || break
   sleep 1
 done
@@ -158,23 +174,31 @@ done
 end=$((SECONDS + 40))
 while [ "$(query '{container="game-9"}' | wc -l)" -eq 0 ] && [ $SECONDS -lt $end ]; do sleep 1; done
 sleep 4
-query '{container="game-1"}' >"$WORK/stored.txt"
+query '{container=~"game-[1-8]"}' >"$WORK/stored.txt"
 query '{container="game-9"}' >"$WORK/flood.txt"
-echo "stored: $(wc -l <"$WORK/stored.txt") lines of container game-1, $(wc -l <"$WORK/flood.txt") of the flood (500 sent)"
+echo "stored: $(wc -l <"$WORK/stored.txt") lines of ${#NAMES[@]} name containers, $(wc -l <"$WORK/flood.txt") of the flood (500 sent)"
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
 
 missing=0
-for i in $(seq 0 $((N - 1))); do
-  grep -q "$(printf '\\[fx%03d\\]' "$i")" "$WORK/stored.txt" || { missing=$((missing + 1)); echo "missing fixture $i: $(sed -n "$((i + 1))p" "$WORK/statements.txt")" >&2; }
+for k in "${!NAMES[@]}"; do
+  query "{container=\"game-$((k + 1))\"}" >"$WORK/stored-$((k + 1)).txt"
+  for i in $(seq 0 $((N - 1))); do
+    # raw lines (exception headers) carry no marker: they are checked by the leak test only
+    [ "$(python3 -c 'import json,sys; print(json.loads(open(sys.argv[1]).read().splitlines()[int(sys.argv[2])])["raw"])' "$WORK/fx/$((k + 1)).jsonl" "$i")" = False ] || continue
+    grep -q "fixture\.$(printf 'fx%03d' "$i") " "$WORK/stored-$((k + 1)).txt" \
+      || { missing=$((missing + 1)); echo "missing fixture $i of name $((k + 1)): $(sed -n "$((i + 1))p" "$WORK/fx/$((k + 1)).jsonl")" >&2; }
+  done
+  for m in tr001 ip001 tk001 id001 ev001 jk001 jk002; do
+    grep -q "fixture\.$m " "$WORK/stored-$((k + 1)).txt" || bad "fixture $m of name $((k + 1)) never arrived"
+  done
 done
 [ "$missing" -eq 0 ] || bad "$missing fixture lines never arrived"
-for m in tr001 ip001 tk001 id001 jk001 jk002; do grep -q "\[$m\]" "$WORK/stored.txt" || bad "fixture $m never arrived"; done
 
-for word in Zelda Link Ünïcode; do
+for word in "${WORDS[@]}"; do
   if grep -qF -- "$word" "$WORK/stored.txt"; then
     bad "stored lines still contain '$word':"
-    grep "$word" "$WORK/stored.txt" | sed 's/^/    /' >&2
+    grep -F -- "$word" "$WORK/stored.txt" | sed 's/^/    /' | head -20 >&2
   fi
 done
 grep -q "$UUID" "$WORK/stored.txt" && bad "identifier token (uuid) stored"
