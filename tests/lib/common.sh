@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Shared helpers for tests/check.sh and the level files.
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
+OUT_DIR="$REPO_ROOT/tests/out/$RUN_ID"
+FAILED=0
+
+mkdir -p "$OUT_DIR"
+
+# check <name> <function>: runs the function in a subshell with errexit, times it,
+# prints "PASS|FAIL <name> <seconds>s" and appends its output to check.log.
+check() {
+  local name=$1 fn=$2 start rc=0 tmp
+  tmp=$(mktemp)
+  start=$SECONDS
+  (set -euo pipefail; "$fn") >"$tmp" 2>&1 || rc=$?
+  local secs=$((SECONDS - start)) status=PASS
+  [ "$rc" -eq 0 ] || { status=FAIL; FAILED=$((FAILED + 1)); }
+  {
+    printf '=== %s %s %ss (exit %s)\n' "$status" "$name" "$secs" "$rc"
+    cat "$tmp"
+  } >>"$OUT_DIR/check.log"
+  printf '%s %s %ss\n' "$status" "$name" "$secs"
+  if [ "$status" = FAIL ]; then
+    tail -n 20 "$tmp" | sed 's/^/    /'
+  fi
+  rm -f "$tmp"
+}
+
+# expect_eq <what> <expected> <actual>: fails with both values.
+expect_eq() {
+  if [ "$2" != "$3" ]; then
+    printf 'expected %s = [%s], actual [%s]\n' "$1" "$2" "$3" >&2
+    return 1
+  fi
+}

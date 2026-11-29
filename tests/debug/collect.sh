@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# collect.sh <dir>: gather what exists for debugging a failed run into <dir>/collect,
+# skipping what is missing. Never writes env files or container Config.Env.
+set -uo pipefail
+
+dir=${1:?usage: collect.sh <dir>}
+out="$dir/collect"
+mkdir -p "$out"
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "docker not available" >"$out/docker.txt"
+  exit 0
+fi
+
+docker ps -a >"$out/docker-ps.txt" 2>&1
+
+# Test containers only (s2t- prefix): state, health log, last 300 log lines.
+docker ps -a --filter name=s2t- --format '{{.Names}}' 2>/dev/null | while IFS= read -r c; do
+  docker inspect --format '{{json .State}}' "$c" >"$out/$c.state.json" 2>&1
+  docker logs --tail 300 "$c" >"$out/$c.log" 2>&1
+done
+
+exit 0
