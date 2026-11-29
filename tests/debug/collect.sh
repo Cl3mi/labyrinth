@@ -42,16 +42,21 @@ if docker ps --filter "name=^s2t-.*traefik" --format '{{.Names}}' 2>/dev/null | 
   done
 fi
 
-# Test Postgres (s2t-*-pg): row counts and the last 5 games. game_snapshot holds
-# player names, so it is only counted, never printed.
+# Test Postgres (s2t-*-pg: the image level's, the stack's s2t-stack-pg and the
+# DB tests' s2t-db?-pg): row counts and the last 5 games. game_snapshot holds
+# player names and reconnect tokens, so it is only counted, never printed. The DB
+# stack's containers have no "labyrinth" role; their superuser logs in over the
+# local socket (peer), which docker exec provides.
 docker ps --filter "name=^s2t-.*-pg$" --format '{{.Names}}' 2>/dev/null | while IFS= read -r c; do
-  docker exec -i "$c" psql -U labyrinth -d labyrinth -X >"$out/$c.db.txt" 2>&1 <<'SQL'
+  for user in postgres labyrinth; do
+    docker exec -i "$c" psql -U "$user" -d labyrinth -X -v ON_ERROR_STOP=1 >"$out/$c.db.txt" 2>&1 <<'SQL' && break
 SELECT 'game' AS table_name, status, count(*) FROM game GROUP BY status
 UNION ALL SELECT 'player_result', NULL, count(*) FROM player_result
 UNION ALL SELECT 'game_snapshot', NULL, count(*) FROM game_snapshot;
 SELECT id, instance_id, server_name, status, started_at, ended_at, player_count
 FROM game ORDER BY started_at DESC LIMIT 5;
 SQL
+  done
 done
 
 exit 0

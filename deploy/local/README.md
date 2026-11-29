@@ -1,7 +1,8 @@
 # Local app stack
 
 The production app stack (`deploy/app/compose.yml`: Traefik in front of the game
-containers) on a laptop, with `compose.override.yml` on top:
+containers) and the database as staging runs it (`deploy/db/compose.yml` +
+`deploy/db/compose.staging.yml`) on a laptop, with `compose.override.yml` on top:
 
 - Traefik on the `labyrinth` bridge network instead of the host network (Docker
   Desktop on Windows and macOS has no Linux-style `network_mode: host`);
@@ -10,8 +11,12 @@ containers) on a laptop, with `compose.override.yml` on top:
   **127.0.0.1 only**;
 - the fake lobby (`tools/fake-lobby`, `--allow-inject`) on `127.0.0.1:8080`. Every
   game container registers there, never in the shared lobby;
-- the game server logs at INFO and uses its built-in in-memory database (data is
-  lost when the container stops);
+- Postgres 17 on the `labyrinth` network (no published port), roles from
+  `deploy/db/init/01-roles.sh`, data in the named volume `pgdata` (`down -v`
+  deletes it). The game containers connect as `labyrinth_app` with Flyway off,
+  exactly as in production, so the schema comes from the migration job
+  `deploy/db/migrate.sh local`, which must run before the game containers start;
+- the game server logs at INFO;
 - `game-3` … `game-10` only start when named (or with `--profile more`), so a
   plain `up -d` doesn't start ten JVMs.
 
@@ -23,18 +28,27 @@ Scripts need Linux or WSL2, Docker with Compose ≥ 2.24 and Python 3.
 # image (or let tests/check.sh image build it)
 docker build -f Labyrinth.Server/Dockerfile -t labyrinth-server:dev .
 
-# env file: local values from deploy/envs/local.json, a throwaway DB password;
-# the digest is the local image's ID (the override runs the image by tag)
-DB_APP_PASSWORD=local-only python3 deploy/scripts/render_env.py local app \
-  --digest "$(docker image inspect -f '{{.Id}}' labyrinth-server:dev)" > /tmp/local.app.env
+# env file: local values from deploy/envs/local.json (app and db role), throwaway
+# passwords; the digest is the local image's ID (the override runs the image by tag)
+export DB_APP_PASSWORD=local-app DB_OWNER_PASSWORD=local-owner S3_ACCESS_KEY=unused S3_SECRET_KEY=unused
+( umask 077
+  python3 deploy/scripts/render_env.py local app \
+    --digest "$(docker image inspect -f '{{.Id}}' labyrinth-server:dev)"
+  python3 deploy/scripts/render_env.py local db ) > /tmp/local.env
 
-C="docker compose -p s2t-stack --env-file /tmp/local.app.env \
-  -f deploy/app/compose.yml -f deploy/local/compose.override.yml"
+export DB_CONTAINER=s2t-stack-pg
+C="docker compose -p s2t-stack --env-file /tmp/local.env -f deploy/app/compose.yml \
+  -f deploy/db/compose.yml -f deploy/db/compose.staging.yml -f deploy/local/compose.override.yml"
+$C up -d --wait postgres
+DB_ENV_FILE=/tmp/local.env deploy/db/migrate.sh local   # migration job (Flyway as labyrinth_owner)
 $C up -d --wait traefik fake-lobby game-1 game-2
 
 python3 loadtest/smoke/protocol_smoke.py --url ws://127.0.0.1:9082/game --players 2 --game
 curl -s http://127.0.0.1:8080/servers          # Team02 Local #1 / #2
 curl -s http://127.0.0.1:8088/api/http/routers # Traefik routers
+
+# results in the DB (superuser over the container's socket)
+docker exec s2t-stack-pg psql -U postgres -d labyrinth -c 'SELECT instance_id, status, ended_at FROM game'
 
 $C down -v
 ```

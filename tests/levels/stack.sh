@@ -1,53 +1,111 @@
 #!/usr/bin/env bash
 # Level stack: the app stack as production runs it (deploy/app/compose.yml) with
-# the local override (deploy/local/compose.override.yml): Traefik, game-1 and
-# game-2 (image from level image), fake lobby. Compose project s2t-stack.
-# Checks: compose config for every environment, smoke and a full game through
-# Traefik on game1 and game2, fake lobby entries, per-IP connection limit, the
-# connection metric the autoscaler reads, and an access log without client
-# addresses. Every local client reaches Traefik from the bridge gateway, so the
-# checks run one after another and close their connections.
+# the DB stack as on staging (deploy/db/compose.yml + compose.staging.yml) and the
+# local override (deploy/local/compose.override.yml): Postgres, Traefik, game-1 and
+# game-2 (image from level image, as labyrinth_app with Flyway off), fake lobby.
+# Compose project s2t-stack. The migration job (deploy/db/migrate.sh) runs between
+# Postgres and the game containers, as in a deploy.
+# Checks: compose config and audit for every environment, migration job, smoke and
+# a full game through Traefik on game1 and game2 (recorded in the DB), fake lobby
+# entries, per-IP connection limit, the connection metric the autoscaler reads, an
+# access log without client addresses; then the DB tests, each on its own
+# throwaway DB stack: roles (tests/db/test_roles.sh), nightly cleanup R-07
+# (tests/db/test_maintenance.sh), backup/restore round trip with dump scope and
+# Object Lock R-02/R-08/S-18 (tests/backup/test_backup.sh). Every local client
+# reaches Traefik from the bridge gateway, so the checks run one after another and
+# close their connections.
 # The stack stays up until check.sh has run the collector, then TEARDOWN removes it.
+# shellcheck source-path=SCRIPTDIR source=../lib/db_assert.sh source=../lib/dbstack.sh
+source "$REPO_ROOT/tests/lib/db_assert.sh"
+source "$REPO_ROOT/tests/lib/dbstack.sh"
 
 STACK_PROJECT=s2t-stack
 STACK_ENV_DIR=""
 STACK_PORT_1=9082
 STACK_PORT_2=9083
 STACK_LIMIT=5
+# Postgres of the stack (container_name in deploy/db/compose.yml); the name
+# matches tests/debug/collect.sh's s2t-*-pg.
+STACK_PG=s2t-stack-pg
+APP_COMPOSE="$REPO_ROOT/deploy/app/compose.yml"
+DB_COMPOSE="$REPO_ROOT/deploy/db/compose.yml"
+DB_STAGING_COMPOSE="$REPO_ROOT/deploy/db/compose.staging.yml"
+LOCAL_OVERRIDE="$REPO_ROOT/deploy/local/compose.override.yml"
 
 stack_compose() {
-  docker compose -p "$STACK_PROJECT" --env-file "$STACK_ENV_DIR/local.app.env" \
-    -f "$REPO_ROOT/deploy/app/compose.yml" -f "$REPO_ROOT/deploy/local/compose.override.yml" "$@"
+  DB_CONTAINER=$STACK_PG docker compose -p "$STACK_PROJECT" --env-file "$STACK_ENV_DIR/local.env" \
+    -f "$APP_COMPOSE" -f "$DB_COMPOSE" -f "$DB_STAGING_COMPOSE" -f "$LOCAL_OVERRIDE" "$@"
 }
 
-# Renders the local app env (outside tests/out, so the collector never sees it).
-# The digest is the local image's ID; the override runs the local image by tag.
+_stack_secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
+
+# Renders the local app + db env into one file (outside tests/out, so the
+# collector never sees it), with throwaway passwords. The digest is the local
+# image's ID; the override runs the local image by tag. The S3 keys are unused
+# here (test_backup.sh has its own local S3).
 stack_render() {
   local digest
   digest=$(docker image inspect -f '{{.Id}}' "${GAME_IMAGE:-labyrinth-server:dev}")
-  DB_APP_PASSWORD=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n') \
-    python3 "$REPO_ROOT/deploy/scripts/render_env.py" local app --digest "$digest" >"$STACK_ENV_DIR/local.app.env"
+  (
+    umask 077
+    export DB_APP_PASSWORD DB_OWNER_PASSWORD S3_ACCESS_KEY=unused S3_SECRET_KEY=unused
+    DB_APP_PASSWORD=$(_stack_secret)
+    DB_OWNER_PASSWORD=$(_stack_secret)
+    {
+      python3 "$REPO_ROOT/deploy/scripts/render_env.py" local app --digest "$digest"
+      python3 "$REPO_ROOT/deploy/scripts/render_env.py" local db
+    } >"$STACK_ENV_DIR/local.env"
+  )
+}
+
+# config_json <env file> <compose files...>: the merged configuration as JSON.
+config_json() {
+  local env_file=$1
+  shift
+  local args=() f
+  for f in "$@"; do args+=(-f "$f"); done
+  docker compose -p s2t-cfg --env-file "$env_file" "${args[@]}" config --format json
 }
 
 stack_config() {
   local e d="sha256:0000000000000000000000000000000000000000000000000000000000000000"
   for e in local staging prod; do
     DB_APP_PASSWORD=x python3 "$REPO_ROOT/deploy/scripts/render_env.py" "$e" app --digest "$d" >"$STACK_ENV_DIR/$e.cfg.env"
-    docker compose -p "s2t-cfg-$e" --env-file "$STACK_ENV_DIR/$e.cfg.env" -f "$REPO_ROOT/deploy/app/compose.yml" config -q
-    echo "config $e ok"
+    DB_APP_PASSWORD=x DB_OWNER_PASSWORD=y S3_ACCESS_KEY=a S3_SECRET_KEY=b \
+      python3 "$REPO_ROOT/deploy/scripts/render_env.py" "$e" db >>"$STACK_ENV_DIR/$e.cfg.env"
+    docker compose -p "s2t-cfg-$e" --env-file "$STACK_ENV_DIR/$e.cfg.env" -f "$APP_COMPOSE" config -q
+    echo "config app $e ok"
   done
-  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$REPO_ROOT/deploy/app/compose.yml"
-  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$REPO_ROOT/deploy/app/compose.yml" \
-    "$REPO_ROOT/deploy/local/compose.override.yml"
+  # prod: the DB stack alone on db-prod; staging: next to the app stack
+  expect_eq "prod postgres network and listen addresses" "host listen_addresses=10.1.2.21,127.0.0.1" \
+    "$(config_json "$STACK_ENV_DIR/prod.cfg.env" "$DB_COMPOSE" | python3 -c \
+       'import json,sys; s=json.load(sys.stdin)["services"]["postgres"]; print(s.get("network_mode"), [c for c in s["command"] if c.startswith("listen_addresses")][0])')"
+  expect_eq "staging postgres networks, ports, pg_hba file" "['labyrinth'] [] pg_hba.staging.conf" \
+    "$(config_json "$STACK_ENV_DIR/staging.cfg.env" "$APP_COMPOSE" "$DB_COMPOSE" "$DB_STAGING_COMPOSE" | python3 -c \
+       'import json,os,sys; s=json.load(sys.stdin)["services"]["postgres"]; print(sorted(s.get("networks", {})), s.get("ports", []), [os.path.basename(v["source"]) for v in s["volumes"] if v["target"] == "/etc/postgresql/pg_hba.conf"][0])')"
+  echo "config db prod/staging ok"
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$APP_COMPOSE"
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$DB_COMPOSE"
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$APP_COMPOSE" "$DB_COMPOSE" "$DB_STAGING_COMPOSE"
+  # the local override completes the DB stack's service, so it is audited with it
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$APP_COMPOSE" "$DB_COMPOSE" "$DB_STAGING_COMPOSE" "$LOCAL_OVERRIDE"
+}
+
+# Postgres, then the migration job, as a deploy does it.
+stack_db_migrate() {
+  stack_render
+  stack_compose down -v --remove-orphans >/dev/null 2>&1 || true
+  stack_compose up -d --wait --wait-timeout 90 postgres
+  DB_CONTAINER=$STACK_PG DB_ENV_FILE="$STACK_ENV_DIR/local.env" "$REPO_ROOT/deploy/db/migrate.sh" local
+  expect_eq "applied migrations" "1 2 3" "$(DB_ASSERT_PG=$STACK_PG DB_ASSERT_USER=postgres db_query \
+    "SELECT string_agg(version, ' ' ORDER BY installed_rank) FROM flyway_schema_history WHERE success;")"
 }
 
 stack_up() {
-  stack_render
-  stack_compose down -v --remove-orphans >/dev/null 2>&1 || true
   stack_compose up -d --wait --wait-timeout 120 traefik fake-lobby game-1 game-2
   stack_compose ps --format '{{.Service}} {{.State}} {{.Health}}'
-  # only the four local services run (no game-3..10)
-  expect_eq "running services" "fake-lobby game-1 game-2 traefik" \
+  # only the five local services run (no game-3..10)
+  expect_eq "running services" "fake-lobby game-1 game-2 postgres traefik" \
     "$(stack_compose ps --format '{{.Service}}' | sort | xargs)"
   expect_eq "Traefik routers" "game-1@file game-2@file" \
     "$(curl -fsS http://127.0.0.1:8088/api/http/routers | python3 -c 'import json,sys; print(" ".join(sorted(r["name"] for r in json.load(sys.stdin) if r["name"].startswith("game-"))))')"
@@ -61,13 +119,25 @@ stack_smoke() {
   done
 }
 
+# A full game on each port, then its record in the stack's Postgres (written by
+# labyrinth_app): FINISHED, no snapshot left, one result row per player, one of
+# them the AI that took over player 2.
 stack_game() {
-  local port
-  for port in "$STACK_PORT_1" "$STACK_PORT_2"; do
+  local n port
+  for n in 1 2; do
+    port=$((STACK_PORT_1 + n - 1))
     python3 "$REPO_ROOT/loadtest/smoke/protocol_smoke.py" --url "ws://127.0.0.1:$port/game" --game \
       --name-prefix "smoke-$RUN_ID-g$port" --timeout 120
+    DB_ASSERT_PG=$STACK_PG DB_ASSERT_USER=postgres assert_latest_game_finished "local-$n" 2 1
   done
 }
+
+# The DB tests, each on its own throwaway DB stack. A failed one keeps its DB for
+# the collector; stack_teardown removes it.
+_stack_db_test() { KEEP_ON_FAIL=1 RUN_ID=$RUN_ID "$REPO_ROOT/$1"; }
+stack_db_roles() { _stack_db_test tests/db/test_roles.sh; }
+stack_db_maintenance() { _stack_db_test tests/db/test_maintenance.sh; }
+stack_backup_restore() { _stack_db_test tests/backup/test_backup.sh; }
 
 stack_lobby() {
   local want="Team02 Local #1|ws://127.0.0.1:$STACK_PORT_1|LOBBY Team02 Local #2|ws://127.0.0.1:$STACK_PORT_2|LOBBY"
@@ -117,12 +187,16 @@ stack_access_log() {
 stack_teardown() {
   [ -z "$STACK_ENV_DIR" ] || rm -rf "$STACK_ENV_DIR"
   (cd / && docker compose -p "$STACK_PROJECT" down -v --remove-orphans)
+  docker rm -f s2t-dbr-game s2t-dbr-lobby s2t-dbb-game s2t-dbb-lobby s2t-dbb-s3 >/dev/null 2>&1 || true
+  local p
+  for p in dbr dbm dbb; do dbs_down "$p"; done
 }
 
 level_stack() {
   STACK_ENV_DIR=$(mktemp -d)
   TEARDOWN+=(stack_teardown)
   check stack-compose-config stack_config
+  check stack-db-migration-job stack_db_migrate
   check stack-up-healthy stack_up
   check stack-smoke-traefik stack_smoke
   check stack-game-traefik stack_game
@@ -130,4 +204,7 @@ level_stack() {
   check stack-per-ip-limit stack_limit
   check stack-open-connections-metric stack_metric
   check stack-access-log-no-client stack_access_log
+  check stack-db-roles stack_db_roles
+  check stack-db-maintenance-r07 stack_db_maintenance
+  check stack-backup-restore-r02-r08-s18 stack_backup_restore
 }

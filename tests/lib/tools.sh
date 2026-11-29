@@ -11,6 +11,12 @@ MAVEN_IMAGE='maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4
 SHELLCHECK_IMAGE='koalaman/shellcheck:v0.10.0@sha256:2097951f02e735b613f4a34de20c40f937a6c8f18ecb170612c88c34517221fb'
 HADOLINT_IMAGE='hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d'
 TRIVY_IMAGE='aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
+# Same pin as deploy/db/lib.sh (the backup scripts on the DB host use that one).
+AWS_CLI_IMAGE='amazon/aws-cli:2.42.0@sha256:a731f68fd7e3a3d084e5936b8213042fe4efc67d4ee89d6415f04d0e88036948'
+# age has no official image: built locally from tests/lib/age.Dockerfile (Alpine
+# package, version pinned there). The tag names that version; a change of the
+# Dockerfile needs a new tag.
+AGE_IMAGE='labyrinth-age:1.3.2-r1'
 
 # Runs shellcheck with the given arguments.
 shellcheck() {
@@ -76,4 +82,71 @@ mvn25() {
     -v "$sock:$sock" -v "$HOME/.m2:/tmp/home/.m2" \
     -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT" -w "$PWD" \
     "$MAVEN_IMAGE" mvn -Dmaven.repo.local=/tmp/home/.m2/repository "$@"
+}
+
+# aws <args...>: AWS CLI v2. Credentials, region and endpoint come from the
+# caller's exported AWS_* variables (passed by name, so no secret is on a command
+# line). stdin and stdout are streamed: move files with `aws s3 cp - s3://...` and
+# `aws s3 cp s3://... -`. The container uses the host network, so an endpoint on
+# 127.0.0.1 works.
+aws() {
+  local local_bin
+  if local_bin=$(type -P aws); then
+    "$local_bin" "$@"
+    return
+  fi
+  docker run --rm -i --name "s2t-aws-$$-$RANDOM" --network host \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    -e HOME=/tmp -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+    -e AWS_DEFAULT_REGION -e AWS_REGION -e AWS_ENDPOINT_URL -e AWS_RETRY_MODE -e AWS_MAX_ATTEMPTS \
+    -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" -w "$PWD" \
+    "$AWS_CLI_IMAGE" "$@"
+}
+
+_age_image() {
+  docker image inspect "$AGE_IMAGE" >/dev/null 2>&1 \
+    || docker build -q -t "$AGE_IMAGE" - <"$TOOLS_REPO_ROOT/tests/lib/age.Dockerfile" >/dev/null
+}
+
+# age <args...>: encrypt/decrypt as the age CLI does, data on stdin/stdout. Without
+# a native age the container has no network and sees only the repo (read-only)
+# and the directory of each -i/-R file (read-only), so write output with a
+# redirect, not -o.
+age() {
+  local local_bin
+  if local_bin=$(type -P age); then
+    "$local_bin" "$@"
+    return
+  fi
+  _age_image || return
+  local args=() mounts=() prev="" a path
+  for a in "$@"; do
+    case $prev in
+      -i|--identity|-R|--recipients-file)
+        path=$(realpath "$a") || return
+        mounts+=(-v "$(dirname "$path"):$(dirname "$path"):ro")
+        a=$path
+        ;;
+    esac
+    args+=("$a")
+    prev=$a
+  done
+  docker run --rm -i --name "s2t-age-$$-$RANDOM" --network none \
+    --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
+    -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" "${mounts[@]}" -w "$PWD" \
+    "$AGE_IMAGE" age "${args[@]}"
+}
+
+# age-keygen [-y]: a new key pair on stdout (public key as a comment line), or with
+# -y the public key of the identity on stdin. Redirect the output into a file.
+age-keygen() {
+  local local_bin
+  if local_bin=$(type -P age-keygen); then
+    "$local_bin" "$@"
+    return
+  fi
+  _age_image || return
+  docker run --rm -i --name "s2t-age-$$-$RANDOM" --network none \
+    --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
+    "$AGE_IMAGE" age-keygen "$@"
 }

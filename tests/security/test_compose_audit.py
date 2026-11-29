@@ -178,8 +178,22 @@ class RealFiles(unittest.TestCase):
         self.assertEqual(compose_audit.audit([os.path.join(REPO, "deploy/app/compose.yml")]), [])
 
     def test_app_stack_with_local_override_passes(self):
-        files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/local/compose.override.yml")]
+        # the local override completes the DB stack's postgres service, so the
+        # laptop's file set includes the DB files
+        files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/db/compose.yml",
+                                                 "deploy/db/compose.staging.yml", "deploy/local/compose.override.yml")]
         self.assertEqual(compose_audit.audit(files), [])
+
+    def test_db_stack_prod_passes(self):
+        self.assertEqual(compose_audit.audit([os.path.join(REPO, "deploy/db/compose.yml")]), [])
+
+    def test_db_stack_staging_passes(self):
+        files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/db/compose.yml",
+                                                 "deploy/db/compose.staging.yml")]
+        self.assertEqual(compose_audit.audit(files), [])
+        postgres = compose_audit.load(files)["postgres"]
+        self.assertNotIn("network_mode", postgres)
+        self.assertNotIn("ports", postgres)
 
     def test_fixed_addresses_outside_the_dynamic_range(self):
         # Docker hands out addresses from ip_range only, so a container started

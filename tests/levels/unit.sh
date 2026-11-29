@@ -29,7 +29,7 @@ unit_python() {
 unit_shellcheck() {
   cd "$REPO_ROOT" || return
   local files
-  mapfile -t files < <(find tests -name '*.sh' -not -path 'tests/out/*' | sort)
+  mapfile -t files < <(find tests deploy tools -name '*.sh' -not -path 'tests/out/*' | sort)
   shellcheck -x "${files[@]}"
 }
 

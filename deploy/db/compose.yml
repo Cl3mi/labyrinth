@@ -1,0 +1,85 @@
+# Database stack: Postgres 17 for the game results.
+#
+# Production (db-prod, its own VM), env file from `render_env.py prod db`:
+#   docker compose --env-file .env -f db/compose.yml up -d --wait postgres
+#   db/migrate.sh prod
+# Staging and the laptop run it in the same Compose project as the app stack,
+# with compose.staging.yml on top (see there).
+#
+# - host network on db-prod: ufw is the only firewall in front of 5432, and
+#   Postgres listens on the internal address and loopback only;
+# - pg_hba.conf: the game containers (labyrinth_app) only from app-prod, the owner
+#   (migrations, backups) and the monitor only from loopback, everything else is
+#   rejected; scram-sha-256 everywhere;
+# - roles: init/01-roles.sh runs once, when the data directory is empty;
+# - the superuser has no password: it can only log in over the container's local
+#   socket (peer), i.e. via `docker exec`. The entrypoint insists on an initial
+#   password, so it gets a random one (a fresh UUID from the kernel) that
+#   01-roles.sh removes again;
+# - data on the VM's data volume (/srv/data, mounted fail-closed), owned by the
+#   image's postgres user (uid 70);
+# - paths are written as ../db/... so they resolve the same whether this file is
+#   the first Compose file (project directory db/) or follows deploy/app/compose.yml
+#   (project directory app/); Compose resolves relative paths against the first
+#   file's directory.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+    tag: "{{.Name}}"
+
+services:
+  postgres:
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    # fixed name: migrate.sh and the backup scripts address the container by it
+    container_name: ${DB_CONTAINER:-labyrinth-postgres}
+    network_mode: host
+    restart: unless-stopped
+    user: "70:70"
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70
+      - /tmp:uid=70,gid=70
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+    # a clean shutdown (checkpoint) instead of crash recovery at the next start
+    stop_grace_period: 60s
+    command:
+      - postgres
+      - -c
+      - listen_addresses=10.1.2.21,127.0.0.1
+      - -c
+      - max_connections=40
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    environment:
+      POSTGRES_PASSWORD_FILE: /proc/sys/kernel/random/uuid
+      POSTGRES_INITDB_ARGS: --auth-local=peer --auth-host=scram-sha-256
+      # read by init/01-roles.sh on the first start only
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
+      DB_MONITOR_PASSWORD: ${DB_MONITOR_PASSWORD:-}
+    volumes:
+      - /srv/data/postgres:/var/lib/postgresql/data
+      - ../db/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ../db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 127.0.0.1: the entrypoint's temporary init server listens on the socket
+      # only, so this turns healthy once the real server is up; a role that needs
+      # a password, so the probe (which sends none) leaves no auth error in the log
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-p", "5432", "-U", "labyrinth_monitor", "-d", "postgres"]
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
+      start_interval: 1s
+      retries: 3
+    logging: *logging

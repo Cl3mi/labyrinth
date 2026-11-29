@@ -1,10 +1,15 @@
-# Local stack on a laptop, on top of deploy/app/compose.yml (see README.md):
+# Local stack on a laptop, on top of deploy/app/compose.yml, deploy/db/compose.yml
+# and deploy/db/compose.staging.yml (see README.md):
 #   - Traefik on the labyrinth bridge network instead of the host network (Docker
 #     Desktop on Windows and macOS has no Linux host networking), game ports,
 #     API (8088) and metrics (8899) published on 127.0.0.1 only;
 #   - a fake lobby (tools/fake-lobby) on 127.0.0.1:8080; every game container
 #     registers there, never in the shared lobby;
-#   - the game server logs at INFO and uses its built-in in-memory database.
+#   - Postgres as on staging (on the labyrinth network, roles from
+#     deploy/db/init), data in a named volume; the game containers use it as
+#     labyrinth_app with Flyway off, so the schema comes from the migration job
+#     (deploy/db/migrate.sh local) that has to run before they start;
+#   - the game server logs at INFO.
 # Locally every client reaches Traefik from the bridge gateway, so the per-IP
 # limits count all local clients together.
 
@@ -13,14 +18,9 @@ x-local-game: &local-game
   environment:
     MANAGEMENT_API_URL: http://fake-lobby:8080
     LOGGING_LEVEL_LABYRINTH_SERVER: INFO
-    SPRING_DATASOURCE_URL: jdbc:h2:mem:labyrinth;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
-    # The in-memory database starts empty, so the app migrates it itself. Flyway
-    # gets its own connection: with the production pool of 2 it would wait for
-    # a pooled connection and fail the start.
-    SPRING_FLYWAY_ENABLED: "true"
-    SPRING_FLYWAY_URL: jdbc:h2:mem:labyrinth;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
-    SPRING_FLYWAY_USER: labyrinth_app
-    SPRING_FLYWAY_PASSWORD: ${DB_APP_PASSWORD}
+  depends_on:
+    postgres:
+      condition: service_healthy
 
 # Games beyond the local INSTANCE_COUNT (2) only start when named explicitly
 # (or with --profile more), so a plain `up -d` does not start ten JVMs.
@@ -29,6 +29,12 @@ x-local-extra: &local-extra
   profiles: [more]
 
 services:
+  postgres:
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 256m
+    memswap_limit: 256m
+
   traefik:
     network_mode: !reset null
     networks: {labyrinth: {ipv4_address: 172.30.82.2}}
@@ -76,3 +82,6 @@ services:
   game-8: *local-extra
   game-9: *local-extra
   game-10: *local-extra
+
+volumes:
+  pgdata: {}

@@ -1,0 +1,28 @@
+# Staging and laptop: Postgres runs on the app host, in the same Compose project as
+# the app stack, on its network `labyrinth` (address from the dynamic range, never
+# a game's fixed one), with no port outside Docker:
+#   docker compose --env-file <app + db env> -f app/compose.yml -f db/compose.yml \
+#     -f db/compose.staging.yml up -d --wait postgres
+#   db/migrate.sh staging
+# pg_hba.staging.conf allows the labyrinth roles from that network (samenet),
+# which only the stack's own containers share.
+services:
+  postgres:
+    network_mode: !reset null
+    networks: [labyrinth]
+    # listens on all of the container's addresses (the image default)
+    command: !override
+      - postgres
+      - -c
+      - max_connections=40
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    volumes:
+      - ../db/pg_hba.staging.conf:/etc/postgresql/pg_hba.conf:ro
+
+networks:
+  labyrinth: {}

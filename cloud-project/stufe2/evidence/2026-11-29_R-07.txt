@@ -1,0 +1,77 @@
+R-07: nightly cleanup (data retention) -- PASS
+============================================
+
+Result: PASS. maintenance.sql removed the 91 d and 100 d games with their
+results and snapshots, kept the 89 d game, aborted the 25 h game (ended_at =
+snapshot time, snapshot deleted) and the 30 h game without snapshot (ended_at =
+started_at), left the 1 min game and the guard row untouched; the second run
+changed nothing (counts 0, table checksums equal). Negative control (status
+filter of the 90-day rule replaced by `true`): the running guard game was
+deleted and the check reported it -> detected.
+
+Run: tests/check.sh stack (RUN_ID 20261129T153415Z), all 30 checks PASS
+UTC start 2026-11-29T15:34:15Z  end 2026-11-29T15:38:10Z (whole chain unit -> image -> stack)
+Environment: laptop (Linux, Docker), git 981febf + the Task 7 files (committed as the
+Task 7 commit right after this run), game image ID
+sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72 (labyrinth-server:dev, built by level image).
+Images: postgres:17.12-alpine@sha256:f9cf3e1f..., flyway/flyway:11.7.2-alpine@sha256:a493a5ef...,
+amazon/aws-cli:2.42.0@sha256:a731f68f..., rustfs/rustfs:1.0.7@sha256:69bd3c4d...,
+age 1.3.2 (labyrinth-age:1.3.2-r1, Alpine package on alpine:3.24.4@sha256:f59abe65...).
+Conditions: fresh DB stack per test (deploy/db/compose.yml + compose.staging.yml +
+tests/db/compose.test.yml: data in tmpfs, mem_limit 256m), roles from
+deploy/db/init/01-roles.sh, schema from deploy/db/migrate.sh; maintenance.sql run
+as labyrinth_owner over 127.0.0.1 inside the container (as backup.sh runs it).
+Seed timestamps are relative to t0 = the test's start (printed below).
+
+Commands
+  tests/db/test_maintenance.sh   (check stack-db-maintenance-r07, 4 s)
+  = psql -qtAX -h 127.0.0.1 -U labyrinth_owner -d labyrinth < deploy/db/maintenance.sql  (twice)
+  negative control: sed "s/status IN ('FINISHED', 'ABORTED')/true/" maintenance.sql | psql ...
+
+Raw output
+== DB stack up, migration job (t0 2026-11-29T15:36:50Z)
+migrate: local: migrating with 3 migration file(s)
+Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+Schema history table "public"."flyway_schema_history" does not exist yet
+Successfully validated 3 migrations (execution time 00:00.014s)
+Creating Schema History table "public"."flyway_schema_history" ...
+Current version of schema "public": << Empty Schema >>
+Migrating schema "public" to version "1 - game results"
+Migrating schema "public" to version "2 - game snapshot"
+Migrating schema "public" to version "3 - drop player username"
+Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.017s)
+migrate: local: done, schema version 3
+== seed
+a100 ABORTED ended=seeded snapshots=1 results=1
+f89 FINISHED ended=seeded snapshots=0 results=2
+f91 FINISHED ended=other:2026-08-30 15:36:50+00 snapshots=0 results=2
+guard IN_GAME ended=seeded snapshots=1 results=0
+nosnap30h IN_GAME ended=null snapshots=0 results=0
+run1m IN_GAME ended=null snapshots=1 results=0
+run25h IN_GAME ended=null snapshots=1 results=0
+== run 1
+maintenance: aborted_stale_snapshot=1 aborted_without_snapshot=1 deleted_expired=2
+a100 gone ended=- snapshots=0 results=0
+f89 FINISHED ended=seeded snapshots=0 results=2
+f91 gone ended=- snapshots=0 results=0
+guard IN_GAME ended=seeded snapshots=1 results=0
+nosnap30h ABORTED ended=started_at snapshots=0 results=0
+run1m IN_GAME ended=null snapshots=1 results=0
+run25h ABORTED ended=snapshot_time snapshots=0 results=0
+== run 2 (idempotent)
+maintenance: aborted_stale_snapshot=0 aborted_without_snapshot=0 deleted_expired=0
+game|5|2ce31c62486de1973fc96dcfa3bf2ab5
+player_result|2|ccbdaf7eb150bbe55e465565ca6e985f
+game_snapshot|2|
+game_snapshot_rows|fb731d8c1c9e276d3e1bb1bf1d1a1f0d
+== negative control: 90-day rule without its status filter
+maintenance: aborted_stale_snapshot=1 aborted_without_snapshot=1 deleted_expired=3
+a100 gone ended=- snapshots=0 results=0
+f89 FINISHED ended=seeded snapshots=0 results=2
+f91 gone ended=- snapshots=0 results=0
+guard gone ended=- snapshots=0 results=0
+nosnap30h ABORTED ended=started_at snapshots=0 results=0
+run1m IN_GAME ended=null snapshots=1 results=0
+run25h ABORTED ended=snapshot_time snapshots=0 results=0
+negative control detected: guard gone ended=- snapshots=0 results=0
+PASS test_maintenance

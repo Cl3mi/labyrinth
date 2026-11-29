@@ -102,3 +102,91 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 - **Result 2026-11-29 (Task 6):** **per router.** With `game1` full (5, the 6th
   refused with 429), `game2` accepts 5 more from the same address. `rateLimit` is per
   router too (10 burst on `game1`, then 429; `game2` right after: 5 of 5 accepted).
+
+## R-07: nightly cleanup (data retention)
+
+- **Goal:** 6 (data protection: personal data is kept no longer than needed)
+- **Check:** `deploy/db/maintenance.sql` (the first step of the nightly backup job)
+  on seeded rows in a local Postgres with the production roles and migrations
+  (`tests/db/test_maintenance.sh`), run twice. Seed: games finished 91 d and 89 d
+  ago, aborted 100 d ago (each with result rows), running with a 25 h old and a
+  1 min old snapshot, plus a running game without a snapshot started 30 h ago, and
+  a running game with a fresh snapshot whose `ended_at` is 100 d old (an
+  inconsistent row the server never writes; it makes the status filter the only
+  thing that protects a running game, so the negative control can show it).
+- **Pass:** the 91 d and 100 d games are gone with their results (and
+  snapshots); the 89 d game stays; the 25 h game is `ABORTED` with `ended_at` =
+  its snapshot time and without snapshot; the 30 h game without snapshot is
+  `ABORTED` with `ended_at` = `started_at`; the 1 min game and the guard row are
+  untouched; a second run changes nothing (table checksums equal, counts 0).
+- **Negative control:** the status filter of the 90-day rule removed → the
+  running guard game is deleted, and the check reports it.
+- **Task:** 7
+- **Evidence:** `2026-11-29_R-07.txt`
+- **Result 2026-11-29 (Task 7):** PASS. Run 1: 1 aborted with a stale snapshot, 1
+  without snapshot, 2 expired games deleted; every row as expected; run 2: 0/0/0,
+  checksums equal. Negative control detected (the guard game was deleted).
+
+## R-08: dump scope and restore of a running game
+
+- **Goal:** 4 (recoverable), 6 (no player names and reconnect tokens in backups)
+- **Check:** `tests/backup/test_backup.sh`: a running game (fresh snapshot) is in
+  the DB when `deploy/db/backup/backup.sh` runs; the dump is downloaded and
+  decrypted, `pg_restore -l` lists its entries; after the restore round trip a
+  game server image is started with that game's instance ID against the restored
+  DB.
+- **Pass:** `pg_restore -l` lists `TABLE public game_snapshot` and no
+  `TABLE DATA public game_snapshot`; after the restore `game_snapshot` has 0 rows;
+  the server logs `Marking orphaned game <id> as aborted` and the game is
+  `ABORTED`.
+- **Negative control:** a dump of the same DB without
+  `--exclude-table-data=game_snapshot` → `pg_restore -l` shows the
+  `TABLE DATA public game_snapshot` entry (the check would see it).
+- **Task:** 7
+- **Evidence:** `2026-11-29_R-08.txt`
+- **Result 2026-11-29 (Task 7):** PASS. TOC: `TABLE public game_snapshot`, no
+  `TABLE DATA` for it; 0 snapshot rows after the restore; the server logged
+  `Marking orphaned game <id> as aborted`, status `ABORTED`. Negative control
+  detected (the unfiltered dump has the `TABLE DATA` entry).
+
+## R-02: backup → download → decrypt → restore (local form)
+
+- **Goal:** 4
+- **Check:** local form in Task 7 (`tests/backup/test_backup.sh`): local Postgres
+  with the production roles, local RustFS as S3 with Object Lock COMPLIANCE 14 d,
+  a throwaway age key pair. Rows → `backup.sh local` → fingerprint
+  (`tools/db_fingerprint.sql`) → drop table `player_result` →
+  `tools/restore_from_laptop.sh local latest <key> <host>` with the SSH hop replaced
+  by a local pipe → fingerprint. Also: backup of an empty DB; a corrupted object.
+  Task 17 repeats it against the real bucket.
+- **Pass:** fingerprints of `game` and `player_result` (count + md5 over all rows)
+  equal before and after; an empty DB makes `backup.sh` exit ≠ 0 and leaves the
+  metric file unchanged; no DB password in any output.
+- **Negative control:** a corrupted object (one byte flipped) → `age` refuses,
+  the restore is never invoked, the DB is unchanged (fingerprint equal).
+- **Task:** 7 (local), 17
+- **Evidence:** `2026-11-29_R-02-local.txt`
+- **Result 2026-11-29 (Task 7, local form):** PASS. `game` and `player_result`
+  fingerprints equal after drop + restore; corrupted object refused by age, restore
+  not invoked, DB unchanged (negative control detected); empty DB: exit 1 at the
+  cleanup step, metric file unchanged, nothing uploaded; 0 secret hits.
+
+## S-18: Object Lock on the backup bucket
+
+- **Goal:** 4
+- **Check:** local form in Task 7 (`tests/backup/test_backup.sh`) against RustFS
+  with a bucket configured like `team02-backups` (Object Lock, default retention
+  COMPLIANCE 14 d): on an uploaded backup object, delete by version ID; delete by
+  version ID with `--bypass-governance-retention`; plain delete; `prune.sh` with
+  the age limit set to 0 days. Task 17 repeats it on the real bucket.
+- **Pass:** both version deletes → AccessDenied; the plain delete only creates a
+  delete marker and the version is still listed; `prune.sh` logs the refusals and
+  exits 0, the versions stay.
+- **Negative control:** a governance-mode bucket: the delete with
+  `--bypass-governance-retention` succeeds (so the check can tell the modes apart).
+- **Task:** 7, 17
+- **Evidence:** `2026-11-29_S-18.txt`
+- **Result 2026-11-29 (Task 7, local form):** PASS. RustFS 1.0.7: AccessDenied for
+  the version delete with and without the bypass header; plain delete = delete
+  marker, version kept; `prune.sh` logged the refusal, exit 0. Negative control
+  detected (GOVERNANCE: bypass delete succeeded).
