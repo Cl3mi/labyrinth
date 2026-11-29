@@ -200,7 +200,10 @@ export default function () {
           break;
         case 'ACTION_ERROR':
           if (pending || myTurnOpen) failTurn();
-          else turnErrors.add(1);
+          else {
+            turnErrors.add(1);
+            errorRate.add(true);
+          }
           break;
         case 'GAME_OVER':
           stop();

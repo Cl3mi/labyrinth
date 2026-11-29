@@ -215,7 +215,8 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   ms, median 3 ms (fresh stack; a warm stack 3 / 3 / 3); `ws_connecting` p95 at most
   37 ms; 0 errors in 62 000 turns. Without C1: p95 5 / 3 / 2 ms, median 3 ms. C1 is
   0 % slower at the p95, 11 % at the mean and 7 % lower in throughput, under the
-  20 % limit: **C1 stays**, the Metaspace cap stays 16m. The p95 resolution is 1 ms.
+  20 % limit (the decision rests on mean and throughput; p95 at 1 ms resolution cannot
+  show a 20 % difference at 3 ms): **C1 stays**, the Metaspace cap stays 16m. The p95 resolution is 1 ms.
   `tests/check.sh full` runs one game for 60 s (`full-load-k6`): p95 6 ms, 0 errors.
 
 ## S-01: connection flood from one source address

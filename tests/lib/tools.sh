@@ -191,9 +191,12 @@ amtool() { _prom_tool "$ALERTMANAGER_IMAGE" amtool "$@"; }
 k6() {
   local local_bin
   if local_bin=$(type -P k6) && "$local_bin" version 2>/dev/null | grep -Eq 'k6 v(1|[2-9])\.'; then
+    # the version in use goes to the output of every run, so evidence records it
+    [ "${1:-}" != run ] || echo "k6: $("$local_bin" version | head -1) (native)" >&2
     "$local_bin" "$@"
     return
   fi
+  [ "${1:-}" != run ] || echo "k6: image $K6_IMAGE" >&2
   docker run --rm -i --name "s2t-k6-$$-$RANDOM" --network host \
     --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
     -e HOME=/tmp -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT" -w "$PWD" \

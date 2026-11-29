@@ -18,6 +18,7 @@ Commands (per run; k6 = grafana/k6:1.4.2 pinned in tests/lib/tools.sh, --network
   A runs 10 s apart on one stack; stack recreated (down -v, up) between variants.
 
 Environment
+  k6: grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
   Laptop i5-9400F 6 cores, Linux 7.3, Docker 29.10.1; other projects' containers
   (rag-lab-*, recall-*) running on the same host, about 5.5 GB available.
   git a3591e7 + the uncommitted Task 11 files; game image
@@ -59,6 +60,7 @@ Comparison (fresh stack against fresh stack, the fair pair)
   The p95 resolution is 1 ms, so p95 alone cannot show a 20 % difference at 3 ms;
   the averages and the throughput are the finer measure and agree: C1 costs about
   10 % in a flat-out closed loop and nothing at the p95.
+  The C1 decision therefore rests on the mean and the throughput, not on p95.
   Decision: keep C1 (-XX:TieredStopAtLevel=1, MaxMetaspaceSize=16m). tests/gates/
   memory.sh not re-run: the production flags are unchanged.
 

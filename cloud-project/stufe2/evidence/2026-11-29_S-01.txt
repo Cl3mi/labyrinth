@@ -15,11 +15,12 @@ Commands
     (200 VUs, one handshake each at the same time, accepted connections held 10 s;
      after 3 s one normal client connects to 9083, sends CONNECT, expects CONNECT_ACK)
   negative control: the same script in a k6 container on the stack's Docker network:
-    docker run --network s2t-stack_labyrinth grafana/k6:1.4.2 run \
+    docker run --network s2t-stack_labyrinth $K6_IMAGE run \
       -e TARGET=172.30.82.11 -e PORT=9082 -e OTHER_PORT=9082 loadtest/k6/flood.js
     (game-1's own address and port; no Traefik in between)
 
 Environment
+  k6: grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 ($K6_IMAGE in tests/lib/tools.sh)
   as P-00 (C1 variant, fresh stack), git a3591e7 + Task 11 files, Traefik per-ip
   inFlightReq 5, handshake-rate 5/s burst 10 per source address and router
   (deploy/app/traefik/dynamic.yml). All clients come from the Docker bridge address.

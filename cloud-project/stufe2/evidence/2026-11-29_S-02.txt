@@ -8,6 +8,8 @@ normal client afterwards; reactions recorded; anything but ACTION_ERROR (or clos
 
 Result: PASS, with residual risks R1-R3 below.
 
+k6: grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
+
 Command
   k6 run -e TARGET=127.0.0.1 -e PORT=9082 loadtest/k6/malformed.js
   (one connection per case, one case at a time; UTC 2026-11-29T21:23:01Z; git a3591e7

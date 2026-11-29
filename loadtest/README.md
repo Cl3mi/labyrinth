@@ -15,7 +15,8 @@ protocol smoke test in `loadtest/smoke/`.
 otherwise the pinned `grafana/k6` image on the host network (so `127.0.0.1` ports
 work). It sees the repo read-write at its own path, so **write summaries under the
 repo** (for example `tests/out/`, which is git-ignored). Without the helper, any k6
->= 1.0 works: `k6 run ...`.
+>= 1.0 works: `k6 run ...`. The helper prints the k6 version (or the image with its
+digest) to stderr at the start of every `run`; copy it into the evidence file.
 
 ```sh
 source tests/lib/tools.sh
