@@ -14,6 +14,7 @@
 # Object Lock R-02/R-08/S-18 (tests/backup/test_backup.sh). Every local client
 # reaches Traefik from the bridge gateway, so the checks run one after another and
 # close their connections.
+# Agents: compose audit + node-exporter, Alloy redaction and rate limit (deploy/agents).
 # The stack stays up until check.sh has run the collector, then TEARDOWN removes it.
 # shellcheck source-path=SCRIPTDIR source=../lib/db_assert.sh source=../lib/dbstack.sh
 source "$REPO_ROOT/tests/lib/db_assert.sh"
@@ -184,7 +185,40 @@ stack_access_log() {
 
 # Removes the env dir (it holds the throwaway DB password) first, then the
 # project by its label, which also works when the env file was never written.
+# Monitoring agents (deploy/agents): compose config and audit, node-exporter
+# answering on VM_IP (127.0.0.1 here; its textfile directory is a temp dir, so the
+# laptop gets no /var/lib/node_exporter), then the Alloy pipeline test.
+AGENTS_COMPOSE="$REPO_ROOT/deploy/agents/compose.yml"
+AGENTS_PROJECT=s2t-agents
+agents_compose() {
+  VM_IP=127.0.0.1 ALLOY_ENV=local ALLOY_VM=laptop docker compose -p "$AGENTS_PROJECT" \
+    -f "$AGENTS_COMPOSE" -f "$STACK_ENV_DIR/agents.override.yml" "$@"
+}
+stack_agents() {
+  mkdir -p "$STACK_ENV_DIR/textfile"
+  cat >"$STACK_ENV_DIR/agents.override.yml" <<YML
+services:
+  node-exporter:
+    volumes: !override
+      - $STACK_ENV_DIR/textfile:/var/lib/node_exporter/textfile:ro
+YML
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" "$AGENTS_COMPOSE" "$STACK_ENV_DIR/agents.override.yml"
+  agents_compose config -q
+  agents_compose up -d --wait --wait-timeout 60 node-exporter 2>&1 || true
+  local out="" end=$((SECONDS + 20))
+  until out=$(curl -fs 127.0.0.1:9100/metrics | grep '^node_load1 '); do
+    [ $SECONDS -lt $end ] || { agents_compose logs node-exporter >&2; echo "node_load1 not served on 127.0.0.1:9100" >&2; return 1; }
+    sleep 1
+  done
+  echo "$out"
+  agents_compose down -v --remove-orphans
+}
+stack_redaction() { "$REPO_ROOT/deploy/agents/alloy/test_redaction.sh"; }
+
 stack_teardown() {
+  (cd / && VM_IP=127.0.0.1 ALLOY_ENV=x ALLOY_VM=x docker compose -p "$AGENTS_PROJECT" -f "$AGENTS_COMPOSE" down -v --remove-orphans >/dev/null 2>&1) || true
+  docker rm -f s2t-red-alloy s2t-red-loki >/dev/null 2>&1 || true
+  docker network rm s2t-red-net >/dev/null 2>&1 || true
   [ -z "$STACK_ENV_DIR" ] || rm -rf "$STACK_ENV_DIR"
   (cd / && docker compose -p "$STACK_PROJECT" down -v --remove-orphans)
   docker rm -f s2t-dbr-game s2t-dbr-lobby s2t-dbb-game s2t-dbb-lobby s2t-dbb-s3 >/dev/null 2>&1 || true
@@ -207,4 +241,6 @@ level_stack() {
   check stack-db-roles stack_db_roles
   check stack-db-maintenance-r07 stack_db_maintenance
   check stack-backup-restore-r02-r08-s18 stack_backup_restore
+  check stack-agents stack_agents
+  check stack-log-redaction stack_redaction
 }

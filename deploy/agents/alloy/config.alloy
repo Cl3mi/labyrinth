@@ -1,0 +1,120 @@
+// Container logs of this VM -> Loki on ops, with names and addresses removed.
+//
+// The game server writes player names in many log statements and VPN addresses in
+// connection logs; neither may reach Loki. The masking below runs before the push,
+// so nothing unmasked leaves the VM. test_redaction.sh builds a fixture line from
+// every log statement that passes getUsername() and checks the result in a Loki.
+//
+// Environment: LOKI_URL (push endpoint), ALLOY_ENV and ALLOY_VM (labels env, vm).
+
+local.file_match "containers" {
+  path_targets = [{
+    __path__ = "/var/lib/docker/containers/*/*-json.log",
+  }]
+}
+
+loki.source.file "containers" {
+  targets    = local.file_match.containers.targets
+  forward_to = [loki.process.redact.receiver]
+}
+
+loki.process "redact" {
+  // json-file: {"log":"...\n","stream":"stdout","time":"...","attrs":{"tag":"<name>"}}
+  stage.json {
+    expressions = {
+      output = "log",
+      tag    = "attrs.tag",
+      ts     = "time",
+    }
+  }
+
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+
+  stage.static_labels {
+    values = {
+      env = sys.env("ALLOY_ENV"),
+      vm  = sys.env("ALLOY_VM"),
+    }
+  }
+
+  stage.labels {
+    values = {
+      container = "tag",
+    }
+  }
+
+  // the json-file record ends with the line break; Loki stores the line without
+  stage.replace {
+    source     = "output"
+    expression = "(\\r?\\n)$"
+    replace    = ""
+  }
+
+  // 1. stack frames carry no information that is worth the volume
+  stage.drop {
+    source     = "output"
+    expression = "(?s)^(\\s+at |\\s+\\.\\.\\. \\d+ more|Caused by:)"
+  }
+
+  // 2. names: the one capture group of each expression is what gets replaced
+  stage.replace {
+    source     = "output"
+    expression = "(?i)player:?\\s+(\\S+)"
+    replace    = "***"
+  }
+  stage.replace {
+    source     = "output"
+    expression = "AI(?: ERROR for| START:| END:)?\\s+(\\S+)"
+    replace    = "***"
+  }
+  stage.replace {
+    source     = "output"
+    expression = "Moving\\s+(\\S+)\\s+to"
+    replace    = "***"
+  }
+  stage.replace {
+    source     = "output"
+    expression = "Assigned '[^']*' to\\s+(\\S+)"
+    replace    = "***"
+  }
+  stage.replace {
+    source     = "output"
+    expression = "\\[TREASURE DEBUG\\]\\s+(\\S+)\\s+has\\s+\\d+ treasures"
+    replace    = "***"
+  }
+  stage.replace {
+    source     = "output"
+    expression = "\"identifierToken\"\\s*:\\s*\"([^\"]+)\""
+    replace    = "***"
+  }
+
+  // 3. VPN addresses
+  stage.replace {
+    source     = "output"
+    expression = "10\\.98\\.(\\d+\\.\\d+)"
+    replace    = "x.x"
+  }
+
+  // 4. at most 50 lines/s per container (burst 100), the rest is dropped
+  stage.limit {
+    rate          = 50
+    burst         = 100
+    drop          = true
+    by_label_name = "container"
+  }
+
+  stage.output {
+    source = "output"
+  }
+
+  forward_to = [loki.write.ops.receiver]
+}
+
+loki.write "ops" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+  }
+}

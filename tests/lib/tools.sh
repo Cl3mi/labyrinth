@@ -13,6 +13,10 @@ HADOLINT_IMAGE='hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383
 TRIVY_IMAGE='aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
 # Same pin as deploy/db/lib.sh (the backup scripts on the DB host use that one).
 AWS_CLI_IMAGE='amazon/aws-cli:2.42.0@sha256:a731f68fd7e3a3d084e5936b8213042fe4efc67d4ee89d6415f04d0e88036948'
+# Throwaway Loki for deploy/agents/alloy/test_redaction.sh (production Loki is the
+# ops stack's own pin).
+# shellcheck disable=SC2034 # used by test_redaction.sh
+LOKI_IMAGE='grafana/loki:3.5.7@sha256:0eaee7bf39cc83aaef46914fb58f287d4f4c4be6ec96b86c2ed55719a75e49c8'
 # age has no official image: built locally from tests/lib/age.Dockerfile (Alpine
 # package, version pinned there). The tag names that version; a change of the
 # Dockerfile needs a new tag.
