@@ -77,7 +77,12 @@ class OtherRoles(unittest.TestCase):
         self.assertNotIn("IMAGE", env)
         self.assertEqual(set(env), {"DB_OWNER_PASSWORD", "DB_APP_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY",
                                     "BACKUP_ENV", "VM_IP"})
-        self.assertEqual((env["BACKUP_ENV"], env["VM_IP"]), ("prod", "10.1.2.20"))
+        # VM_IP is the DB host's own address (db-prod), not app-prod's
+        self.assertEqual((env["BACKUP_ENV"], env["VM_IP"]), ("prod", "10.1.2.21"))
+
+    def test_db_role_vm_ip_staging_is_the_shared_staging_vm(self):
+        env = render("staging", "db", DB_SECRETS)
+        self.assertEqual((env["BACKUP_ENV"], env["VM_IP"]), ("staging", "10.1.2.30"))
 
     def test_db_role_missing_secret(self):
         secrets = dict(DB_SECRETS)

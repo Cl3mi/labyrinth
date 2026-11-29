@@ -51,7 +51,9 @@ def _app(digest: str, v: dict, s: dict) -> list[tuple[str, object]]:
 
 
 def _db(v: dict, s: dict) -> list[tuple[str, object]]:
-    return [(k, s[k]) for k in SECRETS["db"]] + [("BACKUP_ENV", v["backup_env"]), ("VM_IP", v["internal_ip"])]
+    # VM_IP of the host the database runs on: db-prod has its own VM, staging's
+    # database shares the app-staging VM (db_vm_ip in deploy/envs/<env>.json)
+    return [(k, s[k]) for k in SECRETS["db"]] + [("BACKUP_ENV", v["backup_env"]), ("VM_IP", v["db_vm_ip"])]
 
 
 def _ops(s: dict) -> list[tuple[str, object]]:

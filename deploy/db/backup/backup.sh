@@ -25,6 +25,8 @@
 #   AGE_PUB       default <this directory>/age.pub (a line "# public key: age1...",
 #                 as age-keygen writes it, or the bare recipient)
 #   TEXTFILE_DIR  default /var/lib/node_exporter/textfile
+#   MIN_DUMP_BYTES smallest plausible dump, default 1024 (an empty database's
+#                 dump is smaller; a migrated one with no rows is ~10 KiB)
 #   DB_CONTAINER, DB_ENV_FILE: see ../lib.sh. Needs DB_OWNER_PASSWORD, S3_ACCESS_KEY,
 #   S3_SECRET_KEY (rendered db env file). Needs age (native on the VMs).
 set -euo pipefail
@@ -44,7 +46,8 @@ S3_ENDPOINT=${S3_ENDPOINT:-https://s3.cloud.dibse.at}
 S3_BUCKET=${S3_BUCKET:-team02-backups}
 AGE_PUB=${AGE_PUB:-$HERE/age.pub}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node_exporter/textfile}
-MIN_DUMP_BYTES=1024
+MIN_DUMP_BYTES=${MIN_DUMP_BYTES:-1024}
+[[ $MIN_DUMP_BYTES =~ ^[0-9]+$ ]] || die "MIN_DUMP_BYTES: expected a number of bytes, got '$MIN_DUMP_BYTES'"
 
 # Everything that can be checked before touching the database.
 [ -r "$AGE_PUB" ] || die "age.pub missing ($AGE_PUB): the team's age public key must be committed as deploy/db/backup/age.pub; no backup without encryption"

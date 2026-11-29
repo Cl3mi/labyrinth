@@ -8,6 +8,7 @@
 #        restore_from_laptop.sh (ssh replaced by a local pipe) -> fingerprint equal;
 #        a corrupted object: age refuses, restore never invoked, DB unchanged;
 #        an empty DB: backup.sh exits != 0, metric file unchanged, no upload;
+#        a dump below MIN_DUMP_BYTES (threshold raised): same;
 #        backup.sh without age.pub: clear error, no upload.
 #   R-08: the dump has the game_snapshot table but not its rows (negative control:
 #        a dump without the exclude has them); after the restore 0 snapshots, and
@@ -180,6 +181,20 @@ fi
 expect_eq "object retention mode" COMPLIANCE \
   "$(s3api get-object-retention --bucket "$BUCKET" --key "$KEY" --query Retention.Mode --output text)"
 expect_eq "files in the textfile dir" labyrinth_backup_local.prom "$(cd "$TEXTFILE_DIR" && find . -mindepth 1 -printf '%P\n')"
+
+echo "== dump size guard: a dump below MIN_DUMP_BYTES is not uploaded"
+sum_before=$(sha256sum "$METRIC")
+versions_before=$(s3api list-object-versions --bucket "$BUCKET" --query 'length(Versions)' --output text)
+rc=0
+MIN_DUMP_BYTES=1000000000 "$BACKUP_SH" local >"$TMP/guard.out" 2>&1 || rc=$?
+cat "$TMP/guard.out"
+[ "$rc" -ne 0 ] || { echo "expected backup.sh to fail below MIN_DUMP_BYTES, it exited 0" >&2; exit 1; }
+grep -q 'dump is only [0-9]* bytes' "$TMP/guard.out" \
+  || { echo "expected the size guard's message, got: $(cat "$TMP/guard.out")" >&2; exit 1; }
+expect_eq "metric file after the size guard" "$sum_before" "$(sha256sum "$METRIC")"
+expect_eq "object versions after the size guard" "$versions_before" \
+  "$(s3api list-object-versions --bucket "$BUCKET" --query 'length(Versions)' --output text)"
+echo "size guard: exit $rc, metric unchanged, nothing uploaded"
 
 echo "== fingerprint before"
 fingerprint | tee "$TMP/fp-before"

@@ -69,7 +69,15 @@ services:
       DB_APP_PASSWORD: ${DB_APP_PASSWORD:?}
       DB_MONITOR_PASSWORD: ${DB_MONITOR_PASSWORD:-}
     volumes:
-      - /srv/data/postgres:/var/lib/postgresql/data
+      # fail closed: without the data volume /srv/data/postgres does not exist and
+      # the container is not created (a short-syntax bind would create an empty
+      # directory on the root disk, owned by root, and the image would initialise
+      # an empty database there)
+      - type: bind
+        source: /srv/data/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
       - ../db/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
       - ../db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:

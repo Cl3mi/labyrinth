@@ -1,5 +1,6 @@
 {
   "public_ip": "127.0.0.1",
+  "db_vm_ip": "127.0.0.1",
   "internal_ip": "127.0.0.1",
   "base_port": 9082,
   "instance_count": 2,

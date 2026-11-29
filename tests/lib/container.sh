@@ -50,12 +50,13 @@ ct_lobby_up() {
 ct_pg_up() {
   local p=$1
   CT_PG_PASSWORD=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-  docker run -d --name "s2t-$p-pg" --network "s2t-$p-net" \
+  # the password goes to docker by name (environment), never on its command line
+  POSTGRES_PASSWORD=$CT_PG_PASSWORD docker run -d --name "s2t-$p-pg" --network "s2t-$p-net" \
     --read-only --cap-drop ALL --security-opt no-new-privileges --user 70:70 \
     --tmpfs /var/lib/postgresql/data:uid=70,gid=70,mode=0700 \
     --tmpfs /var/run/postgresql:uid=70,gid=70 --tmpfs /tmp:uid=70,gid=70 \
     --memory 256m \
-    -e POSTGRES_USER="$PG_USER" -e POSTGRES_DB="$PG_DB" -e POSTGRES_PASSWORD="$CT_PG_PASSWORD" \
+    -e POSTGRES_USER="$PG_USER" -e POSTGRES_DB="$PG_DB" -e POSTGRES_PASSWORD \
     "$POSTGRES_IMAGE" -c max_connections=40 -c shared_buffers=32MB -c fsync=off >/dev/null
   for _ in $(seq 1 60); do
     # pg_isready alone also succeeds for the entrypoint's temporary init server
@@ -82,10 +83,12 @@ ct_game_run() {
   [ $# -eq 0 ] || { shift; cmd=("$@"); }
   if [ "${SPRING_FLYWAY_ENABLED:-true}" = true ]; then
     flyway=(-e SPRING_FLYWAY_URL="$db_url" -e SPRING_FLYWAY_USER="$PG_USER"
-            -e SPRING_FLYWAY_PASSWORD="$CT_PG_PASSWORD")
+            -e SPRING_FLYWAY_PASSWORD)
   fi
   docker rm -f "s2t-$p-game" >/dev/null 2>&1 || true
-  docker run -d --name "s2t-$p-game" --network "s2t-$p-net" \
+  # passwords go to docker by name (environment), never on its command line
+  SPRING_DATASOURCE_PASSWORD=$CT_PG_PASSWORD SPRING_FLYWAY_PASSWORD=$CT_PG_PASSWORD \
+    docker run -d --name "s2t-$p-game" --network "s2t-$p-net" \
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --memory "$GAME_MEMORY" --memory-swap "$GAME_MEMORY" --cpus "$GAME_CPUS" --pids-limit 256 \
     -p "127.0.0.1:$GAME_PORT:$GAME_PORT" \
@@ -95,7 +98,7 @@ ct_game_run() {
     -e LOGGING_LEVEL_LABYRINTH_SERVER=INFO \
     -e SERVER_TOMCAT_MAX_CONNECTIONS=32 -e SERVER_TOMCAT_ACCEPT_COUNT=10 -e SERVER_TOMCAT_THREADS_MAX=20 \
     -e SPRING_DATASOURCE_URL="$db_url" \
-    -e SPRING_DATASOURCE_USERNAME="$PG_USER" -e SPRING_DATASOURCE_PASSWORD="$CT_PG_PASSWORD" \
+    -e SPRING_DATASOURCE_USERNAME="$PG_USER" -e SPRING_DATASOURCE_PASSWORD \
     -e SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=2 -e SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT=5000 \
     -e SPRING_FLYWAY_ENABLED="${SPRING_FLYWAY_ENABLED:-true}" "${flyway[@]}" \
     -e JAVA_TOOL_OPTIONS="$GAME_JAVA_OPTS" \
