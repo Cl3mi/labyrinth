@@ -8,6 +8,9 @@
 # Output: PASS|FAIL <name> <seconds>s per check; full log in tests/out/<RUN_ID>/check.log.
 # On a failure tests/debug/collect.sh gathers debugging data and the folder is printed.
 # Then the functions levels added to TEARDOWN run (e.g. removing test containers).
+# On Ctrl-C or SIGTERM the same happens (collector only if a check had failed),
+# then exit 130/143, so an interrupted run leaves no containers or env files.
+# CHECK_LEVELS_DIR replaces tests/levels (used by the check.sh self-test).
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -34,7 +37,8 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-level_file() { echo "$HERE/levels/$1.sh"; }
+LEVELS_DIR=${CHECK_LEVELS_DIR:-$HERE/levels}
+level_file() { echo "$LEVELS_DIR/$1.sh"; }
 
 if [ -z "$level" ]; then
   for l in "${CHAIN[@]}"; do [ -f "$(level_file "$l")" ] && level=$l; done
@@ -54,9 +58,32 @@ case $level in
 esac
 
 if [ ${#levels[@]} -eq 0 ]; then
-  echo "no level file for ${level:-any level} in tests/levels/" >&2
+  echo "no level file for ${level:-any level} in ${LEVELS_DIR#"$REPO_ROOT"/}/" >&2
   exit 2
 fi
+
+teardown() {
+  local t
+  for t in "${TEARDOWN[@]}"; do "$t" >/dev/null 2>&1 || true; done
+}
+
+collect() {
+  "$HERE/debug/collect.sh" "$OUT_DIR" || true
+}
+
+on_signal() {
+  trap - INT TERM
+  echo "interrupted"
+  if [ -n "${CHECK_TMP:-}" ] && [ -f "$CHECK_TMP" ]; then
+    { printf '=== INTERRUPTED %s\n' "$CHECK_NAME"; cat "$CHECK_TMP"; } >>"$OUT_DIR/check.log"
+    rm -f "$CHECK_TMP"
+  fi
+  [ "$FAILED" -gt 0 ] && collect
+  teardown
+  exit "$1"
+}
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
 
 for l in "${levels[@]}"; do
   [ -f "$(level_file "$l")" ] || { echo "no level file for $l" >&2; exit 2; }
@@ -65,13 +92,8 @@ for l in "${levels[@]}"; do
   "level_$l"
 done
 
-teardown() {
-  local t
-  for t in "${TEARDOWN[@]}"; do "$t" >/dev/null 2>&1 || true; done
-}
-
 if [ "$FAILED" -gt 0 ]; then
-  "$HERE/debug/collect.sh" "$OUT_DIR" || true
+  collect
   teardown
   echo "FAILED: $FAILED check(s)"
   echo "log:     ${OUT_DIR#"$REPO_ROOT"/}/check.log"

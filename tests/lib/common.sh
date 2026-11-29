@@ -5,6 +5,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 OUT_DIR="$REPO_ROOT/tests/out/$RUN_ID"
 FAILED=0
+# The running check's output file and name, for check.sh's signal handler.
+# shellcheck disable=SC2034 # used by check.sh
+CHECK_TMP="" CHECK_NAME=""
 # Functions a level registers to clean up after the run (after the collector).
 # shellcheck disable=SC2034 # used by check.sh and the level files
 TEARDOWN=()
@@ -18,6 +21,8 @@ mkdir -p "$OUT_DIR"
 check() {
   local name=$1 fn=$2 start rc=0 tmp
   tmp=$(mktemp)
+  # shellcheck disable=SC2034 # read by check.sh's signal handler
+  CHECK_TMP=$tmp CHECK_NAME=$name
   start=$SECONDS
   set +e
   (set -euo pipefail; "$fn") >"$tmp" 2>&1
@@ -31,6 +36,8 @@ check() {
   } >>"$OUT_DIR/check.log"
   printf '%s %s %ss\n' "$status" "$name" "$secs"
   rm -f "$tmp"
+  # shellcheck disable=SC2034 # read by check.sh's signal handler
+  CHECK_TMP=""
 }
 
 # expect_eq <what> <expected> <actual>: fails with both values.

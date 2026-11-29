@@ -8,13 +8,16 @@ lists add up, `!reset` removes a key, `!override` replaces it), then every
 service must have:
   - cap_drop [ALL] and security_opt no-new-privileges:true, and not be privileged;
   - a memory limit (mem_limit or deploy.resources.limits.memory);
-  - no Docker socket mount (the socket is root on the host); only cadvisor may
-    mount it, read-only;
-  - no published port except on 127.0.0.1: a published port bypasses ufw, the
-    single firewall of every host;
+  - no Docker socket mount, neither the socket nor a directory holding it (/,
+    /var, /var/run, /run), because the socket is root on the host; only
+    cadvisor may mount them, read-only;
+  - no published port except on 127.0.0.1 (long form: host_ip 127.0.0.1 on
+    every entry): a published port bypasses ufw, the single firewall of every
+    host;
   - network_mode host only for the services that must be reachable from the
     network (they then sit behind ufw): traefik, node-exporter, cadvisor,
-    postgres (db host), postgres-exporter, loki, grafana.
+    postgres (db host), postgres-exporter, loki, grafana; never
+    service:<x> or container:<x> (another container's network, maybe the host's).
 Prints one line per problem; exit 0 = clean, 1 = problems, 2 = usage error.
 Variables (${...}) are not interpolated, so an address must be literal.
 """
@@ -94,8 +97,14 @@ def load(files):
     return merged.get("services") or {}
 
 
+# Directories that contain the Docker socket (/var/run is usually a link to /run).
+SOCKET_DIRS = {"/", "/var", "/var/run", "/run"}
+
+
 def _is_socket(source):
-    return str(source).rstrip("/").endswith("docker.sock")
+    """The socket itself or a directory that contains it."""
+    path = str(source).rstrip("/") or "/"
+    return path.endswith("docker.sock") or path in SOCKET_DIRS
 
 
 def _volume(v):
@@ -107,8 +116,9 @@ def _volume(v):
 
 
 def _port_loopback(p):
+    # a long-form entry without published still gets a random port on 0.0.0.0
     if isinstance(p, dict):
-        return str(p.get("host_ip", "")) == "127.0.0.1" or "published" not in p
+        return str(p.get("host_ip", "")) == "127.0.0.1"
     return str(p).startswith("127.0.0.1:")
 
 
@@ -129,12 +139,17 @@ def check_service(name, svc):
     for v in svc.get("volumes") or []:
         source, read_only = _volume(v)
         if _is_socket(source) and not (name in SOCKET_ALLOWED and read_only):
-            problems.append(f"{name}: Docker socket mount {source} (only cadvisor, read-only)")
+            problems.append(f"{name}: Docker socket mount {source} (the socket or a directory holding it; "
+                            f"only cadvisor, read-only)")
     for p in svc.get("ports") or []:
         if not _port_loopback(p):
             problems.append(f"{name}: port {p} is not published on 127.0.0.1")
-    if svc.get("network_mode") == "host" and name not in HOST_NETWORK_ALLOWED:
+    mode = str(svc.get("network_mode") or "")
+    if mode == "host" and name not in HOST_NETWORK_ALLOWED:
         problems.append(f"{name}: network_mode host is only for {sorted(HOST_NETWORK_ALLOWED)}")
+    if mode.startswith(("service:", "container:")):
+        # shares another container's network stack, which may be the host's
+        problems.append(f"{name}: network_mode {mode} is not allowed")
     return problems
 
 

@@ -91,6 +91,33 @@ class Fixtures(unittest.TestCase):
                             "ports: [{target: 80, published: 8080, host_ip: 127.0.0.1}]")
         self.assertEqual(self.problems(text), [])
 
+    def test_port_long_syntax_without_published(self):
+        # Docker publishes {target: 80} on 0.0.0.0 with a random host port
+        self.assert_one_problem(GOOD.replace('ports: ["127.0.0.1:8080:8080"]', "ports: [{target: 80}]"), "port")
+
+    def test_port_short_syntax_container_only(self):
+        self.assert_one_problem(GOOD.replace('"127.0.0.1:8080:8080"', '"80"'), "port")
+
+    def test_directory_holding_the_socket(self):
+        for src in ("/var/run", "/run", "/", "/var", "/run/", "/var/run/"):
+            self.assert_one_problem(GOOD + f"    volumes: [{src}:/host:ro]\n", "Docker socket")
+
+    def test_directory_holding_the_socket_long_syntax(self):
+        self.assert_one_problem(GOOD + "    volumes: [{type: bind, source: /var/run, target: /h, read_only: true}]\n",
+                                "Docker socket")
+
+    def test_unrelated_directory_is_fine(self):
+        self.assertEqual(self.problems(GOOD + "    volumes: [/var/lib/app:/data:ro, ./conf:/conf:ro, data:/d]\n"), [])
+
+    def test_cadvisor_may_mount_socket_directories_read_only(self):
+        text = GOOD.replace("  app:", "  cadvisor:") + "    volumes: [/:/rootfs:ro, /var/run:/var/run:ro]\n"
+        self.assertEqual(self.problems(text), [])
+
+    def test_network_mode_of_another_service_or_container(self):
+        for mode in ("service:traefik", "container:abc"):
+            self.assert_one_problem(GOOD.replace("    ports:", f"    network_mode: \"{mode}\"\n    ports:"),
+                                    "network_mode")
+
     def test_host_network_outside_allowlist(self):
         self.assert_one_problem(GOOD.replace("    ports:", "    network_mode: host\n    ports:"), "network_mode")
 
@@ -153,6 +180,23 @@ class RealFiles(unittest.TestCase):
     def test_app_stack_with_local_override_passes(self):
         files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/local/compose.override.yml")]
         self.assertEqual(compose_audit.audit(files), [])
+
+    def test_fixed_addresses_outside_the_dynamic_range(self):
+        # Docker hands out addresses from ip_range only, so a container started
+        # while game-N is stopped can never take game-N's fixed address
+        import ipaddress
+        files = [os.path.join(REPO, p) for p in ("deploy/app/compose.yml", "deploy/local/compose.override.yml")]
+        with open(files[0]) as f:
+            net = compose_audit.yaml.load(f, Loader=compose_audit._Loader)["networks"]["labyrinth"]
+        cfg = net["ipam"]["config"][0]
+        subnet, dynamic = ipaddress.ip_network(cfg["subnet"]), ipaddress.ip_network(cfg["ip_range"])
+        self.assertTrue(dynamic.subnet_of(subnet))
+        fixed = [ipaddress.ip_address(n["ipv4_address"]) for svc in compose_audit.load(files).values()
+                 for n in (svc.get("networks") or {}).values() if isinstance(n, dict) and "ipv4_address" in n]
+        self.assertEqual(len(fixed), 12)  # traefik, fake lobby, game-1..10
+        for ip in fixed:
+            self.assertIn(ip, subnet)
+            self.assertNotIn(ip, dynamic)
 
     def test_lan_opt_in_is_flagged(self):
         # the LAN file publishes on a non-loopback address on purpose (laptop only)

@@ -252,8 +252,12 @@ services:
 
 # Fixed subnet: Traefik (file provider) addresses game N as 172.30.82.(10+N).
 # Outside the platform network (10.1.2.0/24) and the VPN (10.98.0.0/16).
+# Fixed addresses (.2-.127: game-N .11-.20, local Traefik .2, fake lobby .3) lie
+# outside ip_range; Docker gives other containers (database, migration jobs)
+# addresses from .128/25 only, so none can take a stopped game's address.
 networks:
   labyrinth:
     ipam:
       config:
         - subnet: 172.30.82.0/24
+          ip_range: 172.30.82.128/25

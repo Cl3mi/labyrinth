@@ -112,9 +112,11 @@ stack_access_log() {
     "$(grep -oE '"(ClientHost|ClientAddr|ClientPort|request_[A-Za-z-]+|origin_[A-Za-z-]+|downstream_[A-Za-z-]+)"' <<<"$log" | sort -u | xargs || true)none"
 }
 
+# Removes the env dir (it holds the throwaway DB password) first, then the
+# project by its label, which also works when the env file was never written.
 stack_teardown() {
-  stack_compose down -v --remove-orphans
-  rm -rf "$STACK_ENV_DIR"
+  [ -z "$STACK_ENV_DIR" ] || rm -rf "$STACK_ENV_DIR"
+  (cd / && docker compose -p "$STACK_PROJECT" down -v --remove-orphans)
 }
 
 level_stack() {
