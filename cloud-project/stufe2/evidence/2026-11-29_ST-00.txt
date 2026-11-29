@@ -404,3 +404,55 @@ run 3: healthy 5.40s, smoke ok 5.61s (spring started in 4.106s) | OK lobby playe
 median smoke ok: 5.61s over 3 run(s), 0 failed
 exit 0
 UTC end 2026-11-29T10:41:43Z; load 2.78 1.00 0.71
+
+
+ST-00 through Traefik (Task 6)
+==============================
+
+Result: PASS, median 9.70 s (9.70 / 10.28 / 9.48) < 12 s at cpus 0.5, measured
+from the kill until protocol_smoke.py (lobby scenario) passes through Traefik's
+game1 entry point. Negative control cpus 0.25: 23.77 s (detected).
+
+Criterion (INDEX.md, written before the runs): same as above, < 12 s median of 3,
+kill of game container 1, through Traefik.
+
+Finding: `docker kill` does NOT trigger the restart policy (`unless-stopped`
+treats it as a manual stop; checked with a throwaway container: exited,
+RestartCount 0). So the kill runs start the container again right after the
+kill (`docker compose start game-1`, what the autoscaler's healing does), and
+one extra run simulates a real crash instead: SIGSEGV to the JVM inside the
+container, the JVM aborts, Docker's restart policy brings it back
+(RestartCount 1). Both are measured from the kill/crash.
+
+Environment
+- laptop, Linux 7.3.6, 6 CPUs, Docker 29.10.1, load average about 0.3
+- git be228d7 + uncommitted Task 6 files; game image labyrinth-server:dev,
+  image ID sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72
+- traefik v3.7.20 (file provider, readTimeout 10s), local stack s2t-stack:
+  Traefik + game-1 + game-2 + fake lobby; game containers cpus 0.5, mem 300m,
+  healthcheck interval 5s / start_interval 1s
+- local difference to production: in-memory H2 database with Flyway in the app
+  (until the database stack exists). Spring starts in 7.5-8.8 s here against
+  4.1 s with Flyway off (Task 4 runs above), so production should be faster.
+
+Command (scratch script, per run):
+  docker compose ... up -d --wait game-1; sleep 5
+  t0; docker kill s2t-stack-game-1-1; docker compose ... start game-1
+     (crash run: docker exec s2t-stack-game-1-1 kill -SEGV 1)
+  loop every 0.25 s: python3 loadtest/smoke/protocol_smoke.py \
+     --url ws://127.0.0.1:9082/game --players 2 --timeout 3   until exit 0; t1
+  negative control: the same with an extra override setting game-1 cpus 0.25
+UTC start 2026-11-29T11:14:52Z  end 2026-11-29T11:17:14Z
+
+Raw output
+run 1 mode=kill: routable via Traefik after 9.70s (24 smoke attempts, restarts=0)
+run 2 mode=kill: routable via Traefik after 10.28s (25 smoke attempts, restarts=0)
+run 3 mode=kill: routable via Traefik after 9.48s (23 smoke attempts, restarts=0)
+run 1 mode=crash: routable via Traefik after 10.41s (25 smoke attempts, restarts=1)
+negative control (cpus 0.25, NanoCpus=250000000, Spring started in 19.4 s):
+run 1 mode=kill: routable via Traefik after 23.77s (58 smoke attempts, restarts=0)
+JVM start per kill run (server log): Started Application in 8.685 / 7.503 / 8.82 seconds
+
+Verdict: PASS (median 9.70 s < 12 s); crash with restart policy 10.41 s;
+negative control fails as required (23.77 s). Margin to 12 s is about 2 s
+locally; F-01 (Task 10) repeats it under load with the real client.

@@ -1,0 +1,11 @@
+{
+  "public_ip": "127.0.0.1",
+  "internal_ip": "127.0.0.1",
+  "base_port": 9082,
+  "instance_count": 2,
+  "name_prefix": "Team02 Local",
+  "instance_prefix": "local",
+  "db_host": "postgres",
+  "management_api_url": "http://fake-lobby:8080",
+  "backup_env": "local"
+}

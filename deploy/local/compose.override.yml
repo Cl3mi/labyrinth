@@ -1,0 +1,78 @@
+# Local stack on a laptop, on top of deploy/app/compose.yml (see README.md):
+#   - Traefik on the labyrinth bridge network instead of the host network (Docker
+#     Desktop on Windows and macOS has no Linux host networking), game ports,
+#     API (8088) and metrics (8899) published on 127.0.0.1 only;
+#   - a fake lobby (tools/fake-lobby) on 127.0.0.1:8080; every game container
+#     registers there, never in the shared lobby;
+#   - the game server logs at INFO and uses its built-in in-memory database.
+# Locally every client reaches Traefik from the bridge gateway, so the per-IP
+# limits count all local clients together.
+
+x-local-game: &local-game
+  image: ${LOCAL_IMAGE:-labyrinth-server:dev}
+  environment:
+    MANAGEMENT_API_URL: http://fake-lobby:8080
+    LOGGING_LEVEL_LABYRINTH_SERVER: INFO
+    SPRING_DATASOURCE_URL: jdbc:h2:mem:labyrinth;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    # The in-memory database starts empty, so the app migrates it itself. Flyway
+    # gets its own connection: with the production pool of 2 it would wait for
+    # a pooled connection and fail the start.
+    SPRING_FLYWAY_ENABLED: "true"
+    SPRING_FLYWAY_URL: jdbc:h2:mem:labyrinth;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    SPRING_FLYWAY_USER: labyrinth_app
+    SPRING_FLYWAY_PASSWORD: ${DB_APP_PASSWORD}
+
+# Games beyond the local INSTANCE_COUNT (2) only start when named explicitly
+# (or with --profile more), so a plain `up -d` does not start ten JVMs.
+x-local-extra: &local-extra
+  <<: *local-game
+  profiles: [more]
+
+services:
+  traefik:
+    network_mode: !reset null
+    networks: {labyrinth: {ipv4_address: 172.30.82.2}}
+    environment:
+      TRAEFIK_ENTRYPOINTS_TRAEFIK_ADDRESS: :8088
+      TRAEFIK_ENTRYPOINTS_METRICS_ADDRESS: :8899
+    ports:
+      - 127.0.0.1:${GAME_PORT_1}:${GAME_PORT_1}
+      - 127.0.0.1:${GAME_PORT_2}:${GAME_PORT_2}
+      - 127.0.0.1:${GAME_PORT_3}:${GAME_PORT_3}
+      - 127.0.0.1:${GAME_PORT_4}:${GAME_PORT_4}
+      - 127.0.0.1:${GAME_PORT_5}:${GAME_PORT_5}
+      - 127.0.0.1:${GAME_PORT_6}:${GAME_PORT_6}
+      - 127.0.0.1:${GAME_PORT_7}:${GAME_PORT_7}
+      - 127.0.0.1:${GAME_PORT_8}:${GAME_PORT_8}
+      - 127.0.0.1:${GAME_PORT_9}:${GAME_PORT_9}
+      - 127.0.0.1:${GAME_PORT_10}:${GAME_PORT_10}
+      - 127.0.0.1:8088:8088
+      - 127.0.0.1:8899:8899
+
+  fake-lobby:
+    image: python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+    command: [python3, /lobby/fake_lobby.py, --host, 0.0.0.0, --port, "8080", --ttl, "10", --allow-inject]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    pids_limit: 64
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../../tools/fake-lobby:/lobby:ro
+    networks: {labyrinth: {ipv4_address: 172.30.82.3}}
+    ports:
+      - 127.0.0.1:8080:8080
+
+  game-1: *local-game
+  game-2: *local-game
+  game-3: *local-extra
+  game-4: *local-extra
+  game-5: *local-extra
+  game-6: *local-extra
+  game-7: *local-extra
+  game-8: *local-extra
+  game-9: *local-extra
+  game-10: *local-extra

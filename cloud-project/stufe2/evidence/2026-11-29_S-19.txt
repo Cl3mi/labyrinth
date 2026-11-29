@@ -1,0 +1,67 @@
+S-19: per-IP limits across entry points (Task 6 spike)
+=====================================================
+
+Result: documented. Both per-IP middlewares count PER ROUTER (= per game port),
+not globally: one source address can hold 5 connections on game1 AND 5 on
+game2 at the same time, and its handshake rate is limited per port as well.
+
+Environment: as F-09 (same laptop, same stack, readTimeout 10s), git be228d7 +
+uncommitted Task 6 files, game image ID sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72, traefik v3.7.20.
+Conditions: one source address (every local client reaches Traefik from the
+Docker bridge gateway), entry points game1 (127.0.0.1:9082) and game2 (:9083),
+middlewares from deploy/app/traefik/dynamic.yml: per-ip = inFlightReq amount 5,
+handshake-rate = rateLimit average 5/s burst 10, both ipStrategy.depth 0, the
+same middleware definition (@file) referenced by both routers.
+UTC start 2026-11-29T11:14:11Z  end 2026-11-29T11:14:36Z
+
+Commands
+  python3 loadtest/smoke/conn_probe.py ws://127.0.0.1:9082/game=6 ws://127.0.0.1:9083/game=6 --hold 2
+  python3 loadtest/smoke/conn_probe.py ws://127.0.0.1:9083/game=5 ws://127.0.0.1:9082/game=5
+  A/B: inline Python with protocol_smoke.WSConnection (raw output below):
+   A: 5 held on game1, 3 s pause so the rate bucket is full again, a 6th
+      -> refused only by inFlightReq (both middlewares answer 429)
+   B: 14 handshakes back to back on game1 (each closed at once), then 5 on game2
+
+Raw output
+ws://127.0.0.1:9082/game #1 101
+ws://127.0.0.1:9082/game #2 101
+ws://127.0.0.1:9082/game #3 101
+ws://127.0.0.1:9082/game #4 101
+ws://127.0.0.1:9082/game #5 101
+ws://127.0.0.1:9082/game #6 handshake: expected 101 Switching Protocols, got 'HTTP/1.1 429 Too Many Requests'
+ws://127.0.0.1:9083/game #1 101
+ws://127.0.0.1:9083/game #2 101
+ws://127.0.0.1:9083/game #3 101
+ws://127.0.0.1:9083/game #4 101
+ws://127.0.0.1:9083/game #5 101
+ws://127.0.0.1:9083/game #6 handshake: expected 101 Switching Protocols, got 'HTTP/1.1 429 Too Many Requests'
+ws://127.0.0.1:9082/game accepted=5 refused=1
+ws://127.0.0.1:9083/game accepted=5 refused=1
+ws://127.0.0.1:9083/game #1 101
+ws://127.0.0.1:9083/game #2 101
+ws://127.0.0.1:9083/game #3 101
+ws://127.0.0.1:9083/game #4 101
+ws://127.0.0.1:9083/game #5 101
+ws://127.0.0.1:9082/game #1 101
+ws://127.0.0.1:9082/game #2 101
+ws://127.0.0.1:9082/game #3 101
+ws://127.0.0.1:9082/game #4 101
+ws://127.0.0.1:9082/game #5 101
+ws://127.0.0.1:9083/game accepted=5 refused=0
+ws://127.0.0.1:9082/game accepted=5 refused=0
+--- A: inFlightReq alone: 5 held on game1, 3 s pause (rate bucket refills), then one more
+game1 #6 after pause: 'HTTP/1.1 429 Too Many Requests'
+--- B: rateLimit: 14 handshakes on game1 back to back (each closed at once), then 5 on game2
+game1: ok ok ok ok ok ok ok ok ok ok 429 429 429 429
+game2 right after: ok ok ok ok ok
+
+Verdict
+- The extra (6th) connection on game1 is refused with 429 while 5 are open, also
+  after a pause (A): the inFlightReq limit is active (control satisfied).
+- With game1 full, game2 accepts 5 more from the same address: inFlightReq is
+  per router.
+- rateLimit: 10 handshakes (the burst) pass on game1, then 429; game2 right
+  after accepts all 5: rateLimit is per router too.
+- Consequence: one address can hold up to 5 x 10 = 50 connections over the ten
+  prod ports (each game port still keeps its own 5). Tomcat's own caps
+  (max-connections 32, accept-count 10 per container) stay the backstop.

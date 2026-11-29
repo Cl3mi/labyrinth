@@ -1,0 +1,50 @@
+# Traefik dynamic configuration (file provider, Go template evaluated by Traefik
+# with its own environment: INSTANCE_COUNT and GAME_PORT_1..10).
+#
+# Per game N (1..INSTANCE_COUNT): router game-N on entry point gameN, only for
+# PathPrefix(`/game`), through both per-IP middlewares, to game container N at
+# its fixed address 172.30.82.(10+N) on the labyrinth network.
+#
+# Per-IP limits. sourceCriterion.ipStrategy.depth 0 = the connection's own
+# address; X-Forwarded-For is never trusted, a client can set it.
+#   per-ip          at most 5 concurrent requests per source address and router.
+#                   An upgraded WebSocket stays in flight for the whole
+#                   connection, so this caps connections: 4 players of a full
+#                   game plus one reconnect that overlaps its old connection.
+#   handshake-rate  5 new requests (handshakes) per second per source address,
+#                   burst 10.
+http:
+  middlewares:
+    per-ip:
+      inFlightReq:
+        amount: 5
+        sourceCriterion:
+          ipStrategy:
+            depth: 0
+    handshake-rate:
+      rateLimit:
+        average: 5
+        period: 1s
+        burst: 10
+        sourceCriterion:
+          ipStrategy:
+            depth: 0
+
+  routers:
+{{- range $i := until (atoi (env "INSTANCE_COUNT")) }}
+{{- $n := add1 $i }}
+    game-{{ $n }}:
+      entryPoints: [game{{ $n }}]
+      rule: PathPrefix(`/game`)
+      middlewares: [handshake-rate, per-ip]
+      service: game-{{ $n }}
+{{- end }}
+
+  services:
+{{- range $i := until (atoi (env "INSTANCE_COUNT")) }}
+{{- $n := add1 $i }}
+    game-{{ $n }}:
+      loadBalancer:
+        servers:
+          - url: http://172.30.82.{{ add 10 $n }}:{{ env (printf "GAME_PORT_%d" $n) }}
+{{- end }}

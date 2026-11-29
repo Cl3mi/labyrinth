@@ -28,11 +28,19 @@ for prefix in "${COLLECT_PREFIXES[@]}"; do
   done
 done
 
-# Fake lobbies (s2t-*-lobby): GET /servers.
-docker ps --filter "name=^s2t-.*-lobby$" --format '{{.Names}}' 2>/dev/null | while IFS= read -r c; do
+# Fake lobbies (s2t-*-lobby, and s2t-*-fake-lobby-N of the compose stack): GET /servers.
+docker ps --filter "name=^s2t-.*-lobby(-[0-9]+)?$" --format '{{.Names}}' 2>/dev/null | while IFS= read -r c; do
   docker exec "$c" python3 -c 'import sys, urllib.request; sys.stdout.write(urllib.request.urlopen("http://127.0.0.1:8080/servers", timeout=5).read().decode())' \
     >"$out/$c.servers.json" 2>&1
 done
+
+# Traefik of the local stack (API on 127.0.0.1:8088): routers, services, entry
+# points (configuration and status only, no requests or addresses).
+if docker ps --filter "name=^s2t-.*traefik" --format '{{.Names}}' 2>/dev/null | grep -q .; then
+  for what in http/routers http/services http/middlewares entrypoints; do
+    curl -fsS --max-time 5 "http://127.0.0.1:8088/api/$what" >"$out/traefik-${what//\//-}.json" 2>&1
+  done
+fi
 
 # Test Postgres (s2t-*-pg): row counts and the last 5 games. game_snapshot holds
 # player names, so it is only counted, never printed.

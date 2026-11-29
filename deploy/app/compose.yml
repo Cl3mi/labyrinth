@@ -1,0 +1,259 @@
+# App stack of one host: Traefik in front of up to 10 game containers.
+#
+#   docker compose --env-file <rendered app env> -f deploy/app/compose.yml \
+#     up -d traefik game-1 ... game-<INSTANCE_COUNT>
+#
+# The env file comes from deploy/scripts/render_env.py (role app). Only
+# game-1..INSTANCE_COUNT are ever started, always by name; the autoscaler starts
+# and stops them inside that range. Locally deploy/local/compose.override.yml is
+# added on top (see deploy/local/README.md).
+#
+# Traefik
+#   - host network: it sees every client's real source address (the per-IP limits
+#     depend on it) and ufw is the only firewall in front of its ports;
+#   - one entry point per game port, an HTTP router PathPrefix(`/game`) per entry
+#     point (WebSocket is an HTTP upgrade), so nothing else on a game port is
+#     reachable, and both per-IP middlewares (traefik/dynamic.yml);
+#   - routes come from the file provider, not from Docker labels: the Docker
+#     provider needs the Docker socket, which is root on the host, and the proxy
+#     every client (and attacker) talks to is the last container that should
+#     hold it. The game containers therefore have fixed addresses on the
+#     labyrinth network. A stopped game answers 502 on its port;
+#   - static configuration as TRAEFIK_* variables: Traefik reads exactly one
+#     static source (file, flags or environment, never a mix), and the ports
+#     differ per environment, so Compose interpolates them here.
+#
+# Game containers: no published ports (only Traefik reaches them), management
+# port 8081 never leaves the container network.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+    tag: "{{.Name}}"
+
+x-game: &game
+  image: ${IMAGE:?IMAGE (image@sha256 digest) is not set}
+  # brings a crashed JVM back; `docker kill`/`stop` count as manual stops and are
+  # not restarted (the autoscaler starts what is needed)
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  mem_limit: 300m
+  memswap_limit: 300m
+  # provisional: start time 5.4 s at 0.5 CPU on an idle host; the load tests
+  # confirm it or it goes back to 1.0
+  cpus: 0.5
+  pids_limit: 256
+  stop_grace_period: 30s
+  # 5 s interval: the game is only counted as back after a restart once it is
+  # healthy, and clients stop reconnecting after about 15 s. The test is the
+  # image's (liveness on the management port).
+  healthcheck:
+    interval: 5s
+    timeout: 2s
+    start_period: 60s
+    start_interval: 1s
+    retries: 3
+  logging: *logging
+
+x-game-env: &game-env
+  SERVER_PUBLICHOST: ${SERVER_PUBLICHOST:?}
+  MANAGEMENT_API_URL: ${MANAGEMENT_API_URL:?}
+  MANAGEMENT_SERVER_PORT: "8081"
+  LOGGING_LEVEL_LABYRINTH_SERVER: WARN
+  SERVER_TOMCAT_MAX_CONNECTIONS: "32"
+  SERVER_TOMCAT_ACCEPT_COUNT: "10"
+  SERVER_TOMCAT_THREADS_MAX: "20"
+  SPRING_DATASOURCE_URL: ${DB_URL:?}
+  SPRING_DATASOURCE_USERNAME: labyrinth_app
+  SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:?}
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "2"
+  SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: "5000"
+  # migrations run as a separate job with the owner role, never in the app
+  SPRING_FLYWAY_ENABLED: "false"
+  # Metaspace cap sized for the class data archive + C1 only; the two sun.net
+  # timeouts bound every lobby call (the lobby client has none of its own)
+  JAVA_TOOL_OPTIONS: >-
+    -Xmx192m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=16m
+    -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError
+    -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=3000
+
+# Traefik static configuration. Per game entry point: address and readTimeout
+# 10s. The readTimeout bounds reading a request (a handshake that never
+# finishes is cut after 10 s instead of Traefik's default 60 s); measured: it
+# does not apply to an upgraded WebSocket, which stayed open through 5 min idle
+# in the lobby and in a game with both 60 s and 10 s.
+x-traefik-env: &traefik-env
+  TRAEFIK_GLOBAL_CHECKNEWVERSION: "false"
+  TRAEFIK_GLOBAL_SENDANONYMOUSUSAGE: "false"
+  TRAEFIK_LOG_LEVEL: WARN
+  # API (read-only router view) and ping on loopback only
+  TRAEFIK_API: "true"
+  TRAEFIK_API_INSECURE: "true"
+  TRAEFIK_API_DASHBOARD: "false"
+  TRAEFIK_PING: "true"
+  TRAEFIK_ENTRYPOINTS_TRAEFIK_ADDRESS: 127.0.0.1:8088
+  # Prometheus on the internal address only (scraped from ops, read by the autoscaler)
+  TRAEFIK_ENTRYPOINTS_METRICS_ADDRESS: ${VM_IP:?}:8899
+  TRAEFIK_METRICS_PROMETHEUS: "true"
+  TRAEFIK_METRICS_PROMETHEUS_ENTRYPOINT: metrics
+  TRAEFIK_PROVIDERS_FILE_FILENAME: /etc/traefik/dynamic.yml
+  # JSON access log without the client's address and without headers (players'
+  # addresses are personal data)
+  TRAEFIK_ACCESSLOG: "true"
+  TRAEFIK_ACCESSLOG_FORMAT: json
+  TRAEFIK_ACCESSLOG_FIELDS_DEFAULTMODE: keep
+  TRAEFIK_ACCESSLOG_FIELDS_NAMES_CLIENTHOST: drop
+  TRAEFIK_ACCESSLOG_FIELDS_NAMES_CLIENTADDR: drop
+  TRAEFIK_ACCESSLOG_FIELDS_NAMES_CLIENTPORT: drop
+  TRAEFIK_ACCESSLOG_FIELDS_HEADERS_DEFAULTMODE: drop
+  # read by dynamic.yml (routers and backends per game)
+  INSTANCE_COUNT: ${INSTANCE_COUNT:?}
+  GAME_PORT_1: ${GAME_PORT_1:?}
+  GAME_PORT_2: ${GAME_PORT_2:?}
+  GAME_PORT_3: ${GAME_PORT_3:?}
+  GAME_PORT_4: ${GAME_PORT_4:?}
+  GAME_PORT_5: ${GAME_PORT_5:?}
+  GAME_PORT_6: ${GAME_PORT_6:?}
+  GAME_PORT_7: ${GAME_PORT_7:?}
+  GAME_PORT_8: ${GAME_PORT_8:?}
+  GAME_PORT_9: ${GAME_PORT_9:?}
+  GAME_PORT_10: ${GAME_PORT_10:?}
+  TRAEFIK_ENTRYPOINTS_GAME1_ADDRESS: :${GAME_PORT_1}
+  TRAEFIK_ENTRYPOINTS_GAME2_ADDRESS: :${GAME_PORT_2}
+  TRAEFIK_ENTRYPOINTS_GAME3_ADDRESS: :${GAME_PORT_3}
+  TRAEFIK_ENTRYPOINTS_GAME4_ADDRESS: :${GAME_PORT_4}
+  TRAEFIK_ENTRYPOINTS_GAME5_ADDRESS: :${GAME_PORT_5}
+  TRAEFIK_ENTRYPOINTS_GAME6_ADDRESS: :${GAME_PORT_6}
+  TRAEFIK_ENTRYPOINTS_GAME7_ADDRESS: :${GAME_PORT_7}
+  TRAEFIK_ENTRYPOINTS_GAME8_ADDRESS: :${GAME_PORT_8}
+  TRAEFIK_ENTRYPOINTS_GAME9_ADDRESS: :${GAME_PORT_9}
+  TRAEFIK_ENTRYPOINTS_GAME10_ADDRESS: :${GAME_PORT_10}
+  TRAEFIK_ENTRYPOINTS_GAME1_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME2_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME3_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME4_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME5_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME6_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME7_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME8_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME9_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+  TRAEFIK_ENTRYPOINTS_GAME10_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
+
+services:
+  traefik:
+    image: traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
+    network_mode: host
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 256
+    volumes:
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+    environment: *traefik-env
+    healthcheck:
+      # the healthcheck subcommand reads flags only, not the TRAEFIK_* variables
+      test: ["CMD-SHELL", "traefik healthcheck --ping --entrypoints.traefik.address=$$TRAEFIK_ENTRYPOINTS_TRAEFIK_ADDRESS"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    logging: *logging
+
+  game-1:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.11}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_1}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #1"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-1
+  game-2:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.12}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_2}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #2"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-2
+  game-3:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.13}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_3}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #3"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-3
+  game-4:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.14}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_4}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #4"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-4
+  game-5:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.15}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_5}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #5"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-5
+  game-6:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.16}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_6}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #6"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-6
+  game-7:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.17}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_7}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #7"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-7
+  game-8:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.18}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_8}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #8"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-8
+  game-9:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.19}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_9}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #9"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-9
+  game-10:
+    <<: *game
+    networks: {labyrinth: {ipv4_address: 172.30.82.20}}
+    environment:
+      <<: *game-env
+      SERVER_PORT: ${GAME_PORT_10}
+      SERVER_NAME: "${SERVER_NAME_PREFIX:?} #10"
+      LABYRINTH_INSTANCE_ID: ${INSTANCE_PREFIX:?}-10
+
+# Fixed subnet: Traefik (file provider) addresses game N as 172.30.82.(10+N).
+# Outside the platform network (10.1.2.0/24) and the VPN (10.98.0.0/16).
+networks:
+  labyrinth:
+    ipam:
+      config:
+        - subnet: 172.30.82.0/24

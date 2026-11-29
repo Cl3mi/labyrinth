@@ -1,0 +1,11 @@
+{
+  "public_ip": "s2-ip-unset",
+  "internal_ip": "10.1.2.20",
+  "base_port": 9082,
+  "instance_count": 10,
+  "name_prefix": "Team02 Prod",
+  "instance_prefix": "prod",
+  "db_host": "10.1.2.21",
+  "management_api_url": "https://mgmt.dvl.spalx.dev",
+  "backup_env": "prod"
+}
