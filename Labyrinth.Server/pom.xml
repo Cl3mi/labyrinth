@@ -55,6 +55,16 @@
             <artifactId>jackson-datatype-jsr310</artifactId>
         </dependency>
 
+        <!-- Health probes and Prometheus metrics on the internal management port. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
         <!-- Persistence: game records and results. Default DB is in-memory H2,
              production uses PostgreSQL via SPRING_DATASOURCE_URL. -->
         <dependency>
