@@ -1,0 +1,171 @@
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "lib"))
+import autoscaler as a
+from autoscaler import Config, Instance
+from lobby import LobbyView
+
+NOW = 10_000.0
+CFG = Config()
+
+
+def inst(n, running=True, health="healthy", lobby=None, conns=0):
+    return Instance(n, running, health, lobby, conns)
+
+
+def stopped(n):
+    return Instance(n, False, None, None, 0)
+
+
+def decide(instances, lobby_ok=True, idle=None, unhealthy=None, cfg=CFG):
+    return a.decide(instances, lobby_ok, idle or {}, unhealthy or {}, NOW, cfg)
+
+
+LONG_IDLE = NOW - 301
+
+
+class DecideTest(unittest.TestCase):
+    def test_starts_missing_free_lowest_first(self):
+        acts = decide([inst(1, conns=1, lobby=LobbyView("IN_GAME", 2, 1)), stopped(2), stopped(3), stopped(4)])
+        self.assertEqual(acts.start, [2, 3])
+        self.assertEqual((acts.stop, acts.restart), ([], []))
+
+    def test_running_not_yet_in_lobby_counts_as_free(self):
+        acts = decide([inst(1), inst(2), stopped(3)])
+        self.assertEqual(acts.start, [])
+
+    def test_stops_surplus_idle_highest_first_after_300s(self):
+        four = [inst(n) for n in (1, 2, 3, 4)]
+        idle = {n: LONG_IDLE for n in (1, 2, 3, 4)}
+        self.assertEqual(decide(four, idle=idle).stop, [4, 3])
+        # not idle long enough, or never seen idle
+        self.assertEqual(decide(four, idle={4: NOW - 299, 3: NOW - 299}).stop, [])
+        self.assertEqual(decide(four, idle={}).stop, [])
+
+    def test_never_stops_below_min_running(self):
+        two = [inst(1), inst(2)]
+        self.assertEqual(decide(two, idle={1: LONG_IDLE, 2: LONG_IDLE}).stop, [])
+        # busy ones count as running but not as free: 3 running, only 1 free
+        mixed = [inst(1, conns=1), inst(2), inst(3)]
+        self.assertEqual(decide(mixed, idle={2: LONG_IDLE, 3: LONG_IDLE}).stop, [])
+
+    def test_never_stops_with_open_connections(self):
+        ins = [inst(1), inst(2), inst(3, lobby=LobbyView("LOBBY", 0, 1), conns=1), inst(4)]
+        acts = decide(ins, idle={n: LONG_IDLE for n in (1, 2, 3, 4)})
+        self.assertNotIn(3, acts.stop)
+        self.assertEqual(acts.stop, [4])
+
+    def test_unknown_open_connections_never_stopped(self):
+        ins = [inst(1), inst(2), inst(3, conns=None), inst(4, conns=None)]
+        acts = decide(ins, idle={n: LONG_IDLE for n in (1, 2, 3, 4)})
+        self.assertEqual(acts.stop, [])
+
+    def test_spoofed_idle_entry_does_not_stop_busy_instance(self):
+        # an attacker registers "idle" entries for our instances; local connections say busy
+        lie = LobbyView("LOBBY", 0, 1)
+        ins = [inst(n, lobby=lie, conns=2) for n in (1, 2, 3)]
+        acts = decide(ins, idle={n: LONG_IDLE for n in (1, 2, 3)})
+        self.assertEqual(acts.stop, [])
+        # and lobby-busy entries make an instance non-free, so a replacement is started
+        busy_lie = [inst(1, lobby=LobbyView("IN_GAME", 3, 1)), inst(2, lobby=LobbyView("IN_GAME", 3, 1)), stopped(3)]
+        self.assertEqual(decide(busy_lie).start, [3])
+
+    def test_respects_max(self):
+        ins = [inst(n, conns=1, lobby=LobbyView("IN_GAME", 1, 1)) for n in range(1, 11)]
+        self.assertEqual(decide(ins).start, [])
+        nine = [inst(n, conns=1, lobby=LobbyView("IN_GAME", 1, 1)) for n in range(1, 10)] + [stopped(10)]
+        self.assertEqual(decide(nine).start, [10])
+        self.assertEqual(decide(nine, cfg=Config(max_instances=9)).start, [])
+
+    def test_lobby_unreachable_no_start_stop_but_heals(self):
+        ins = [inst(n) for n in (1, 2, 3, 4)] + [inst(5, health="unhealthy"), stopped(6)]
+        acts = decide(ins, lobby_ok=False, idle={n: LONG_IDLE for n in (1, 2, 3, 4)},
+                      unhealthy={5: NOW - 61})
+        self.assertEqual((acts.start, acts.stop), ([], []))
+        self.assertEqual(acts.restart, [5])
+        self.assertEqual(decide([stopped(1), stopped(2)], lobby_ok=False).start, [])
+
+    def test_restarts_unhealthy_after_60s(self):
+        ins = [inst(1, health="unhealthy"), inst(2, health="unhealthy"), inst(3)]
+        acts = decide(ins, unhealthy={1: NOW - 61, 2: NOW - 30})
+        self.assertEqual(acts.restart, [1])
+        self.assertEqual(decide(ins, unhealthy={}).restart, [])
+
+    def test_min_values_capped_by_max(self):
+        cfg = Config(min_free=1, min_running=1, max_instances=1)
+        self.assertEqual(decide([stopped(1)], cfg=cfg).start, [1])
+        self.assertEqual(decide([inst(1, conns=1, lobby=LobbyView("IN_GAME", 1, 1))], cfg=cfg).start, [])
+        big = Config(min_free=2, min_running=2, max_instances=1)
+        self.assertEqual(decide([inst(1, conns=1)], cfg=big).start, [])
+
+    def test_does_not_stop_what_it_restarts_or_starts(self):
+        ins = [inst(1), inst(2), inst(3, health="unhealthy"), inst(4)]
+        acts = decide(ins, idle={n: LONG_IDLE for n in (1, 2, 3, 4)}, unhealthy={3: NOW - 90})
+        self.assertEqual(acts.restart, [3])
+        self.assertNotIn(3, acts.stop)
+
+
+class StateTest(unittest.TestCase):
+    def test_update_since(self):
+        ins = [inst(1), inst(2, conns=1), inst(3, health="unhealthy"), stopped(4)]
+        idle = a.update_idle(ins, {2: 5.0, 1: 7.0}, NOW)
+        self.assertEqual(idle, {1: 7.0})
+        self.assertEqual(a.update_idle(ins, {}, NOW), {1: NOW})
+        self.assertEqual(a.update_unhealthy(ins, {1: 3.0, 3: 4.0}, NOW), {3: 4.0})
+        self.assertEqual(a.update_unhealthy(ins, {}, NOW), {3: NOW})
+
+
+class ParseTest(unittest.TestCase):
+    ROW1 = '{"Service":"game-1","State":"running","Health":"healthy"}'
+    ROW2 = '{"Service":"game-2","State":"exited","Health":""}'
+    ROW3 = '{"Service":"traefik","State":"running","Health":""}'
+
+    def test_parse_compose_ps_ndjson_and_array(self):
+        nd = "\n".join([self.ROW1, self.ROW2, self.ROW3]) + "\n"
+        arr = "[" + ",".join([self.ROW1, self.ROW2, self.ROW3]) + "]"
+        want = {1: (True, "healthy"), 2: (False, None)}
+        self.assertEqual(a.parse_compose_ps(nd), want)
+        self.assertEqual(a.parse_compose_ps(arr), want)
+        self.assertEqual(a.parse_compose_ps(""), {})
+        self.assertIsNone(a.parse_compose_ps("garbage{"))
+
+    def test_parse_open_connections(self):
+        text = ('# TYPE traefik_open_connections gauge\n'
+                'traefik_open_connections{entrypoint="game1",protocol="TCP"} 2\n'
+                'traefik_open_connections{entrypoint="game1",protocol="WebSocket"} 1\n'
+                'traefik_open_connections{entrypoint="game3",protocol="TCP"} 0\n'
+                'traefik_open_connections{entrypoint="web",protocol="TCP"} 9\n'
+                'other_metric{entrypoint="game2"} 5\n')
+        self.assertEqual(a.parse_open_connections(text), {1: 3, 3: 0})
+        self.assertIsNone(a.parse_open_connections(""))
+        self.assertIsNone(a.parse_open_connections("<html>not metrics</html>"))
+        # a Traefik page without our series: no connections through Traefik
+        self.assertEqual(a.parse_open_connections("traefik_config_reloads_total 1\n"), {})
+
+    def test_prom_output(self):
+        ins = [inst(1), inst(2, health="unhealthy"), stopped(3)]
+        out = a.render_prom("prod", ins)
+        self.assertIn('labyrinth_instance_running{env="prod",instance="1"} 1', out)
+        self.assertIn('labyrinth_instance_running{env="prod",instance="3"} 0', out)
+        self.assertIn('labyrinth_instance_healthy{env="prod",instance="2"} 0', out)
+        self.assertIn('labyrinth_instance_healthy{env="prod",instance="1"} 1', out)
+
+    def test_pause_file_does_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            pause = os.path.join(d, "pause")
+            open(pause, "w").close()
+            env = {"AUTOSCALER_PAUSE_FILE": pause, "AUTOSCALER_STATE_DIR": d}
+            calls = []
+            rc = a.main([], env=env, runner=lambda *x: calls.append(x))
+            self.assertEqual(rc, 0)
+            self.assertEqual(calls, [])
+            self.assertEqual(os.listdir(d), ["pause"])
+
+
+if __name__ == "__main__":
+    unittest.main()
