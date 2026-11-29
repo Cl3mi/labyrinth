@@ -10,11 +10,16 @@ mkdir -p "$OUT_DIR"
 
 # check <name> <function>: runs the function in a subshell with errexit, times it,
 # prints "PASS|FAIL <name> <seconds>s" and appends its output to check.log.
+# errexit is set inside the subshell; the subshell must not be the left side of
+# `||` or `&&`, because bash then ignores errexit in it.
 check() {
   local name=$1 fn=$2 start rc=0 tmp
   tmp=$(mktemp)
   start=$SECONDS
-  (set -euo pipefail; "$fn") >"$tmp" 2>&1 || rc=$?
+  set +e
+  (set -euo pipefail; "$fn") >"$tmp" 2>&1
+  rc=$?
+  set -e
   local secs=$((SECONDS - start)) status=PASS
   [ "$rc" -eq 0 ] || { status=FAIL; FAILED=$((FAILED + 1)); }
   {
@@ -22,9 +27,6 @@ check() {
     cat "$tmp"
   } >>"$OUT_DIR/check.log"
   printf '%s %s %ss\n' "$status" "$name" "$secs"
-  if [ "$status" = FAIL ]; then
-    tail -n 20 "$tmp" | sed 's/^/    /'
-  fi
   rm -f "$tmp"
 }
 

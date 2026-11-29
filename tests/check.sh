@@ -66,7 +66,9 @@ done
 
 if [ "$FAILED" -gt 0 ]; then
   "$HERE/debug/collect.sh" "$OUT_DIR" || true
-  echo "FAILED: $FAILED check(s); logs and debug data in ${OUT_DIR#"$REPO_ROOT"/}"
+  echo "FAILED: $FAILED check(s)"
+  echo "log:     ${OUT_DIR#"$REPO_ROOT"/}/check.log"
+  echo "collect: ${OUT_DIR#"$REPO_ROOT"/}/collect"
   exit 1
 fi
 echo "ALL PASSED ($RUN_ID)"
