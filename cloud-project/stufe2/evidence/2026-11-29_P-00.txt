@@ -1,0 +1,72 @@
+P-00: move-response latency under local load (Task 11)
+=====================================================
+
+Criterion (fixed in INDEX.md before the runs): 3 runs of `game.js GAMES=2`, each
+with move_response_ms p(95) < 200 ms, ws_connecting p(95) < 1000 ms, error rate
+< 1 %, at least one turn played; all three reported with the median. C1-only JIT
+(-XX:TieredStopAtLevel=1) stays only if its median p95 is not more than 20 % slower
+than without it.
+
+Result: PASS (all 9 runs, both variants). Median p95 3 ms with C1 and 3 ms without.
+Decision: C1 stays.
+
+Commands (per run; k6 = grafana/k6:1.4.2 pinned in tests/lib/tools.sh, --network host)
+  k6 run -e GAMES=2 -e DURATION=60 loadtest/k6/game.js
+  (TARGET 127.0.0.1, PORTS 9082,9083, PLAYERS 2, ROTATIONS 1: game 1 on 9082, game 2
+  on 9083, players k6-<game>-<i>; each player rotates, pushes column 1 DOWN and moves
+  onto its own position, as fast as the server answers; 3 commands per turn)
+  A runs 10 s apart on one stack; stack recreated (down -v, up) between variants.
+
+Environment
+  Laptop i5-9400F 6 cores, Linux 7.3, Docker 29.10.1; other projects' containers
+  (rag-lab-*, recall-*) running on the same host, about 5.5 GB available.
+  git a3591e7 + the uncommitted Task 11 files; game image
+  labyrinth-server:dev sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72
+  Local stack as level stack (Traefik with per-IP limits, game-1, game-2 at cpus 0.5,
+  mem_limit 300m, fake lobby, Postgres), JAVA_TOOL_OPTIONS as deploy/app/compose.yml
+  except the one flag below. Load source: k6 on the same host (host network), so
+  host CPU is shared with the stack.
+  Variant "C1" : -XX:MaxMetaspaceSize=16m -XX:TieredStopAtLevel=1        (production)
+  Variant "C2" : -XX:MaxMetaspaceSize=22m, no TieredStopAtLevel (C1 + C2 tiered)
+  Oldest runs of variant C1 (A, 21:10) were on a stack that had already served 3
+  short k6 warm-up runs; variant C1' (21:19) is on a freshly created stack with the
+  first run cold, like variant C2 (21:14). Failed runs: none.
+
+Runs (move_response_ms in ms; p(95) is the threshold value; resolution 1 ms)
+  C1, warm stack      avg    med  p90  p95  max   turns   turns/s  ws_connecting p95
+    A1 21:10          1.48   1    3    3    66    21149   348      10.8 ms
+    A2 21:11          1.49   1    3    3    69    21071   347       6.2 ms
+    A3 21:12          1.48   1    3    3    71    21274   350      12.4 ms
+    median p95 = 3 ms
+  C1, fresh stack (C1')
+    C1 21:19          1.62   1    3    3   102    19376   319      37.5 ms
+    C2 21:20          1.48   1    3    3    71    21358   352       7.6 ms
+    C3 21:21          1.47   1    3    3    69    21310   351       6.8 ms
+    median p95 = 3 ms
+  no C1 (C2 variant), fresh stack
+    B1 21:14          3.14   1    3    5   397     9694   159     125.4 ms   (cold JIT, first run)
+    B2 21:16          1.33   1    2    3    93    22866   376       8.7 ms
+    B3 21:17          1.14   1    2    2    59    26846   442       6.2 ms
+    median p95 = 3 ms
+
+Comparison (fresh stack against fresh stack, the fair pair)
+  median p95:        C1 3 ms     no C1 3 ms      C1 is 0 % slower (limit 20 %)
+  median avg:        C1 1.48 ms  no C1 1.33 ms   C1 is 11 % slower (limit 20 %)
+  median turns/s:    C1 351      no C1 376       C1 is 7 % lower
+  container memory at the end of a run (docker stats): C1 146-190 MiB, no C1
+  191-248 MiB of the 300 MiB limit (the no-C1 variant is closer to the limit; it
+  also needs the larger Metaspace cap).
+  The p95 resolution is 1 ms, so p95 alone cannot show a 20 % difference at 3 ms;
+  the averages and the throughput are the finer measure and agree: C1 costs about
+  10 % in a flat-out closed loop and nothing at the p95.
+  Decision: keep C1 (-XX:TieredStopAtLevel=1, MaxMetaspaceSize=16m). tests/gates/
+  memory.sh not re-run: the production flags are unchanged.
+
+Notes
+  - The closed loop is ~350 turns/s through two 0.5-CPU containers (about 1000
+    commands/s, each answered with a game state to every player), far above human
+    play; p95 stays at 3 ms with a worst case of ~100 ms (GC pauses).
+  - The container CPU samples in the raw log are taken after the run (idle).
+  - k6 summary files for these nine runs were not written (the output directory was
+    not mounted into the k6 container); the numbers above are copied from each run's
+    end-of-test summary.

@@ -25,6 +25,9 @@ ALERTMANAGER_IMAGE='prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a42
 # package, version pinned there). The tag names that version; a change of the
 # Dockerfile needs a new tag.
 AGE_IMAGE='labyrinth-age:1.3.2-r1'
+# k6 (>= 1.0: the stable k6/websockets module). Pin shared by the load tests under
+# loadtest/k6/.
+K6_IMAGE='grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7'
 
 # Runs shellcheck with the given arguments.
 shellcheck() {
@@ -179,3 +182,20 @@ promtool() { _prom_tool "$PROMETHEUS_IMAGE" promtool "$@"; }
 
 # amtool <args...>: e.g. `amtool check-config <file>`.
 amtool() { _prom_tool "$ALERTMANAGER_IMAGE" amtool "$@"; }
+
+# k6 <args...>: Grafana k6 (>= 1.0). A native k6 is used if it is new enough, otherwise
+# the pinned image. The container shares the host network (127.0.0.1 ports of the
+# local stack are reachable) and sees the repo read-write at its own path (scripts
+# in, --summary-export files out); run it with the repo as working directory or give
+# absolute script paths. Pass settings with `-e KEY=VALUE`.
+k6() {
+  local local_bin
+  if local_bin=$(type -P k6) && "$local_bin" version 2>/dev/null | grep -Eq 'k6 v(1|[2-9])\.'; then
+    "$local_bin" "$@"
+    return
+  fi
+  docker run --rm -i --name "s2t-k6-$$-$RANDOM" --network host \
+    --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+    -e HOME=/tmp -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT" -w "$PWD" \
+    "$K6_IMAGE" "$@"
+}

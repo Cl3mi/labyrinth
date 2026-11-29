@@ -36,6 +36,8 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   0.5 or the limit goes back to 1.0. Synthetic load (4 busy cores): 5.61 s;
   negative control 0.25 → 13.85 s (detected). Earlier session under host load:
   several FAIL runs, kept in the file.
+- **P-00 part (Task 11):** C1 stays: median p95 3 ms with and without, mean 11 % and
+  throughput 7 % worse with C1, under 20 % (`2026-11-29_P-00.txt`).
 - **Task 6 addition (through Traefik):** `docker kill` of game container 1 in the
   local stack (restart policy `unless-stopped`, 0.5 CPU); seconds from the kill
   until `protocol_smoke.py` (lobby scenario) passes again through Traefik's
@@ -190,3 +192,65 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   the version delete with and without the bypass header; plain delete = delete
   marker, version kept; `prune.sh` logged the refusal, exit 0. Negative control
   detected (GOVERNANCE: bypass delete succeeded).
+
+## P-00: move-response latency under local load
+
+- **Goal:** 2
+- **Check:** `loadtest/k6/game.js GAMES=2` (2 games of 2 players, one on each local
+  game port through Traefik, `DURATION=60`, `ROTATIONS=1`). Every player plays legal
+  turns (rotate, push column 1 down, move onto its own position) as fast as the
+  server answers, so the load is a closed loop, far above what humans produce. The
+  trend `move_response_ms` is the time from each command to the next
+  `GAME_STATE_UPDATE`. Local stack: 2 game containers at `cpus 0.5`, `mem_limit
+  300m`, the planned JVM flags. Also compared with and without
+  `-XX:TieredStopAtLevel=1` (C1 only; without it the Metaspace cap becomes 22m).
+- **Pass:** thresholds of the script hold in 3 runs, reported with all three and the
+  median: `move_response_ms` p(95) < 200 ms, `ws_connecting` p(95) < 1000 ms, error
+  rate < 1 %, at least one turn played. C1 stays only if its median p95 is not more
+  than 20 % slower than without it (ST-00 rule).
+- **Negative control:** none (measurement).
+- **Task:** 11
+- **Evidence:** `2026-11-29_P-00.txt`
+- **Result 2026-11-29 (Task 11):** PASS. With C1 (production flags): p95 3 / 3 / 3
+  ms, median 3 ms (fresh stack; a warm stack 3 / 3 / 3); `ws_connecting` p95 at most
+  37 ms; 0 errors in 62 000 turns. Without C1: p95 5 / 3 / 2 ms, median 3 ms. C1 is
+  0 % slower at the p95, 11 % at the mean and 7 % lower in throughput, under the
+  20 % limit: **C1 stays**, the Metaspace cap stays 16m. The p95 resolution is 1 ms.
+  `tests/check.sh full` runs one game for 60 s (`full-load-k6`): p95 6 ms, 0 errors.
+
+## S-01: connection flood from one source address
+
+- **Goal:** 5
+- **Check:** `loadtest/k6/flood.js`: 200 connections to game port 1 at once from one
+  address, held open 10 s; 3 s into the flood a normal client connects to game port
+  2 and must get its `CONNECT_ACK`.
+- **Pass:** at most 5 (the `inFlightReq` limit) of the 200 handshakes are accepted
+  (and at least one, so the target is right); the normal client on the other port is
+  served. Other game containers stay healthy.
+- **Negative control:** the same flood against a game container directly (no
+  Traefik, so no per-IP limit): more than 5 are accepted.
+- **Task:** 11, 17 (S-11 repeats it on staging)
+- **Evidence:** `2026-11-29_S-01.txt`
+- **Result 2026-11-29 (Task 11):** PASS. 5 accepted, 195 refused with 429; the
+  normal client on the other port was served; both containers stayed healthy.
+  Negative control detected: directly against a game container 106 accepted.
+
+## S-02: malformed input
+
+- **Goal:** 5
+- **Check:** `loadtest/k6/malformed.js`: invalid JSON, valid JSON with an unknown
+  `type`, JSON without a type, a 1 MB frame, invalid JSON as the first frame. The
+  reaction of each is recorded.
+- **Pass:** the game container stays up (same container ID, restart count and start
+  time before and after, healthy) and serves a normal client afterwards. The
+  expected reactions are `ACTION_ERROR`, or close 1009 for the oversized frame;
+  anything else is written down as a residual risk.
+- **Negative control:** none (records behaviour).
+- **Task:** 11, 17 (S-12 repeats it on staging)
+- **Evidence:** `2026-11-29_S-02.txt`
+- **Result 2026-11-29 (Task 11):** PASS. Invalid JSON, unknown type, missing type,
+  invalid JSON before CONNECT: `ACTION_ERROR` (GENERAL), connection stays open.
+  1 MB frame: close 1009. Containers unchanged (ID, start time, 0 restarts,
+  healthy) and a normal client served. Residual risks in the evidence file: every
+  rejected message logs an ERROR stack trace (about 15 KB), no per-connection message
+  rate limit.

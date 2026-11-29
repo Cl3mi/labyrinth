@@ -9,6 +9,9 @@
 #     make labyrinth:joinable:bool{env="local"} 1;
 #   - Grafana: no anonymous access, no admin/admin, provisioned dashboards;
 #   - Loki has this run's game logs, masked: no test player name of this run;
+#   - load: loadtest/k6/game.js with one 2-player game for 60 s through Traefik plays
+#     legal turns as fast as the server answers; its thresholds (move response p95
+#     < 200 ms, handshake p95 < 1 s, errors < 1 %) are the check;
 #   - a real alert reaches the webhook sink (stand-in for ntfy.sh) with only
 #     alertname, severity, env and instance: the autoscaler file reports local-2
 #     running but unhealthy, so ContainerUnhealthy fires after its 2 minutes.
@@ -205,6 +208,13 @@ full_loki() {
     || { echo "expected this run's names in the raw docker log of game-1 (control), found none" >&2; return 1; }
 }
 
+# One game (2 players, game port 1) for 60 s; the summary goes to the run's folder.
+full_load() {
+  cd "$REPO_ROOT" || return
+  k6 run --quiet --summary-export "$OUT_DIR/k6-game.json" \
+    -e TARGET=127.0.0.1 -e PORTS="$STACK_PORT_1" -e GAMES=1 -e DURATION=60 loadtest/k6/game.js
+}
+
 _full_sink_alert() {
   FULL_SINK=$(docker logs "$STACK_PROJECT-webhook-sink-1" 2>/dev/null | grep '"ContainerUnhealthy"' | head -1)
   [ -n "$FULL_SINK" ]
@@ -244,5 +254,6 @@ level_full() {
   check full-sli-joinable full_sli
   check full-grafana-locked-down full_grafana
   check full-loki-masked-logs full_loki
+  check full-load-k6 full_load
   check full-alert-at-sink full_alert
 }
