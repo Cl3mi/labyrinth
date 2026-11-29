@@ -115,6 +115,17 @@ class LobbyExporter(unittest.TestCase):
                          set(lx.STATUSES))
         self.assertEqual(sum(series(m, "labyrinth_instance_status").values()), 0)
 
+    def test_hostile_player_count_keeps_the_scrape_parseable(self):
+        body = (b'[{"name": "Team02 Prod #1", "uri": "ws://192.0.2.7:9082", "status": "LOBBY", '
+                b'"currentPlayerCount": ' + b"9" * 4001 + b'}, '
+                + json.dumps(e("Team02 Prod #2", f"ws://{HOST}:9083", "LOBBY", -5)).encode() + b"]")
+        m = scrape(body)
+        self.assertEqual(get(m, "labyrinth_lobby_up"), 1)
+        self.assertEqual(get(m, "labyrinth_instance_in_lobby", env="prod", instance="prod-1"), 0)
+        self.assertEqual(get(m, "labyrinth_instance_in_lobby", env="prod", instance="prod-2"), 0)
+        # Python reads 4001 nines as inf, Prometheus refuses the whole page
+        self.assertTrue(all(abs(v) <= 1000 for v in m.values()))
+
     def test_lobby_down_sets_up_0(self):
         m = scrape(exc=OSError("connection refused"))
         self.assertEqual(get(m, "labyrinth_lobby_up"), 0)

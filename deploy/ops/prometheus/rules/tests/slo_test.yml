@@ -119,10 +119,11 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, env: prod}
             exp_annotations: {summary: SLOBurnSlow prod}
-  - name: SLOBurnSlow silent at 99.5 % (budget used at exactly the planned rate)
+  - name: SLOBurnSlow silent for one bad sample in 6 h (only the 30m window burns)
     interval: 5m
     input_series:
-      # one bad 5-minute sample in 6 h: error ratio 1.4 %, burn 2.8
+      # one bad 5-minute sample in 6 h: 6h error ratio 1.4 % (burn 2.8, below 6),
+      # 30m error ratio 16.7 % (burn 33)
       - {series: 'labyrinth_instance_in_lobby{env="prod",instance="prod-1"}', values: '1x96'}
       - {series: 'labyrinth_instance_status{env="prod",instance="prod-1",status="LOBBY"}', values: '1x96'}
       - {series: 'probe_success{env="prod",instance="prod-1"}', values: '1x60 0 1x35'}

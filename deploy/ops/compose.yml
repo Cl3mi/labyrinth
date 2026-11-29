@@ -2,14 +2,15 @@
 #
 #   python3 deploy/scripts/render_env.py prod ops > ops/.env          # mode 0600
 #   python3 deploy/scripts/render_targets.py /srv/data/prometheus-targets prod staging
+#   (set -a; . ops/.env; ops/render_webhook_url.sh /srv/data/alertmanager-secret/webhook_url)
 #   docker compose --env-file ops/.env -f ops/compose.yml up -d
 #
 # Secrets (ops env file, render_env.py role ops): NTFY_TOPIC, GRAFANA_ADMIN_USER
 # (never "admin"), GRAFANA_ADMIN_PASSWORD. Data lives on the data volume
 # (/srv/data, 20 GB, mounted fail-closed like the database's): the directories
-# prometheus (uid 65534), prometheus-targets, alertmanager (65534), loki (10001)
-# and grafana (472) must exist there with these owners, otherwise the
-# containers are not created.
+# prometheus (uid 65534), prometheus-targets, alertmanager (65534),
+# alertmanager-secret (any owner, 0700), loki (10001) and grafana (472) must exist
+# there with these owners, otherwise the containers are not created.
 #
 # - prometheus, alertmanager, blackbox, lobby-exporter: bridge network `ops`
 #   (172.30.84.0/24); Prometheus and Alertmanager publish their UI/API on
@@ -23,9 +24,10 @@
 #   the VPN only). Anonymous access and sign-up are off, brute-force protection
 #   (account lockout after failed logins) is on, the admin user comes from the
 #   env file; data sources and dashboards are provisioned read-only;
-# - alertmanager: renders /alertmanager/webhook_url (mode 0600) from NTFY_TOPIC at
-#   every start, then runs; Alertmanager reads the URL from that file
-#   (url_file), so the topic is in no config file;
+# - alertmanager: reads the ntfy URL (it contains the topic) from a file that
+#   render_webhook_url.sh writes at deploy time (0600, uid 65534), mounted
+#   read-only (url_file): the topic is in no config file and in no container
+#   environment;
 # - lobby-exporter: polls the shared lobby at most every 15 s (labyrinth_instance_*
 #   for the SLI, foreign entries for LobbySpoofing);
 # - paths are written as ../ops/... so they resolve the same when this file
@@ -93,22 +95,20 @@ services:
     networks: [ops]
     ports:
       - 127.0.0.1:9093:9093
-    environment:
-      # read by the entrypoint below only; never written into a config file
-      ALERT_WEBHOOK_URL: https://ntfy.sh/${NTFY_TOPIC:?NTFY_TOPIC is not set}?template=alertmanager
-    entrypoint: ["/bin/sh", "-c"]
     command:
-      - |
-        set -eu
-        umask 077
-        printf '%s' "$$ALERT_WEBHOOK_URL" > /alertmanager/webhook_url.tmp
-        mv -f /alertmanager/webhook_url.tmp /alertmanager/webhook_url
-        unset ALERT_WEBHOOK_URL
-        exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml \
-          --storage.path=/alertmanager --web.listen-address=:9093 \
-          --cluster.listen-address=
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=:9093
+      - --cluster.listen-address=
     volumes:
       - ../ops/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      # written by render_webhook_url.sh before `up` (0600, uid 65534)
+      - type: bind
+        source: ${ALERTMANAGER_URL_FILE:-/srv/data/alertmanager-secret/webhook_url}
+        target: /etc/alertmanager/webhook_url
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: /srv/data/alertmanager
         target: /alertmanager

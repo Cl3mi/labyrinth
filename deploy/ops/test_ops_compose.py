@@ -28,7 +28,9 @@ def good_cfg():
     """The services as `docker compose config` would print them, interpolated."""
     s = yaml.safe_load(yaml.safe_dump(COMPOSE["services"]))
     s["grafana"]["environment"]["GF_SECURITY_ADMIN_USER"] = "ops-admin"
-    s["alertmanager"]["environment"]["ALERT_WEBHOOK_URL"] = "https://ntfy.sh/topic?template=alertmanager"
+    for v in s["alertmanager"]["volumes"]:
+        if isinstance(v, dict) and "${" in str(v.get("source")):
+            v["source"] = "/srv/data/alertmanager-secret/webhook_url"
     return {"services": s}
 
 
@@ -54,6 +56,11 @@ class OpsConfig(unittest.TestCase):
         cfg["services"]["grafana"]["environment"]["GF_AUTH_ANONYMOUS_ENABLED"] = "true"
         cfg["services"]["grafana"]["environment"]["GF_SECURITY_ADMIN_USER"] = "admin"
         self.assertEqual(len(check_ops_config.problems(cfg)), 2)
+
+    def test_detects_the_topic_in_the_alertmanager_environment(self):
+        cfg = good_cfg()
+        cfg["services"]["alertmanager"]["environment"] = {"URL": "https://ntfy.sh/secret"}
+        self.assertEqual(len(check_ops_config.problems(cfg)), 1)
 
     def test_detects_missing_retention(self):
         cfg = good_cfg()

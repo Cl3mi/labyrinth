@@ -54,6 +54,21 @@ class LobbyTest(unittest.TestCase):
         got = lobby.parse_servers(raw(5, {"name": "n"}, e("a", "ws://h:1", "LOBBY", 1)))
         self.assertEqual(got, [LobbyEntry("a", "ws://h:1", "LOBBY", 1)])
 
+    def test_counts_outside_0_to_1000_are_malformed(self):
+        huge = b'[{"name": "Team02 Prod #1", "uri": "ws://1.2.3.4:9082", "status": "LOBBY", "currentPlayerCount": ' \
+            + b"9" * 4001 + b', "maxPlayers": 6}]'
+        self.assertEqual(lobby.parse_servers(huge), [])
+        for players, max_players in ((-1, 6), (1001, 6), (2, -3), (2, 10 ** 30), (2, "6")):
+            got = lobby.parse_servers(raw({**e("Team02 Prod #1", "ws://1.2.3.4:9082"),
+                                           "currentPlayerCount": players, "maxPlayers": max_players}))
+            self.assertEqual(got, [], (players, max_players))
+        # the bounds themselves are fine, and maxPlayers is optional
+        ok = {**e("Team02 Prod #1", "ws://1.2.3.4:9082", players=1000)}
+        del ok["maxPlayers"]
+        self.assertEqual(lobby.parse_servers(raw(ok, e("a", "ws://h:1", players=0))),
+                         [LobbyEntry("Team02 Prod #1", "ws://1.2.3.4:9082", "LOBBY", 1000),
+                          LobbyEntry("a", "ws://h:1", "LOBBY", 0)])
+
     def test_foreign_entry_counted(self):
         entries = [LobbyEntry("Team02 Prod #1", "ws://1.2.3.4:9082", "LOBBY", 0),
                    LobbyEntry("Team02 Prod #1", "ws://6.6.6.6:9082", "LOBBY", 0),

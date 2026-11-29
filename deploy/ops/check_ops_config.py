@@ -4,8 +4,8 @@ json` on stdin) for the settings the ops stack must never lose:
   - Grafana: anonymous access off, sign-up off, brute-force protection on, admin
     user from the env file and not "admin";
   - Prometheus: retention 15 days or 6 GB;
-  - Alertmanager: webhook URL rendered from NTFY_TOPIC (ntfy.sh, alertmanager
-    template), file mode 0600;
+  - Alertmanager: no ntfy URL or topic in its environment or command (the URL
+    comes from a file render_webhook_url.sh writes, mounted read-only);
   - the lobby-exporter polls at most every 15 s (no --interval below it).
 Prints one line per problem; exit 0 = clean, 1 = problems.
 """
@@ -29,12 +29,12 @@ def problems(cfg: dict) -> list[str]:
         if flag not in cmd:
             out.append(f"prometheus: {flag} missing from {cmd}")
     am = s.get("alertmanager") or {}
-    url = str((am.get("environment") or {}).get("ALERT_WEBHOOK_URL", ""))
-    if not (url.startswith("https://ntfy.sh/") and url.endswith("?template=alertmanager")):
-        out.append(f"alertmanager: ALERT_WEBHOOK_URL must be https://ntfy.sh/<topic>?template=alertmanager")
-    script = " ".join(am.get("command") or [])
-    if "umask 077" not in script or "/alertmanager/webhook_url" not in script:
-        out.append("alertmanager: webhook_url must be written with umask 077")
+    exposed = json.dumps([am.get("environment") or {}, am.get("command") or [], am.get("entrypoint") or []])
+    if "ntfy" in exposed.lower() or "NTFY_TOPIC" in exposed:
+        out.append("alertmanager: the ntfy URL or topic is in its environment or command")
+    mounts = [v for v in am.get("volumes") or [] if isinstance(v, dict) and v.get("target") == "/etc/alertmanager/webhook_url"]
+    if not mounts or not mounts[0].get("read_only"):
+        out.append("alertmanager: /etc/alertmanager/webhook_url must be a read-only mount")
     lx = " ".join((s.get("lobby-exporter") or {}).get("command") or [])
     if "--interval" in lx:
         out.append("lobby-exporter: no --interval (the default and minimum is 15 s)")

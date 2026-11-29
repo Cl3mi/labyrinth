@@ -85,6 +85,8 @@ _full_alloy_override() {
 
 full_up() {
   python3 "$REPO_ROOT/deploy/scripts/render_targets.py" "$STACK_ENV_DIR/targets" local --no-ops
+  ALERT_WEBHOOK_URL=http://webhook-sink:9000/alertmanager \
+    "$REPO_ROOT/deploy/ops/render_webhook_url.sh" "$STACK_ENV_DIR/alertmanager/webhook_url"
   _full_autoscaler_file
   _full_alloy_override
   stack_compose up -d --wait --wait-timeout 120 "${FULL_SERVICES[@]}"
@@ -210,8 +212,11 @@ _full_sink_alert() {
 full_alert() {
   local left=$((FULL_START + 300 - $(date +%s)))
   [ "$left" -gt 30 ] || left=30
-  expect_eq "webhook_url file mode and target" "600 http://webhook-sink:9000/alertmanager" \
-    "$(docker exec "$STACK_PROJECT-alertmanager-1" sh -c 'stat -c %a /alertmanager/webhook_url; cat /alertmanager/webhook_url' | xargs)"
+  expect_eq "webhook_url file: mode, owner, URL" "600 65534 http://webhook-sink:9000/alertmanager" \
+    "$(docker exec "$STACK_PROJECT-alertmanager-1" sh -c 'stat -c "%a %u" /etc/alertmanager/webhook_url; cat /etc/alertmanager/webhook_url' | xargs)"
+  # the URL is in no container environment (the topic would be in Config.Env)
+  expect_eq "Alertmanager environment entries with a URL" 0 \
+    "$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$STACK_PROJECT-alertmanager-1" | grep -c '://' || true)"
   wait_for "$left" "ContainerUnhealthy at the webhook sink" _full_sink_alert \
     || { echo "ALERTS: [$(prom_query 'ALERTS')]" >&2; docker logs "$STACK_PROJECT-webhook-sink-1" >&2; return 1; }
   echo "after $(( $(date +%s) - FULL_START ))s: $FULL_SINK"

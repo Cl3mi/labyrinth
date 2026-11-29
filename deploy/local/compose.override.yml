@@ -20,8 +20,9 @@
 #     production. The lobby-exporter polls the fake lobby. Alertmanager sends to
 #     webhook-sink, which records every request, never to ntfy.sh;
 #   - the env file also needs ALLOY_ENV/ALLOY_VM (labels of the local logs),
-#     LOCAL_TEXTFILE_DIR (node-exporter's textfile directory) and OPS_TARGETS_DIR
-#     (rendered by deploy/scripts/render_targets.py <dir> local --no-ops), even
+#     LOCAL_TEXTFILE_DIR (node-exporter's textfile directory), OPS_TARGETS_DIR
+#     (rendered by deploy/scripts/render_targets.py <dir> local --no-ops) and
+#     ALERTMANAGER_URL_FILE (deploy/ops/render_webhook_url.sh), even
 #     when only the app stack is started (Compose checks every service).
 # Locally every client reaches Traefik from the bridge gateway, so the per-IP
 # limits count all local clients together.
@@ -143,12 +144,18 @@ services:
       - ${OPS_TARGETS_DIR:?OPS_TARGETS_DIR is not set}:/etc/prometheus-targets:ro
       - prometheus-data:/prometheus
 
+  # the URL file holds the webhook sink's URL (render_webhook_url.sh with
+  # ALERT_WEBHOOK_URL=http://webhook-sink:9000/alertmanager)
   alertmanager:
     networks: !override [labyrinth]
-    environment:
-      ALERT_WEBHOOK_URL: http://webhook-sink:9000/alertmanager
     volumes: !override
       - ../ops/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - type: bind
+        source: ${ALERTMANAGER_URL_FILE:?ALERTMANAGER_URL_FILE is not set}
+        target: /etc/alertmanager/webhook_url
+        read_only: true
+        bind:
+          create_host_path: false
       - alertmanager-data:/alertmanager
 
   blackbox:

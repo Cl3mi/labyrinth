@@ -101,7 +101,7 @@
     },
     {
       "id": 2,
-      "title": "Error budget left (30 days)",
+      "title": "Error budget left (15 days)",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -115,7 +115,7 @@
       },
       "targets": [
         {
-          "expr": "1 - (1 - avg_over_time(labyrinth:joinable:bool{env=\"$env\"}[30d])) / 0.005",
+          "expr": "1 - (1 - avg_over_time(labyrinth:joinable:bool{env=\"$env\"}[15d])) / 0.005",
           "range": false,
           "instant": true,
           "refId": "A",
@@ -157,7 +157,7 @@
           ]
         }
       },
-      "description": "1 = untouched, 0 = used up, negative = SLO missed."
+      "description": "Over 15 days, Prometheus' retention. 1 = untouched, 0 = used up, negative = SLO missed."
     },
     {
       "id": 3,

@@ -44,6 +44,17 @@ class Probes(unittest.TestCase):
         self.assertEqual(addresses(render("local", ops_ip=None)["probes"]), ["traefik:9082", "traefik:9083"])
 
 
+class EnvFiles(unittest.TestCase):
+    def test_instance_prefix_is_the_env_name(self):
+        # the SLI joins probe, lobby-exporter and autoscaler series on env and
+        # instance; Prometheus rewrites the autoscaler's instance="N" to <env>-N,
+        # so <instance_prefix>-N must be the same string
+        names = sorted(f[:-5] for f in os.listdir(rt.ENVS_DIR) if f.endswith(".json"))
+        self.assertEqual(names, ["local", "prod", "staging"])
+        for env in names:
+            self.assertEqual(rt.load_values(env)["instance_prefix"], env, env)
+
+
 class Exporters(unittest.TestCase):
     def test_prod_exporters(self):
         t = render("prod")

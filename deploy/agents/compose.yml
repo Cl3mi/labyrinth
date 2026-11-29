@@ -98,7 +98,7 @@ services:
     command:
       - run
       # not under /var/lib/alloy: that directory belongs to the image's alloy user
-      # (0700), and root without capabilities cannot enter it
+      # (alloy:alloy, mode 0770), and root without capabilities cannot enter it
       - --storage.path=/alloy-data
       - --server.http.listen-addr=127.0.0.1:12345
       - --disable-reporting

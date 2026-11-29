@@ -8,6 +8,11 @@ import json
 from dataclasses import dataclass
 
 _STATUS_RANK = {"IN_GAME": 2, "FINISHED": 1, "LOBBY": 0}
+# A player count outside 0..MAX_COUNT cannot come from a game server; such an
+# entry is treated as malformed and skipped like one with a missing field. A
+# count with thousands of digits would otherwise reach Prometheus verbatim (the
+# lobby-exporter's labyrinth_instance_players) and fail the whole scrape.
+MAX_COUNT = 1000
 
 
 @dataclass(frozen=True)
@@ -25,8 +30,17 @@ class LobbyView:
     matches: int
 
 
+def _count_ok(value, required: bool) -> bool:
+    if value is None:
+        return not required
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_COUNT
+
+
 def parse_servers(raw: bytes) -> list[LobbyEntry] | None:
-    """Parse a `GET /servers` body. None if it is not a JSON list."""
+    """Parse a `GET /servers` body. None if it is not a JSON list.
+
+    Entries with a missing or mistyped field, or with currentPlayerCount (or
+    maxPlayers, when present) outside 0..MAX_COUNT, are skipped."""
     try:
         data = json.loads(raw)
     except (ValueError, UnicodeDecodeError, RecursionError):
@@ -41,7 +55,7 @@ def parse_servers(raw: bytes) -> list[LobbyEntry] | None:
         name, uri = item.get("name"), item.get("uri")
         status, players = item.get("status"), item.get("currentPlayerCount")
         if (not isinstance(name, str) or not isinstance(uri, str) or not isinstance(status, str)
-                or not isinstance(players, int) or isinstance(players, bool)):
+                or not _count_ok(players, True) or not _count_ok(item.get("maxPlayers"), False)):
             continue
         entries.append(LobbyEntry(name, uri, status, players))
     return entries

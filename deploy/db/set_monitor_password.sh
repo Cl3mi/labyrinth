@@ -8,7 +8,9 @@
 # Runs as the superuser over the container's local socket (peer authentication,
 # the only way the superuser can log in): changing another role's password needs
 # CREATEROLE, which labyrinth_owner deliberately does not have. The password
-# reaches psql by environment (\getenv), never on a command line or in the log.
+# reaches psql by environment (\getenv), never on a command line; if the ALTER
+# failed, Postgres would log the failing statement with the password in it
+# (and Alloy would ship that line), so this session logs no failing statements.
 #   DB_CONTAINER, DB_ENV_FILE: see lib.sh. Needs DB_MONITOR_PASSWORD.
 set -euo pipefail
 
@@ -25,6 +27,7 @@ wait_db 60
 DB_MONITOR_PASSWORD=$DB_MONITOR_PASSWORD docker exec -i -e DB_MONITOR_PASSWORD "$DB_CONTAINER" \
   psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
 \getenv monitor_pw DB_MONITOR_PASSWORD
+SET log_min_error_statement = panic;
 SET password_encryption = 'scram-sha-256';
 ALTER ROLE labyrinth_monitor LOGIN PASSWORD :'monitor_pw';
 SQL

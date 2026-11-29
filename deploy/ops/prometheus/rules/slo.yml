@@ -62,7 +62,6 @@ groups:
           max by (env) (labyrinth:slo_burn:rate1h{env="prod"} > 14.4)
           and on (env)
           max by (env) (labyrinth:slo_burn:rate5m{env="prod"} > 14.4)
-        for: 2m
         labels: {severity: critical}
         annotations:
           summary: 'SLOBurnFast {{ $labels.env }}'
@@ -72,7 +71,6 @@ groups:
           max by (env) (labyrinth:slo_burn:rate6h{env="prod"} > 6)
           and on (env)
           max by (env) (labyrinth:slo_burn:rate30m{env="prod"} > 6)
-        for: 15m
         labels: {severity: warning}
         annotations:
           summary: 'SLOBurnSlow {{ $labels.env }}'

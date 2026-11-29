@@ -54,11 +54,12 @@ _stack_secret() { od -An -N16 -tx1 /dev/urandom | tr -d ' \n'; }
 # image's ID; the override runs the local image by tag. The S3 keys are unused
 # here (test_backup.sh has its own local S3), the ntfy topic too (the local
 # Alertmanager sends to webhook-sink). Plus the local-only keys of the override:
-# Alloy's labels, node-exporter's textfile directory, Prometheus' target files.
+# Alloy's labels, node-exporter's textfile directory, Prometheus' target files,
+# Alertmanager's webhook URL file.
 stack_render() {
   local digest
   digest=$(docker image inspect -f '{{.Id}}' "${GAME_IMAGE:-labyrinth-server:dev}")
-  mkdir -p "$STACK_ENV_DIR/textfile" "$STACK_ENV_DIR/targets"
+  mkdir -p "$STACK_ENV_DIR/textfile" "$STACK_ENV_DIR/targets" "$STACK_ENV_DIR/alertmanager"
   chmod 0755 "$STACK_ENV_DIR/textfile" "$STACK_ENV_DIR/targets"
   (
     umask 077
@@ -73,7 +74,8 @@ stack_render() {
       python3 "$REPO_ROOT/deploy/scripts/render_env.py" local db
       python3 "$REPO_ROOT/deploy/scripts/render_env.py" local ops
       printf "%s='%s'\n" ALLOY_ENV local ALLOY_VM laptop \
-        LOCAL_TEXTFILE_DIR "$STACK_ENV_DIR/textfile" OPS_TARGETS_DIR "$STACK_ENV_DIR/targets"
+        LOCAL_TEXTFILE_DIR "$STACK_ENV_DIR/textfile" OPS_TARGETS_DIR "$STACK_ENV_DIR/targets" \
+        ALERTMANAGER_URL_FILE "$STACK_ENV_DIR/alertmanager/webhook_url"
     } >"$STACK_ENV_DIR/local.env"
   )
 }

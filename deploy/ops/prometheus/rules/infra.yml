@@ -72,8 +72,14 @@ groups:
           summary: 'LobbySpoofing {{ $labels.env }}'
 
       # Loki refused log lines (rate limits): logs of that time are incomplete.
+      # Loki creates the counter on the first discard, so increase() misses that
+      # first burst; the second term fires on a series that appeared within the
+      # last 10 minutes with a value above 0.
       - alert: LogsDropped
-        expr: sum by (env) (increase(loki_discarded_samples_total[10m])) > 0
+        expr: |
+          sum by (env) (increase(loki_discarded_samples_total[10m])) > 0
+          or
+          sum by (env) (loki_discarded_samples_total unless loki_discarded_samples_total offset 10m) > 0
         labels: {severity: warning}
         annotations:
           summary: 'LogsDropped {{ $labels.env }}'
