@@ -168,6 +168,12 @@ class ParseTest(unittest.TestCase):
         got = a.parse_open_connections(head + 'traefik_open_connections{entrypoint="game1"} 1 1700000000\n')
         self.assertEqual(got, {1: 1})
 
+    def test_unreadable_series_line_poisons_its_entrypoint(self):
+        head = "# TYPE traefik_open_connections gauge\n"
+        for line in ('traefik_open_connections{entrypoint="game1",protocol="TCP"} 2 junk',
+                     'traefik_open_connections{protocol="TCP",entrypoint="game1"} 2 junk'):
+            self.assertEqual(a.parse_open_connections(head + line + "\n"), {1: None}, line)
+
     def test_entrypoint_label_boundary(self):
         head = "# TYPE traefik_open_connections gauge\n"
         got = a.parse_open_connections(

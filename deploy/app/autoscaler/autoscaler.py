@@ -155,7 +155,7 @@ def parse_open_connections(text: str) -> dict[int, int | None] | None:
         m = _SERIES.match(line)
         if not m:
             # Series line we cannot read: poison any entrypoint it names.
-            ep = _ENTRYPOINT.search(line[len(_FAMILY):].split("}")[0])
+            ep = _ENTRYPOINT.search(line[len(_FAMILY) + 1:].split("}")[0])
             if ep:
                 result[int(ep.group(1))] = None
             continue
