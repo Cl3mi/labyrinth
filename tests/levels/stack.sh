@@ -183,8 +183,6 @@ stack_access_log() {
     "$(grep -oE '"(ClientHost|ClientAddr|ClientPort|request_[A-Za-z-]+|origin_[A-Za-z-]+|downstream_[A-Za-z-]+)"' <<<"$log" | sort -u | xargs || true)none"
 }
 
-# Removes the env dir (it holds the throwaway DB password) first, then the
-# project by its label, which also works when the env file was never written.
 # Monitoring agents (deploy/agents): compose config and audit, node-exporter
 # answering on VM_IP (127.0.0.1 here; its textfile directory is a temp dir, so the
 # laptop gets no /var/lib/node_exporter), then the Alloy pipeline test.
@@ -212,9 +210,12 @@ YML
   done
   echo "$out"
   agents_compose down -v --remove-orphans
+  "$REPO_ROOT/deploy/agents/test_rootfs_metrics.sh"
 }
 stack_redaction() { "$REPO_ROOT/deploy/agents/alloy/test_redaction.sh"; }
 
+# Removes the env dir (it holds the throwaway DB password) first, then the
+# project by its label, which also works when the env file was never written.
 stack_teardown() {
   (cd / && VM_IP=127.0.0.1 ALLOY_ENV=x ALLOY_VM=x docker compose -p "$AGENTS_PROJECT" -f "$AGENTS_COMPOSE" down -v --remove-orphans >/dev/null 2>&1) || true
   docker rm -f s2t-red-alloy s2t-red-loki >/dev/null 2>&1 || true

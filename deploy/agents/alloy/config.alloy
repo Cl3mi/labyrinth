@@ -59,32 +59,107 @@ loki.process "redact" {
     expression = "(?s)^(\\s+at |\\s+\\.\\.\\. \\d+ more|Caused by:)"
   }
 
-  // 2. names: the one capture group of each expression is what gets replaced
+  // 2. names. A name is untrusted (spaces, quotes, any characters), so every rule
+  // anchors on the fixed text on both sides of the name and takes everything in
+  // between, up to the end of the line where the name closes the message; the one
+  // capture group is what gets replaced. One rule per message format of the server.
+  // AI START/END line
   stage.replace {
     source     = "output"
-    expression = "(?i)player:?\\s+(\\S+)"
+    expression = "\\bAI (?:START|END): (.+) ==="
     replace    = "***"
   }
+  // AI ERROR
   stage.replace {
     source     = "output"
-    expression = "AI(?: ERROR for| START:| END:)?\\s+(\\S+)"
+    expression = "\\bAI ERROR for (.+)$"
     replace    = "***"
   }
+  // AI turn lines
   stage.replace {
     source     = "output"
-    expression = "Moving\\s+(\\S+)\\s+to"
+    expression = "\\bAI (.+) - "
     replace    = "***"
   }
+  // Moving
   stage.replace {
     source     = "output"
-    expression = "Assigned '[^']*' to\\s+(\\S+)"
+    expression = "Moving (.+) to \\d+/\\d+$"
     replace    = "***"
   }
+  // Player collected/disconnected/game over
   stage.replace {
     source     = "output"
-    expression = "\\[TREASURE DEBUG\\]\\s+(\\S+)\\s+has\\s+\\d+ treasures"
+    expression = "Player (.+) (?:collected (?:treasure|bonus)|has been disconnected|triggered game over)"
     replace    = "***"
   }
+  // for player
+  stage.replace {
+    source     = "output"
+    expression = "for player:? (.+)$"
+    replace    = "***"
+  }
+  // Assigned
+  stage.replace {
+    source     = "output"
+    expression = "Assigned '.*' to (.+)$"
+    replace    = "***"
+  }
+  // treasures
+  stage.replace {
+    source     = "output"
+    expression = "\\[TREASURE DEBUG\\] (.+) has \\d+ treasures$"
+    replace    = "***"
+  }
+  // Winner
+  stage.replace {
+    source     = "output"
+    expression = "Winner: (.+)$"
+    replace    = "***"
+  }
+  // achievement
+  stage.replace {
+    source     = "output"
+    expression = "\\[ACHIEVEMENT\\] (.+) earned "
+    replace    = "***"
+  }
+  // resume
+  stage.replace {
+    source     = "output"
+    expression = "Resuming turn of (.+) after restore$"
+    replace    = "***"
+  }
+  // to move
+  stage.replace {
+    source     = "output"
+    expression = "to move: (.+)$"
+    replace    = "***"
+  }
+  // jackson token
+  stage.replace {
+    source     = "output"
+    expression = "Unrecognized token '(.+)': "
+    replace    = "***"
+  }
+  // jackson char
+  stage.replace {
+    source     = "output"
+    expression = "Unexpected character \\('(.+)' \\(code"
+    replace    = "***"
+  }
+  // jackson value
+  stage.replace {
+    source     = "output"
+    expression = "from String \"(.+)\": "
+    replace    = "***"
+  }
+  // identifier token
+  stage.replace {
+    source     = "output"
+    expression = "identifier token ([0-9a-f-]{36})"
+    replace    = "***"
+  }
+  // json identifierToken
   stage.replace {
     source     = "output"
     expression = "\"identifierToken\"\\s*:\\s*\"([^\"]+)\""

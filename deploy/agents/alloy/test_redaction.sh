@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # test_redaction.sh: the Alloy pipeline (config.alloy) against a throwaway Loki.
 # Fixtures are Docker json-file lines in a fake /var/lib/docker/containers:
-#   - one line per log statement in the server code that passes getUsername(),
-#     built from `grep -rn 'log\..*getUsername' Labyrinth.Server/src/main` at test
-#     time (name Zelda, other arguments a dummy), so a new statement is covered
-#     without touching this file;
-#   - a stack trace, a NetBird address, an identifierToken, a flood of 500 lines.
-# Asserts through the Loki API: every fixture line arrived, no stored line holds the
-# name, the address or the token, stack frames are gone, the flood is cut to the
-# configured rate (burst 100 + 50/s).
+#   - one line per logging path that passes getUsername() (fixtures.py reads every
+#     use under Labyrinth.Server/src/main, so a new statement is covered without
+#     touching this file and an unknown use fails the test), filled with a hostile
+#     name (spaces, quotes, non-ASCII);
+#   - a stack trace, a NetBird address, an identifierToken, Jackson parse errors that
+#     echo client input, a flood of 500 lines.
+# Asserts through the Loki API: every fixture line arrived, no word of the name, the
+# address or the tokens is stored, stack frames are gone, the flood is cut to the
+# configured rate (burst 100 + 50/s), the labels env, vm and container exist.
 # ALLOY_CONFIG overrides the pipeline file (used to check that the assertions fail
 # without the masking stage). Containers and network: s2t-red-* (removed on exit).
 # shellcheck source-path=SCRIPTDIR source=../../../tests/lib/common.sh source=../../../tests/lib/tools.sh
@@ -24,9 +25,11 @@ CONFIG=${ALLOY_CONFIG:-$HERE/config.alloy}
 ALLOY_IMAGE=$(sed -n 's/^ *image: *\(grafana\/alloy:[^ ]*\).*/\1/p' "$HERE/../compose.yml" | head -1)
 [ -n "$ALLOY_IMAGE" ] || { echo "no Alloy image in deploy/agents/compose.yml" >&2; exit 1; }
 WORK=$(mktemp -d)
-NAME=Zelda
+# hostile on purpose: spaces, quotes, non-ASCII; every word of it is searched for
+NAME='Zelda "Link" Ünïcode'
 IP=10.98.4.17
 TOKEN=tok-9f8e7d6c5b4a
+UUID=6f1c2a3e-8d47-4b19-a0c5-3e92d71b8f64
 
 # shellcheck disable=SC2317 # runs from the EXIT trap
 cleanup() {
@@ -41,68 +44,29 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # --- fixtures from the code ---------------------------------------------------
-python3 - "$REPO_ROOT" "$NAME" >"$WORK/statements.txt" <<'PY'
-import re, subprocess, sys
-root, name = sys.argv[1:3]
-out = subprocess.run(["grep", "-rn", r"log\..*getUsername", "Labyrinth.Server/src/main"],
-                     cwd=root, capture_output=True, text=True, check=True).stdout
-def split_args(s):
-    args, depth, cur, q = [], 0, "", None
-    i = 0
-    while i < len(s):
-        c = s[i]
-        if q:
-            cur += c
-            if c == "\\":
-                i += 1; cur += s[i]
-            elif c == q:
-                q = None
-        elif c in "\"'":
-            q = c; cur += c
-        elif c in "([{":
-            depth += 1; cur += c
-        elif c in ")]}":
-            depth -= 1; cur += c
-        elif c == "," and depth == 0:
-            args.append(cur.strip()); cur = ""
-        else:
-            cur += c
-        i += 1
-    args.append(cur.strip())
-    return args
-for line in out.splitlines():
-    m = re.search(r'log\.\w+\((".*")(.*)\);\s*$', line.split(":", 2)[2])
-    if not m:
-        sys.exit("cannot parse: " + line)
-    fmt, rest = m.group(1), m.group(2)
-    # the format literal ends at the last quote that is followed by , or end
-    args = split_args('"' + fmt[1:-1] + '"' + rest)
-    text, params = args[0][1:-1].replace('\\"', '"'), args[1:]
-    parts = text.split("{}")
-    res = parts[0]
-    for i, tail in enumerate(parts[1:]):
-        a = params[i] if i < len(params) else ""
-        res += (name if "getUsername()" in a else "7") + tail
-    print(res)
-PY
-N=$(wc -l <"$WORK/statements.txt")
-[ "$N" -ge 29 ] || { echo "expected at least 29 log statements with getUsername(), found $N" >&2; exit 1; }
+# Every getUsername() use in the server code (fixtures.py); fails on a use that is
+# neither a log path nor in username_allowlist.txt.
+python3 "$HERE/fixtures.py" "$REPO_ROOT" "$NAME" >"$WORK/statements.jsonl"
+N=$(wc -l <"$WORK/statements.jsonl")
+[ "$N" -ge 38 ] || { echo "expected at least 38 log paths with getUsername(), found $N" >&2; exit 1; }
 echo "fixtures: $N log statements with getUsername()"
+grep -h -o '"level": "[A-Z]*"' "$WORK/statements.jsonl" | sort | uniq -c | tr '\n' ' '; echo
 
 dir=$WORK/containers/abc123
 mkdir -p "$dir"
-python3 - "$WORK/statements.txt" "$dir/abc123-json.log" "$IP" "$TOKEN" "$NAME" <<'PY'
+python3 - "$WORK/statements.jsonl" "$dir/abc123-json.log" "$IP" "$TOKEN" "$NAME" "$UUID" <<'PY'
 import json, sys, datetime
-stmts, dest, ip, token, name = sys.argv[1:6]
+stmts, dest, ip, token, name, uuid = sys.argv[1:7]
 def ts():
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ").replace("000Z", "Z")[:-1] + "000Z"
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f") + "000Z"
 def rec(tag, msg):
     return json.dumps({"log": msg + "\n", "stream": "stdout", "time": ts(), "attrs": {"tag": tag}})
 lines = []
-for i, s in enumerate(open(stmts).read().splitlines()):
-    lines.append(rec("game-1", f"2026-11-29T10:00:00.000Z  INFO 1 --- [main] fixture [fx{i:03d}] : {s}"))
+fx = [json.loads(l) for l in open(stmts)]
+for i, f in enumerate(fx):
+    lines.append(rec("game-1", f"2026-11-29T10:00:00.000Z {f['level']:>5} 1 --- [main] fixture [fx{i:03d}] : {f['msg']}"))
 lines += [
-    rec("game-1", f"2026-11-29T10:00:01.000Z ERROR 1 --- [main] fixture [tr001] : request failed"),
+    rec("game-1", "2026-11-29T10:00:01.000Z ERROR 1 --- [main] fixture [tr001] : request failed"),
     rec("game-1", "java.lang.IllegalStateException: boom"),
     rec("game-1", "\tat labyrinth.server.Foo.bar(Foo.java:12)"),
     rec("game-1", "\tat labyrinth.server.Foo.baz(Foo.java:34)"),
@@ -111,7 +75,14 @@ lines += [
     rec("game-1", "\tat labyrinth.server.Inner.run(Inner.java:56)"),
     rec("game-1", f"2026-11-29T10:00:02.000Z  INFO 1 --- [main] fixture [ip001] : client {ip} connected"),
     rec("game-1", f'2026-11-29T10:00:02.000Z  INFO 1 --- [main] fixture [tk001] : body {{"identifierToken":"{token}","x":1}}'),
-    rec("game-1", f"2026-11-29T10:00:02.000Z  INFO 1 --- [main] fixture [pl001] : PLAYER: {name} joined"),
+    rec("game-1", f"2026-11-29T10:00:02.000Z  WARN 1 --- [main] fixture [id001] : Player with identifier token {uuid} not found. Trying to create a new user with given username"),
+    # Jackson parse errors echo client input (GameWebSocketHandler logs them with the stack trace)
+    rec("game-1", "2026-11-29T10:00:03.000Z ERROR 1 --- [main] fixture [jk001] : Error handling WebSocket message"),
+    rec("game-1", f"com.fasterxml.jackson.core.JsonParseException: Unrecognized token '{name}': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')"),
+    rec("game-1", f' at [Source: (String)"{name}"; line: 1, column: 6]'),
+    rec("game-1", "2026-11-29T10:00:03.000Z ERROR 1 --- [main] fixture [jk002] : Error handling WebSocket message"),
+    rec("game-1", f'com.fasterxml.jackson.databind.exc.InvalidFormatException: Cannot deserialize value of type `java.lang.Integer` from String "{name}": not a valid `java.lang.Integer` value'),
+    rec("game-1", f"com.fasterxml.jackson.core.JsonParseException: Unexpected character ('{name}' (code 90)): expected a valid value"),
 ]
 open(dest, "w").write("\n".join(lines) + "\n")
 flood = [rec("game-9", f"2026-11-29T10:00:03.000Z  INFO 1 --- [main] fixture : flood {i}") for i in range(500)]
@@ -198,13 +169,15 @@ for i in $(seq 0 $((N - 1))); do
   grep -q "$(printf '\\[fx%03d\\]' "$i")" "$WORK/stored.txt" || { missing=$((missing + 1)); echo "missing fixture $i: $(sed -n "$((i + 1))p" "$WORK/statements.txt")" >&2; }
 done
 [ "$missing" -eq 0 ] || bad "$missing fixture lines never arrived"
-for m in tr001 ip001 tk001 pl001; do grep -q "\[$m\]" "$WORK/stored.txt" || bad "fixture $m never arrived"; done
+for m in tr001 ip001 tk001 id001 jk001 jk002; do grep -q "\[$m\]" "$WORK/stored.txt" || bad "fixture $m never arrived"; done
 
-leaks=$(grep -c "$NAME" "$WORK/stored.txt" || true)
-if [ "$leaks" -ne 0 ]; then
-  bad "$leaks stored lines still contain the name:"
-  grep "$NAME" "$WORK/stored.txt" | sed 's/^/    /' >&2
-fi
+for word in Zelda Link Ünïcode; do
+  if grep -qF -- "$word" "$WORK/stored.txt"; then
+    bad "stored lines still contain '$word':"
+    grep "$word" "$WORK/stored.txt" | sed 's/^/    /' >&2
+  fi
+done
+grep -q "$UUID" "$WORK/stored.txt" && bad "identifier token (uuid) stored"
 grep -q "$IP" "$WORK/stored.txt" && bad "NetBird address stored"
 grep -q '10\.98\.x\.x' "$WORK/stored.txt" || bad "address not replaced by 10.98.x.x"
 grep -q "$TOKEN" "$WORK/stored.txt" && bad "identifierToken value stored"
@@ -217,6 +190,8 @@ echo "rate limit: $flood of 500 stored (limit 50/s, burst 100, ceiling 150)"
 [ "$flood" -ge 50 ] || bad "flood over-limited: $flood < 50"
 
 lbl=$(curl -fs "$LOKI/loki/api/v1/labels" | python3 -c 'import json,sys; print(" ".join(sorted(json.load(sys.stdin)["data"])))')
-case $lbl in *container*env*vm*|*container*vm*) ;; *) bad "labels env/vm/container missing: $lbl" ;; esac
+for l in env vm container; do
+  case " $lbl " in *" $l "*) ;; *) bad "label $l missing (have: $lbl)" ;; esac
+done
 [ -z "${KEEP_STORED:-}" ] || cp "$WORK/stored.txt" "$KEEP_STORED"
 exit "$fail"

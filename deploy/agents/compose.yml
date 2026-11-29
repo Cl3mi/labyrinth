@@ -13,7 +13,7 @@
 #   capabilities;
 # - cadvisor is the only container with the Docker socket, read-only, to name the
 #   containers it measures;
-# - alloy reads the json-file logs of all containers read-only and pushes them to
+# - alloy (network `agents`, 172.30.83.0/24) reads the json-file logs of all containers read-only and pushes them to
 #   Loki on ops. The log files belong to root (mode 0640 in a 0710 directory), so
 #   Alloy runs as root without any capability: the owner's permission bits are
 #   enough. It has no published port; its own UI listens on loopback in the
@@ -44,8 +44,9 @@ services:
     command:
       - --web.listen-address=${VM_IP:?VM_IP is not set}:9100
       - --path.rootfs=/host
-      # the data volume is the only filesystem besides / that matters; the host
-      # root is not mounted (the Docker socket's directory is on it)
+      # the data volume is the only host filesystem it sees; the host root is not
+      # mounted (the Docker socket's directory is on it), so the root disk comes from
+      # rootfs_metrics.sh through the textfile directory (node_rootfs_*_bytes)
       - --collector.filesystem.mount-points-include=^/srv/data$
       - --collector.textfile.directory=/var/lib/node_exporter/textfile
     volumes:
@@ -89,6 +90,7 @@ services:
     memswap_limit: 192m
     pids_limit: 64
     logging: *logging
+    networks: [agents]
     environment:
       LOKI_URL: ${LOKI_URL:-http://10.1.2.10:3100/loki/api/v1/push}
       ALLOY_ENV: ${ALLOY_ENV:?ALLOY_ENV is not set}
@@ -107,3 +109,12 @@ services:
 
 volumes:
   alloy-data:
+
+# A fixed subnet, so that ufw on ops can allow exactly the traffic Alloy sends to
+# Loki (:3100) and nothing else from Docker bridges. Different from the app stack's
+# 172.30.82.0/24, which runs on the same VM on app-prod.
+networks:
+  agents:
+    ipam:
+      config:
+        - subnet: 172.30.83.0/24

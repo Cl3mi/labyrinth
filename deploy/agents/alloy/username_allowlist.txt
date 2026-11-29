@@ -1,0 +1,11 @@
+# getUsername() uses in Labyrinth.Server/src/main that are not log statements.
+# test_redaction.sh builds a fixture line from every use that reaches a log
+# (log.<level>(...), gameLogger.log/error(...), beginTurn(...)) and fails on any
+# other use that is not listed here, so a new log path cannot slip through unseen.
+# Format: <path suffix> | <regex that matches the statement> | <why it is safe>
+game/services/PlayerRegistry.java | noneMatch\(p -> p\.getUsername\(\)\.equalsIgnoreCase | comparison, nothing is written
+game/services/GameInitializerService.java | startMeta\.put\("player_" | replay metadata kept in memory and the snapshot, not logged
+messaging/commands/handler/ConnectCommandHandler.java | connectNewPlayer\(session, payload\.getUsername\(\)\) | request payload handed to the registry
+messaging/commands/handler/ConnectCommandHandler.java | payload\.getUsername\(\) == null | blank check on the request payload
+messaging/mapper/PlayerInfoMapper.java | dto\.setName\( | DTO for the client, not logged
+persistence/GameSnapshotMapper.java | p\.getUsername\(\), | snapshot row (deleted after 24 h), not logged
