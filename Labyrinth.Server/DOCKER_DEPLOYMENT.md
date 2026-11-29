@@ -25,8 +25,13 @@ lobby with values the deployment sets per instance.
   `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD`, `SPRING_FLYWAY_ENABLED`, and
   the JVM flags in `JAVA_TOOL_OPTIONS`.
 - `MANAGEMENT_API_URL` must point at a lobby you own. For local tests use the fake
-  lobby in `tools/fake-lobby/`. Otherwise the server shows up in the shared lobby
-  that other teams use.
+  lobby in `tools/fake-lobby/`. The image defaults it to the dead address
+  `http://127.0.0.1:9`, so a bare `docker run` registers nowhere; deployments set
+  it explicitly.
+- The entrypoint maps the class data archive `/app/app.jsa` with `-Xshare:on` and
+  stops at once if it cannot. `-XX:MaxMetaspaceSize` in the deployments is sized
+  for the archived classes (and C1 only); re-measure with `tests/gates/memory.sh`
+  before changing either.
 
 ## Local test
 

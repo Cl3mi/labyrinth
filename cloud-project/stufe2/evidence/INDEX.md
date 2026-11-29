@@ -31,7 +31,9 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
     waits for the load test (Task 11).
 - **Task:** 4, 6
 - **Evidence:** `2026-11-29_ST-00.txt`
-- **Result 2026-11-29 (Task 4):** PASS, median 5.44 s at cpus 0.5 with CDS + C1;
+- **Result 2026-11-29 (Task 4):** PASS, median 5.44 s at cpus 0.5 with CDS + C1,
+  **provisional**: measured on an idle host only; F-01 and P-00 under load confirm
+  0.5 or the limit goes back to 1.0. Synthetic load (4 busy cores): 5.61 s;
   negative control 0.25 → 13.85 s (detected). Earlier session under host load:
   several FAIL runs, kept in the file.
 
@@ -51,4 +53,6 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 - **Task:** 4
 - **Evidence:** `2026-11-29_M-00.txt`
 - **Result 2026-11-29 (Task 4):** PASS, peak 158.8 MiB → 2188 MiB ≤ 3600;
-  Metaspace 10.4 MiB → `-XX:MaxMetaspaceSize=16m`.
+  Metaspace 10.4 MiB → `-XX:MaxMetaspaceSize=16m`. The cap assumes the CDS archive
+  maps (enforced by `-Xshare:on`) and C1 only; with CDS and C2 Metaspace was
+  14.1 MiB, so dropping C1 means re-running `memory.sh` (about 22m).

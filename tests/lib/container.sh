@@ -17,6 +17,8 @@ PYTHON_IMAGE='python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea72923
 GAME_PORT=${GAME_PORT:-19082}
 GAME_INSTANCE_ID=local-1
 GAME_SERVER_NAME='Team02 Local #1'
+# 0.5 is provisional: ST-00 passed on an idle host; F-01 and P-00 under load confirm
+# it, otherwise production and this default go back to 1.0.
 GAME_CPUS=${GAME_CPUS:-0.5}
 GAME_MEMORY=${GAME_MEMORY:-300m}
 # JVM flags from the gates: Metaspace after a full game x 1.5 (M-00, with the CDS

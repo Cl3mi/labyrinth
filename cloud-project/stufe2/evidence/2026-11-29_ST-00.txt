@@ -385,3 +385,22 @@ cpus 1.0, memory 300m (no swap), pids 256, runs 3, cds image-default
 JAVA_TOOL_OPTIONS=-Xmx192m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=128m -XX:+ExitOnOutOfMemoryError -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=3000 -XX:TieredStopAtLevel=1
 run 1: healthy 3.94s, smoke ok 4.20s (spring started in 2.777s) | OK lobby players=2 total=0.2s
 run 2: healthy 3.74s, smoke ok 4.01s (spring started in 2.702s) | OK lobby players=2 total=0.2s
+
+Addendum (fix round, 2026-11-29 10:41Z): CDS + C1 at 0.5 CPU under synthetic host load
+  Final image after the fix round (entrypoint -Xshare:on, ENV MANAGEMENT_API_URL default).
+  4 bash busy loops on the 6-core host (2 cores left). Median 5.61 s (5.42, 5.71, 5.61): PASS.
+  Limit of this run: 0.5 CPU of quota rarely contends with 2 free cores, so it does not
+  replace F-01 / P-00 on a 2-vCPU host with 10 containers. cpus 0.5 stays provisional.
+
+----- tests/out/st00-loaded.txt
+### start_time.sh 0.5 (final image, CDS + C1 defaults) under synthetic host load: 4 bash busy loops on the 6-core host
+UTC start 2026-11-29T10:41:18Z; load before 0.77 0.51 0.55
+image labyrinth-server:dev sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72, git a5b5b1e
+cpus 0.5, memory 300m (no swap), pids 256, runs 3, cds image-default
+JAVA_TOOL_OPTIONS=-Xmx192m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=16m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=3000
+run 1: healthy 5.17s, smoke ok 5.42s (spring started in 4.114s) | OK lobby players=2 total=0.2s
+run 2: healthy 5.48s, smoke ok 5.71s (spring started in 4.096s) | OK lobby players=2 total=0.2s
+run 3: healthy 5.40s, smoke ok 5.61s (spring started in 4.106s) | OK lobby players=2 total=0.1s
+median smoke ok: 5.61s over 3 run(s), 0 failed
+exit 0
+UTC end 2026-11-29T10:41:43Z; load 2.78 1.00 0.71

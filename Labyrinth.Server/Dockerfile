@@ -38,10 +38,15 @@ COPY --from=build /app/ /app/
 # entrypoint maps it. Measured with 0.5 CPU and C1 only: start 10.9 s -> 5.4 s.
 RUN MANAGEMENT_API_URL=http://127.0.0.1:9 java -XX:ArchiveClassesAtExit=/app/app.jsa \
       -Dspring.context.exit=onRefresh -Xmx192m -XX:+UseSerialGC -jar /app/app.jar
+# Safe default: a bare `docker run` never registers in a real lobby. Deployments set
+# MANAGEMENT_API_URL explicitly.
+ENV MANAGEMENT_API_URL=http://127.0.0.1:9
 EXPOSE 8082
 # Liveness only (it ignores the database). The image has neither curl nor wget,
 # so bash talks HTTP over /dev/tcp.
 HEALTHCHECK --interval=5s --timeout=2s --start-period=60s --start-interval=1s --retries=3 \
   CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${MANAGEMENT_SERVER_PORT:-8081} && printf 'GET /actuator/health/liveness HTTP/1.0\\r\\n\\r\\n' >&3 && read -r -t 1 status <&3 && [[ $status == HTTP/1.?' 200'* ]]"]
 USER 10001:10001
-ENTRYPOINT ["java", "-XX:SharedArchiveFile=/app/app.jsa", "-jar", "/app/app.jar"]
+# -Xshare:on: if the archive does not map, stop at once with a CDS error instead of
+# starting without it (MaxMetaspaceSize is sized for the archived classes).
+ENTRYPOINT ["java", "-Xshare:on", "-XX:SharedArchiveFile=/app/app.jsa", "-jar", "/app/app.jar"]

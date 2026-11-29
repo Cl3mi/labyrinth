@@ -34,6 +34,11 @@ image_hardening() {
     "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}} {{.HostConfig.Tmpfs}}' "$c")"
   expect_eq "published ports of $c" "127.0.0.1:$GAME_PORT" \
     "$(docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$c" | xargs)"
+  # the class data archive maps with the app classpath (as in the -Xshare:on entrypoint)
+  expect_eq "CDS archive in $c" "sharing" \
+    "$(docker exec "$c" java -Xshare:on -XX:SharedArchiveFile=/app/app.jsa -cp /app/app.jar -version 2>&1 | grep -o 'sharing' | head -1)"
+  expect_eq "entrypoint of $c" "[java -Xshare:on -XX:SharedArchiveFile=/app/app.jsa -jar /app/app.jar]" \
+    "$(docker inspect -f '{{.Config.Entrypoint}}' "$c")"
   expect_eq "write to / in $c" denied \
     "$(docker exec "$c" sh -c 'touch /x 2>/dev/null && echo allowed || echo denied')"
 }
