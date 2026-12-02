@@ -52,6 +52,27 @@ tests:
     alert_rule_test:
       - {eval_time: 20m, alertname: DiskAlmostFull, exp_alerts: []}
 
+  # --- PostgresDown ---------------------------------------------------------------
+  - name: PostgresDown fires when the exporter is up but cannot log in
+    interval: 1m
+    input_series:
+      - {series: 'up{env="prod",instance="10.1.2.21:9187",job="postgres"}', values: '1x10'}
+      - {series: 'pg_up{env="prod",instance="10.1.2.21:9187",job="postgres",vm="db-prod"}', values: '1 1 0x8'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: PostgresDown, exp_alerts: []}
+      - eval_time: 4m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod, instance: "10.1.2.21:9187"}
+            exp_annotations: {summary: "PostgresDown prod 10.1.2.21:9187"}
+      - {eval_time: 4m, alertname: TargetDown, exp_alerts: []}
+  - name: PostgresDown silent while Postgres answers
+    interval: 1m
+    input_series:
+      - {series: 'pg_up{env="prod",instance="10.1.2.21:9187",job="postgres"}', values: '1x10'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: PostgresDown, exp_alerts: []}
+
   # --- TargetDown -----------------------------------------------------------------
   - name: TargetDown fires after 5m
     interval: 1m

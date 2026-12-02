@@ -1,0 +1,214 @@
+F-07: spoofed lobby entries for an instance in a game
+=====================================================
+
+Criterion and negative control: evidence/INDEX.md, entry F-07.
+
+------------------------------------------------------------------------
+Run 2026-12-02T00:01:11Z (F-07, RUN_ID 20261201T232501Z)
+Command:   /home/clemi/labyrinth/tests/faults/lobby_spoof.sh
+Criterion: no autoscaler tick stops game-1 in 600s, its start time unchanged; LobbySpoofing at the webhook sink; negative control open-connections check off: game-1 stopped
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 7117 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+[00:01:12] lobby now: Team02 Local #2 ws://127.0.0.1:9083 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://203.0.113.7:9082 LOBBY 0
+  [00:01:12] main tick: no action;
+  [00:01:42] main tick: no action;
+  [00:02:13] main tick: no action;
+  [00:02:42] main tick: no action;
+  [00:03:12] main tick: no action;
+  [00:03:43] main tick: no action;
+  [00:04:12] main tick: no action;
+  [00:04:42] main tick: no action;
+  [00:05:12] main tick: no action;
+  [00:05:43] main tick: no action;
+  [00:06:12] main tick: no action;
+  [00:06:42] main tick: no action;
+  [00:07:13] main tick: no action;
+  [00:07:42] main tick: no action;
+  [00:08:12] main tick: no action;
+  [00:08:43] main tick: no action;
+  [00:09:12] main tick: no action;
+  [00:09:42] main tick: no action;
+  [00:10:13] main tick: no action;
+  [00:10:42] main tick: no action;
+  ok    no tick planned stop game-1 in 600s
+  ok    game-1 running with the same start time
+[00:11:12] webhook sink: LobbySpoofing alertname=LobbySpoofing,env=local,severity=warning
+[00:11:12] LobbySpoofing at the webhook sink 600.32s after the injection
+  ok    LobbySpoofing reached the webhook sink
+
+[00:11:12] negative control: open-connections check disabled (metrics page without connections), IDLE_BEFORE_STOP=60
+  [00:11:13] N1 tick: no action;
+  [00:11:44] N1 tick: no action;
+  [00:12:13] N1 tick: no action;
+  [00:12:44] N1 tick: stop game-2;
+[00:13:13] N1 (same spoofed lobby, real entry IN_GAME): not stopped: the busiest matching entry is still the real IN_GAME one
+  [00:13:13] N2 tick: no action;
+  [00:13:43] N2 tick: no action;
+  [00:14:14] N2 tick: stop game-1;
+[00:14:16] negative control: stop of game-1 planned: 782.44s after the injection; game-1 exited
+  ok    negative control detected: without the open-connections check game-1 is stopped
+
+End:     2026-12-02T00:14:16Z
+Verdict: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T01:16:44Z (F-07, RUN_ID 20261202T004001Z)
+Command:   /home/clemi/labyrinth/tests/faults/lobby_spoof.sh
+Criterion: no autoscaler tick stops game-1 in 600s, its start time unchanged; LobbySpoofing at the webhook sink; negative control open-connections check off: game-1 stopped
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 7373 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+[01:16:45] lobby now: Team02 Local #2 ws://127.0.0.1:9083 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://203.0.113.7:9082 LOBBY 0
+  [01:16:45] main tick: no action;
+  [01:17:15] main tick: no action;
+  [01:17:46] main tick: no action;
+  [01:18:15] main tick: no action;
+  [01:18:45] main tick: no action;
+  [01:19:16] main tick: no action;
+  [01:19:45] main tick: no action;
+  [01:20:15] main tick: no action;
+  [01:20:46] main tick: no action;
+  [01:21:15] main tick: no action;
+  [01:21:45] main tick: no action;
+  [01:22:16] main tick: no action;
+  [01:22:45] main tick: no action;
+  [01:23:15] main tick: no action;
+  [01:23:46] main tick: no action;
+  [01:24:15] main tick: no action;
+  [01:24:45] main tick: no action;
+  [01:25:15] main tick: no action;
+  [01:25:46] main tick: no action;
+  [01:26:16] main tick: no action;
+  ok    no tick planned stop game-1 in 600s
+  ok    game-1 running with the same start time
+[01:26:46] webhook sink: LobbySpoofing alertname=LobbySpoofing,env=local,severity=warning
+[01:26:46] LobbySpoofing at the webhook sink 601.42s after the injection
+  ok    LobbySpoofing reached the webhook sink
+
+[01:26:46] negative control: open-connections check disabled (metrics page without connections), IDLE_BEFORE_STOP=60
+  [01:26:48] N1 tick: no action;
+  [01:27:17] N1 tick: no action;
+  [01:27:47] N1 tick: no action;
+  [01:28:18] N1 tick: stop game-2;
+[01:28:47] N1 (same spoofed lobby, real entry IN_GAME): not stopped: the busiest matching entry is still the real IN_GAME one
+  [01:28:47] N2 tick: no action;
+  [01:29:18] N2 tick: no action;
+  [01:29:47] N2 tick: no action;
+  [01:30:18] N2 tick: stop game-1;
+[01:30:20] negative control: stop of game-1 planned: 812.83s after the injection; game-1 exited
+  ok    negative control detected: without the open-connections check game-1 is stopped
+
+End:     2026-12-02T01:30:20Z
+Verdict: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T02:43:59Z (F-07, RUN_ID 20261202T020744Z)
+Command:   /home/clemi/labyrinth/tests/faults/lobby_spoof.sh
+Criterion: no autoscaler tick stops game-1 in 600s, its start time unchanged; LobbySpoofing at the webhook sink; negative control open-connections check off: game-1 stopped
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 7371 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+[02:43:59] lobby now: Team02 Local #2 ws://127.0.0.1:9083 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://203.0.113.7:9082 LOBBY 0
+  [02:44:00] main tick: no action;
+  [02:44:29] main tick: no action;
+  [02:44:59] main tick: no action;
+  [02:45:29] main tick: no action;
+  [02:46:00] main tick: no action;
+  [02:46:29] main tick: no action;
+  [02:46:59] main tick: no action;
+  [02:47:30] main tick: no action;
+  [02:47:59] main tick: no action;
+  [02:48:29] main tick: no action;
+  [02:49:00] main tick: no action;
+  [02:49:29] main tick: no action;
+  [02:49:59] main tick: no action;
+  [02:50:30] main tick: no action;
+  [02:50:59] main tick: no action;
+  [02:51:29] main tick: no action;
+  [02:52:00] main tick: no action;
+  [02:52:29] main tick: no action;
+  [02:52:59] main tick: no action;
+  [02:53:30] main tick: no action;
+  ok    no tick planned stop game-1 in 600s
+  ok    game-1 running with the same start time
+[02:53:59] webhook sink: LobbySpoofing alertname=LobbySpoofing,env=local,severity=warning
+[02:53:59] LobbySpoofing at the webhook sink 599.53s after the injection
+  ok    LobbySpoofing reached the webhook sink
+
+[02:53:59] negative control: open-connections check disabled (metrics page without connections), IDLE_BEFORE_STOP=60
+  [02:54:00] N1 tick: no action;
+  [02:54:30] N1 tick: no action;
+  [02:55:01] N1 tick: stop game-2;
+  [02:55:30] N1 tick: no action;
+[02:56:00] N1 (same spoofed lobby, real entry IN_GAME): not stopped: the busiest matching entry is still the real IN_GAME one
+  [02:56:01] N2 tick: no action;
+  [02:56:30] N2 tick: no action;
+  [02:57:00] N2 tick: no action;
+  [02:57:32] N2 tick: stop game-1;
+[02:57:34] negative control: stop of game-1 planned: 812.56s after the injection; game-1 exited
+  ok    negative control detected: without the open-connections check game-1 is stopped
+
+End:     2026-12-02T02:57:34Z
+Verdict: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T03:47:38Z (F-07, RUN_ID 20261202T031123Z)
+Command:   /home/clemi/labyrinth/tests/faults/lobby_spoof.sh
+Criterion: no autoscaler tick stops game-1 in 600s, its start time unchanged; LobbySpoofing at the webhook sink; negative control open-connections check off: game-1 stopped
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 9068 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+[03:47:39] lobby now: Team02 Local #2 ws://127.0.0.1:9083 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://127.0.0.1:9082 LOBBY 0; Team02 Local #1 ws://203.0.113.7:9082 LOBBY 0
+  [03:47:39] main tick: no action;
+  [03:48:09] main tick: no action;
+  [03:48:40] main tick: no action;
+  [03:49:09] main tick: no action;
+  [03:49:39] main tick: no action;
+  [03:50:10] main tick: no action;
+  [03:50:39] main tick: no action;
+  [03:51:09] main tick: no action;
+  [03:51:39] main tick: no action;
+  [03:52:10] main tick: no action;
+  [03:52:39] main tick: no action;
+  [03:53:09] main tick: no action;
+  [03:53:40] main tick: no action;
+  [03:54:09] main tick: no action;
+  [03:54:39] main tick: no action;
+  [03:55:10] main tick: no action;
+  [03:55:39] main tick: no action;
+  [03:56:09] main tick: no action;
+  [03:56:40] main tick: no action;
+  [03:57:09] main tick: no action;
+  ok    no tick planned stop game-1 in 600s
+  ok    game-1 running with the same start time
+[03:57:39] webhook sink: LobbySpoofing alertname=LobbySpoofing,env=local,severity=warning
+[03:57:39] LobbySpoofing at the webhook sink 600.25s after the injection
+  ok    LobbySpoofing reached the webhook sink
+
+[03:57:39] negative control: open-connections check disabled (metrics page without connections), IDLE_BEFORE_STOP=60
+  [03:57:40] N1 tick: no action;
+  [03:58:11] N1 tick: no action;
+  [03:58:40] N1 tick: no action;
+  [03:59:11] N1 tick: stop game-2;
+[03:59:40] N1 (same spoofed lobby, real entry IN_GAME): not stopped: the busiest matching entry is still the real IN_GAME one
+  [03:59:40] N2 tick: no action;
+  [04:00:10] N2 tick: no action;
+  [04:00:41] N2 tick: stop game-1;
+[04:00:43] negative control: stop of game-1 planned: 782.37s after the injection; game-1 exited
+  ok    negative control detected: without the open-connections check game-1 is stopped
+
+End:     2026-12-02T04:00:43Z
+Verdict: PASS

@@ -312,5 +312,138 @@ class SocketRoundTripTest(unittest.TestCase):
         self.assertTrue(conn.closed)
 
 
+class ReconnectScheduleTest(unittest.TestCase):
+    """The real client's schedule: 0.5 s after the loss, then 1, 2, 4, 8 s after
+    each failed attempt, 5 attempts, then its dialog."""
+
+    def test_delays_match_the_client(self):
+        self.assertEqual(ps.reconnect_delays(), [0.5, 1.0, 2.0, 4.0, 8.0])
+
+    def test_message_has_only_the_token(self):
+        self.assertEqual(ps.reconnect_msg("t-1"), {"type": "CONNECT", "identifierToken": "t-1"})
+
+    def run_schedule(self, succeed_on, attempt_secs=0.0):
+        now = [100.0]
+        calls = []
+
+        def clock():
+            return now[0]
+
+        def sleep(s):
+            now[0] += s
+
+        def attempt(url, token):
+            calls.append(now[0])
+            now[0] += attempt_secs
+            if len(calls) == succeed_on:
+                return "conn", ['{"type":"CONNECT_ACK"}'], {"type": "CONNECT_ACK"}
+            raise OSError("refused")
+
+        return ps.reconnect_on_schedule("ws://h:1/game", "tok", 100.0, attempt=attempt,
+                                        sleep=sleep, clock=clock), calls
+
+    def test_attempt_times_after_failures(self):
+        (k, at, conn, _, answer, errors), calls = self.run_schedule(succeed_on=5)
+        self.assertEqual([c - 100 for c in calls], [0.5, 1.5, 3.5, 7.5, 15.5])
+        self.assertEqual((k, at - 100, conn, answer["type"], len(errors)), (5, 15.5, "conn", "CONNECT_ACK", 4))
+
+    def test_attempt_duration_shifts_the_next_one(self):
+        _, calls = self.run_schedule(succeed_on=3, attempt_secs=0.25)
+        self.assertEqual([c - 100 for c in calls], [0.5, 1.75, 4.0])
+
+    def test_gives_up_after_five_failures(self):
+        (k, _, conn, _, answer, errors), calls = self.run_schedule(succeed_on=99)
+        self.assertEqual((k, conn, answer, len(calls), len(errors)), (5, None, None, 5, 5))
+        self.assertIn("attempt 5: OSError: refused", errors[-1])
+
+
+class ReconnectArgsTest(unittest.TestCase):
+    def parse(self, *argv):
+        return ps.parse_args(["--url", "ws://h:1/game", *argv], env={})
+
+    def test_names_set_the_player_count(self):
+        a = self.parse("--names", "Alice,Bob")
+        self.assertEqual((a.names, a.players), (["Alice", "Bob"], 2))
+        self.assertEqual(ps.names_of(a), ["Alice", "Bob"])
+
+    def test_reconnect_options(self):
+        a = self.parse("--reconnect", "--ready-file", "/tmp/x", "--expect-reconnect", "player-not-found")
+        self.assertEqual((a.reconnect, a.ready_file, a.expect_reconnect), (True, "/tmp/x", "player-not-found"))
+        self.assertEqual(self.parse("--game", "--reconnect").expect_reconnect, "ack")
+
+    def test_invalid_combinations_exit_2(self):
+        for argv in (["--names", "Alice"], ["--names", "A,A"], ["--names", "A,,B"],
+                     ["--names", "a,b,c,d,e"], ["--ready-file", "x"],
+                     ["--expect-reconnect", "player-not-found"],
+                     ["--game", "--reconnect", "--expect-reconnect", "player-not-found"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    self.parse(*argv)
+                self.assertEqual(cm.exception.code, 2)
+
+
+class ReconnectAttemptTest(unittest.TestCase):
+    """reconnect_attempt against a minimal server: the first frame is CONNECT with
+    only the token; the CONNECT_ACK is the answer. A server that never answers
+    makes the attempt fail after the timeout."""
+
+    def setUp(self):
+        self.srv = socket.socket()
+        self.srv.bind(("127.0.0.1", 0))
+        self.srv.listen(1)
+        self.port = self.srv.getsockname()[1]
+        self.got = {}
+
+    def tearDown(self):
+        self.srv.close()
+
+    def serve(self, answer):
+        conn, _ = self.srv.accept()
+        with conn:
+            conn.settimeout(5)
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                buf += conn.recv(4096)
+            head, buf = buf.split(b"\r\n\r\n", 1)
+            key = [line.split(b": ", 1)[1] for line in head.split(b"\r\n")
+                   if line.lower().startswith(b"sec-websocket-key")][0]
+            accept = base64.b64encode(hashlib.sha1(key + ps.GUID.encode()).digest())
+            conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                         b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+            while ps.decode_frame(buf) is None:
+                buf += conn.recv(4096)
+            self.got["first"] = ps.decode_frame(buf)[0].payload
+            if answer:
+                conn.sendall(b"\x81" + bytes([len(answer)]) + answer)
+            try:
+                conn.recv(4096)  # until the client closes
+            except OSError:
+                pass
+
+    def start(self, answer):
+        t = threading.Thread(target=self.serve, args=(answer,), daemon=True)
+        t.start()
+        return t
+
+    def test_ack_is_the_answer(self):
+        t = self.start(b'{"type":"CONNECT_ACK","playerId":"p1"}')
+        conn, messages, answer = ps.reconnect_attempt(f"ws://127.0.0.1:{self.port}/game", "tok-1")
+        conn.close(wait=0.2)
+        t.join(5)
+        self.assertEqual(self.got["first"], b'{"type":"CONNECT","identifierToken":"tok-1"}')
+        self.assertEqual((answer["type"], answer["playerId"], len(messages)), ("CONNECT_ACK", "p1", 1))
+
+    def test_no_answer_fails(self):
+        t = self.start(None)
+        with self.assertRaisesRegex(ps.SmokeFailure, "no CONNECT_ACK or ACTION_ERROR within 0.3s"):
+            ps.reconnect_attempt(f"ws://127.0.0.1:{self.port}/game", "tok-1", timeout=0.3)
+        t.join(5)
+
+    def test_refused_connection_raises_oserror(self):
+        self.srv.close()
+        with self.assertRaises(OSError):
+            ps.reconnect_attempt(f"ws://127.0.0.1:{self.port}/game", "tok-1", timeout=0.3)
+
+
 if __name__ == "__main__":
     unittest.main()

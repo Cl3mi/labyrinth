@@ -2,7 +2,8 @@
 """Protocol smoke test for the Labyrinth game server, standard library only.
 
     protocol_smoke.py --url ws://HOST:PORT/game --players 2 [--game]
-                      [--name-prefix P] [--timeout S] [-v]
+                      [--name-prefix P | --names A,B] [--timeout S] [-v]
+                      [--reconnect [--ready-file F] [--expect-reconnect ack|player-not-found]]
 
 Lobby scenario (default): every player connects and gets CONNECT_ACK, all
 players see each other in LOBBY_STATE, then everyone sends DISCONNECT and the
@@ -22,9 +23,26 @@ scripted game reaches GAME_OVER, usually within a few seconds, without any
 change to the server. Players 2..n close without DISCONNECT, because
 DISCONNECT followed by a close hands the player to the AI twice.
 
+--reconnect (fault tests): once every player is connected (lobby) or has
+played one turn with every player still connected (--game), the script
+touches --ready-file and waits until the server drops every connection (the
+test kills or restarts the server). Then each player reconnects as the real
+client does: a new WebSocket, then CONNECT with only the identifierToken from
+its CONNECT_ACK, on the client's schedule (first attempt 0.5 s after the
+connection was lost, then 1, 2, 4, 8 s after each failed attempt, 5 attempts,
+after that the client shows its manual reconnect dialog). An attempt fails
+when the handshake does not get 101 or no answer arrives within 2 s.
+Expected answer (--expect-reconnect): ack = CONNECT_ACK for the same player,
+after which a --game continues to GAME_OVER; player-not-found = ACTION_ERROR
+PLAYER_NOT_FOUND, after which each player sends CONNECT with its name (the
+real client's fallback) and all must be back in LOBBY_STATE. One line per
+player: "RECONNECT <name> attempt=<k> lost=<epoch> reconnected=<epoch>
+after=<s> result=<CONNECT_ACK|PLAYER_NOT_FOUND|...>".
+
 Player names are <name-prefix>-<n> (default smoke-$RUN_ID, or smoke-<UTC
-timestamp>), so one grep finds a run's log lines. -v prints every frame with
-time and player; on a failure the last 20 frames are printed anyway.
+timestamp>), or exactly the --names list, so one grep finds a run's log
+lines. -v prints every frame with time and player; on a failure the last 20
+frames are printed anyway.
 Exit code 0 = pass, 1 = fail, 2 = usage error.
 """
 
@@ -38,6 +56,7 @@ import select
 import socket
 import struct
 import sys
+import threading
 import time
 import urllib.parse
 
@@ -61,6 +80,18 @@ def push_order(turn):
     k = turn % len(PUSH_CANDIDATES)
     return PUSH_CANDIDATES[k:] + PUSH_CANDIDATES[:k]
 MAX_PLAYERS = 4  # the server's lobby size
+
+# The real client's reconnect schedule (ReconnectionManager): first attempt 0.5 s
+# after the connection is lost; after failed attempt k the next one follows after
+# min(1 s * 2^(k-1), 16 s); after 5 failed attempts the client gives up (dialog).
+RECONNECT_FIRST_DELAY = 0.5
+RECONNECT_ATTEMPTS = 5
+RECONNECT_ANSWER_TIMEOUT = 2.0  # the client's wait for CONNECT_ACK before its fallback
+
+
+def reconnect_delays():
+    """Seconds to wait before each attempt: after the loss, then after each failure."""
+    return [RECONNECT_FIRST_DELAY] + [min(1.0 * 2 ** (k - 1), 16.0) for k in range(1, RECONNECT_ATTEMPTS)]
 
 Frame = collections.namedtuple("Frame", "fin opcode masked payload")
 
@@ -259,6 +290,11 @@ def connect_msg(username):
     return {"type": "CONNECT", "username": username}
 
 
+def reconnect_msg(token):
+    """What the real client sends after a reconnect: CONNECT with only the token."""
+    return {"type": "CONNECT", "identifierToken": token}
+
+
 def start_game_msg(players):
     return {"type": "START_GAME", "boardSize": {"rows": 7, "cols": 7},
             "treasureCardCount": players, "totalBonusCount": 0}
@@ -322,15 +358,34 @@ def parse_args(argv, env=None):
             raise argparse.ArgumentTypeError(f"expected a positive number of seconds, got {value}")
         return s
 
+    def names_list(value):
+        names = [n.strip() for n in value.split(",")]
+        if not 2 <= len(names) <= MAX_PLAYERS or not all(names) or len(set(names)) != len(names):
+            raise argparse.ArgumentTypeError(f"expected 2..{MAX_PLAYERS} distinct non-empty names, got {value!r}")
+        return names
+
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url", required=True, type=ws_url, help="ws://HOST:PORT/game")
     p.add_argument("--players", type=players, default=2, help="number of players (default 2)")
     p.add_argument("--game", action="store_true", help="play a game to GAME_OVER")
     p.add_argument("--name-prefix", default=f"smoke-{run_id}", help="player names are <prefix>-<n>")
+    p.add_argument("--names", type=names_list, help="exact player names, comma-separated (sets --players)")
+    p.add_argument("--reconnect", action="store_true",
+                   help="wait until the server drops the connections, then reconnect like the real client")
+    p.add_argument("--ready-file", help="with --reconnect: touched when the fault can be injected")
+    p.add_argument("--expect-reconnect", choices=("ack", "player-not-found"), default="ack",
+                   help="with --reconnect: the expected answer to the token (default ack)")
     p.add_argument("--timeout", type=seconds, default=300.0, help="overall deadline in seconds (default 300)")
     p.add_argument("-v", "--verbose", action="store_true", help="print every frame")
-    return p.parse_args(argv)
+    a = p.parse_args(argv)
+    if a.names:
+        a.players = len(a.names)
+    if (a.ready_file or a.expect_reconnect != "ack") and not a.reconnect:
+        p.error("--ready-file and --expect-reconnect need --reconnect")
+    if a.reconnect and a.game and a.expect_reconnect != "ack":
+        p.error("--game --reconnect continues the game, so it expects ack")
+    return a
 
 
 # ---------------------------------------------------------------- session
@@ -363,6 +418,7 @@ class Player:
         self.inbox = []
         self.cursor = 0
         self.player_id = None
+        self.token = None
 
 
 class Session:
@@ -382,6 +438,7 @@ class Session:
         self.send(player, connect_msg(name))
         ack = self.wait_for(player, lambda m: m.get("type") == "CONNECT_ACK", "CONNECT_ACK")
         player.player_id = ack["playerId"]
+        player.token = ack.get("identifierToken")
         return player
 
     def send(self, player, msg):
@@ -448,8 +505,146 @@ def join_all(session, names):
     return players
 
 
+def names_of(args):
+    return args.names or player_names(args.name_prefix, args.players)
+
+
+def touch(path):
+    if path:
+        with open(path, "w") as f:
+            f.write(f"{time.time():.3f}\n")
+
+
+def wait_until_dropped(session, players):
+    """Pumps until the server has closed every player's connection; -> {name: epoch}."""
+    lost = {}
+    while len(lost) < len(players):
+        for p in players:
+            if p.conn.closed and p.name not in lost:
+                lost[p.name] = time.time()
+        if len(lost) == len(players):
+            break
+        if session.remaining() <= 0:
+            raise SmokeFailure(f"--reconnect: expected the server to drop every connection, "
+                               f"still open: {[p.name for p in players if p.name not in lost]}")
+        session.pump(min(session.remaining(), 0.1))
+    return lost
+
+
+def reconnect_attempt(url, token, timeout=RECONNECT_ANSWER_TIMEOUT):
+    """One attempt of the real client: handshake, CONNECT with the token, first answer.
+
+    -> (conn, messages, answer) on an answer (CONNECT_ACK or ACTION_ERROR); raises
+    OSError or SmokeFailure when the attempt fails (no 101, closed, no answer)."""
+    conn = WSConnection(url, timeout=timeout)
+    try:
+        conn.send_text(json.dumps(reconnect_msg(token), separators=(",", ":")))
+        messages, end = [], time.monotonic() + timeout
+        while time.monotonic() < end and not conn.closed:
+            for text in conn.read_available(max(0.0, end - time.monotonic())):
+                messages.append(text)
+                msg = json.loads(text)
+                if msg.get("type") in ("CONNECT_ACK", "ACTION_ERROR"):
+                    return conn, messages, msg
+        raise SmokeFailure("no CONNECT_ACK or ACTION_ERROR within "
+                           f"{timeout:g}s{' (connection closed)' if conn.closed else ''}")
+    except Exception:
+        conn.close(wait=0.2)
+        raise
+
+
+def reconnect_on_schedule(url, token, lost_at, attempt=reconnect_attempt, sleep=time.sleep, clock=time.time):
+    """The client's attempts after a loss at epoch lost_at.
+
+    -> (k, epoch, conn, messages, answer, errors) for the first attempt with an
+    answer; conn is None when all RECONNECT_ATTEMPTS failed (the client's dialog)."""
+    errors, base = [], lost_at
+    for k, delay in enumerate(reconnect_delays(), 1):
+        sleep(max(0.0, base + delay - clock()))
+        try:
+            conn, messages, answer = attempt(url, token)
+            return k, clock(), conn, messages, answer, errors
+        except (OSError, SmokeFailure, ValueError) as e:
+            errors.append(f"attempt {k}: {type(e).__name__}: {e}")
+            base = clock()
+    return RECONNECT_ATTEMPTS, clock(), None, [], None, errors
+
+
+def reconnect_all(session, players, lost):
+    """Every player reconnects in its own thread (they are separate clients)."""
+    results = {}
+
+    def worker(p):
+        results[p.name] = reconnect_on_schedule(session.url, p.token, lost[p.name])
+
+    threads = [threading.Thread(target=worker, args=(p,), daemon=True) for p in players]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(max(1.0, session.remaining()))
+    answers = {}
+    for p in players:
+        if p.name not in results:
+            raise SmokeFailure(f"{p.name}: reconnect still running at the deadline")
+        k, at, conn, messages, answer, errors = results[p.name]
+        for e in errors:
+            print(f"  {p.name} {e}", flush=True)
+        if conn is None:
+            print(f"RECONNECT {p.name} attempt={k} lost={lost[p.name]:.3f} reconnected=- "
+                  f"after=- result=GAVE_UP", flush=True)
+            raise SmokeFailure(f"{p.name}: expected a reconnect within the client's {RECONNECT_ATTEMPTS} "
+                               f"attempts, all failed (the client would show its dialog)")
+        result = answer["type"] if answer["type"] == "CONNECT_ACK" else answer.get("errorCode")
+        print(f"RECONNECT {p.name} attempt={k} lost={lost[p.name]:.3f} reconnected={at:.3f} "
+              f"after={at - lost[p.name]:.2f}s result={result}", flush=True)
+        p.conn = conn
+        for text in messages:
+            session.log.add(p.name, "<", text)
+            p.inbox.append(json.loads(text))
+        p.cursor = len(p.inbox)
+        answers[p.name] = answer
+    return answers
+
+
+def expect_reconnect_ack(players, answers):
+    for p in players:
+        a = answers[p.name]
+        if a["type"] != "CONNECT_ACK" or a.get("playerId") != p.player_id:
+            raise SmokeFailure(f"{p.name}: expected CONNECT_ACK for player {p.player_id} after the reconnect, "
+                               f"got {a.get('type')} {a.get('errorCode') or a.get('playerId')} {a.get('message')!r}")
+
+
+def run_lobby_reconnect(session, args):
+    names = names_of(args)
+    players = join_all(session, names)
+    touch(args.ready_file)
+    lost = wait_until_dropped(session, players)
+    answers = reconnect_all(session, players, lost)
+    if args.expect_reconnect == "ack":
+        expect_reconnect_ack(players, answers)
+    else:
+        for p in players:
+            a = answers[p.name]
+            if a["type"] != "ACTION_ERROR" or a.get("errorCode") != "PLAYER_NOT_FOUND":
+                raise SmokeFailure(f"{p.name}: expected ACTION_ERROR PLAYER_NOT_FOUND for the old token, "
+                                   f"got {a.get('type')} {a.get('errorCode')} {a.get('message')!r}")
+        # the real client's fallback: CONNECT with the name on the same connection
+        for p in players:
+            session.send(p, connect_msg(p.name))
+            ack = session.wait_for(p, is_type("CONNECT_ACK"), "CONNECT_ACK after CONNECT with the name")
+            p.player_id, p.token = ack["playerId"], ack.get("identifierToken")
+    for p in players:
+        session.wait_for(p, lobby_with(names), f"LOBBY_STATE with players {sorted(names)} after the reconnect")
+    for p in players:
+        session.send(p, disconnect_msg())
+        p.conn.close()
+    return f"lobby reconnect players={len(players)} answer={args.expect_reconnect}"
+
+
 def run_lobby(session, args):
-    names = player_names(args.name_prefix, args.players)
+    if args.reconnect:
+        return run_lobby_reconnect(session, args)
+    names = names_of(args)
     players = join_all(session, names)
     first = players[0]
     for p in reversed(players[1:]):
@@ -458,7 +653,7 @@ def run_lobby(session, args):
     session.wait_for(first, lobby_with([first.name]), f"LOBBY_STATE with only {first.name}")
     session.send(first, disconnect_msg())
     first.conn.close()
-    check_name = f"{args.name_prefix}-{args.players + 1}"
+    check_name = f"{names[0]}-check" if args.names else f"{args.name_prefix}-{args.players + 1}"
     check = session.join(check_name, args.players + 1)
     session.wait_for(check, lobby_with([check_name]),
                      f"an empty lobby (LOBBY_STATE with only {check_name})")
@@ -501,23 +696,11 @@ def play_minimal_turn(session, player, turn=0):
     return reply
 
 
-def run_game(session, args):
-    names = player_names(args.name_prefix, args.players)
-    players = join_all(session, names)
-    first = players[0]
-    by_id = {p.player_id: p for p in players}
-    pending_first_turn = set(by_id)
-
-    started = time.monotonic()
-    session.send(first, start_game_msg(args.players))
-    state = None
-    for p in players:
-        msg = session.wait_for(p, is_type("GAME_STARTED"), "GAME_STARTED")
-        if p is first:
-            state = msg
-
+def play_until_over(session, first, by_id, state, pending_first_turn, first_turns=0):
+    """The loop of --game: player 1 and every player in pending_first_turn play
+    minimal turns; the others are left to the server's AI. -> (GAME_OVER, counts)."""
     over = None
-    scripted = ai_turns = first_turns = 0
+    scripted = ai_turns = 0
     while over is None:
         current, phase = turn_of(state)
         player = by_id.get(current)
@@ -555,6 +738,61 @@ def run_game(session, args):
             over = msg
         else:
             state = msg
+    return over, scripted, ai_turns
+
+
+def latest_state(session, player, settle=0.5):
+    """Reads for `settle` seconds, -> the player's last GAME_STATE_UPDATE (or None)."""
+    end = time.monotonic() + settle
+    while time.monotonic() < end:
+        session.pump(max(0.0, end - time.monotonic()))
+    player.cursor = len(player.inbox)
+    for msg in reversed(player.inbox):
+        if msg.get("type") == "GAME_STATE_UPDATE":
+            return msg
+    return None
+
+
+def run_game(session, args):
+    names = names_of(args)
+    players = join_all(session, names)
+    first = players[0]
+    by_id = {p.player_id: p for p in players}
+
+    started = time.monotonic()
+    session.send(first, start_game_msg(args.players))
+    state = None
+    for p in players:
+        msg = session.wait_for(p, is_type("GAME_STARTED"), "GAME_STARTED")
+        if p is first:
+            state = msg
+
+    first_turns = scripted_before = 0
+    reconnect_note = ""
+    if args.reconnect:
+        # every player plays one turn and stays connected, then the fault
+        for _ in players:
+            current, _phase = turn_of(state)
+            player = by_id.get(current)
+            if player is None:
+                raise SmokeFailure(f"game state: expected the current player to be one of ours, got {current}")
+            reply = play_minimal_turn(session, player, first_turns if player is first else 0)
+            first_turns += player is first
+            scripted_before += 1
+            if reply["type"] == "GAME_OVER":
+                raise SmokeFailure("--reconnect: the game ended before the fault")
+            state = reply
+        touch(args.ready_file)
+        lost = wait_until_dropped(session, players)
+        expect_reconnect_ack(players, reconnect_all(session, players, lost))
+        state = latest_state(session, first)
+        if state is None:
+            raise SmokeFailure(f"{first.name}: expected a GAME_STATE_UPDATE after the reconnect, got none")
+        reconnect_note = " reconnected=all"
+
+    over, scripted, ai_turns = play_until_over(session, first, by_id, state,
+                                               {p.player_id for p in players[1:]}, first_turns)
+    scripted += scripted_before
     game_secs = time.monotonic() - started
 
     ranking = over.get("ranking") or []
@@ -565,7 +803,7 @@ def run_game(session, args):
     first.conn.close()
     return (f"game players={args.players} game_over={game_secs:.1f}s "
             f"winner={winner.name if winner else over.get('winnerId')} "
-            f"scripted_turns={scripted} ai_turns={ai_turns}")
+            f"scripted_turns={scripted} ai_turns={ai_turns}{reconnect_note}")
 
 
 def main(argv=None):

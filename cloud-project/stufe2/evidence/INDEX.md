@@ -255,3 +255,267 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   healthy) and a normal client served. Residual risks in the evidence file: every
   rejected message logs an ERROR stack trace (about 15 KB), no per-connection message
   rate limit.
+
+## Task 10: local end-to-end and fault injection
+
+All runs below use the local stack of `tests/check.sh full` (Compose project
+`s2t-stack`: Traefik, game-1 and game-2 at `cpus 0.5` / `mem_limit 300m`, Postgres,
+fake lobby, agents, ops with the webhook sink instead of ntfy.sh), started by the
+scripts in `tests/faults/` or by level `faults`. Every script appends one block per
+run to its evidence file and restores the stack afterwards. A crash is simulated
+with `docker exec <game> kill -SEGV 1`: the JVM is PID 1, which ignores SIGKILL
+from inside its own namespace, while SIGSEGV goes to the JVM's handler, which
+aborts the process like a real crash; `docker kill` is not used because Docker
+then counts the stop as manual and the restart policy does not apply.
+
+## E2E-01: local game with the whole stack
+
+- **Goal:** 7
+- **Check:** all stacks up (app with 2 instances, db, agents, ops). Manual part:
+  the real client (lobby URL `http://<laptop>:8080`, `deploy/local/compose.lan.yml`)
+  sees `Team02 Local #1` and plays a 2-player game to `GAME_OVER`. Automated part
+  (`tests/faults/e2e_game.sh`): the fake lobby lists `Team02 Local #1` with
+  `ws://127.0.0.1:9082`; `protocol_smoke.py --game` through Traefik to `GAME_OVER`.
+- **Pass:** a `player_result` row per player exists (game `FINISHED`), and
+  `player_result` has no `username` column.
+- **Negative control:** none.
+- **Task:** 10
+- **Evidence:** `2026-12-01_E2E-01.txt`, `2026-12-02_E2E-01.txt`
+- **Result (Task 10):** PASS (automated part, 4 of 4 runs): lobby lists `Team02 Local #1` → `ws://127.0.0.1:9082`, game to `GAME_OVER` through Traefik, `FINISHED` with 2 result rows, no `username` column. The run with the real client is still open (manual).
+
+## F-01: game container killed mid-game
+
+- **Goal:** 4
+- **Check:** `tests/faults/kill_container.sh game-1`, 3 runs, under load (k6
+  `game.js GAMES=1` on game-2 during each run). Two players
+  (`protocol_smoke.py --game --reconnect`) have each played one turn and stay
+  connected; the JVM of game-1 crashes; the restart policy brings it back, the
+  server restores the game from its snapshot. Each player reconnects as the real
+  client does (new WebSocket, `CONNECT` with its token; attempts 0.5 s after the
+  loss, then after 1, 2, 4, 8 s; after the 5th failed attempt the client shows its
+  manual dialog). Measured from the crash: routable again through Traefik (first
+  101), healthy, each player's `CONNECT_ACK`.
+- **Pass:** per run: routable again < 12 s; both players get `CONNECT_ACK` for
+  their own player within the client's 5 attempts (no dialog); the same game (same
+  `game` row) continues to `GAME_OVER` and is `FINISHED`; restart count + 1.
+  Median of the routable time over the 3 runs < 12 s. The CPU limit 0.5 stays if
+  it passes, else it goes back to 1.0.
+- **Negative control:** one run with Docker's default healthcheck timing
+  (interval 30 s, timeout 30 s, no start period): the brief expects the reconnect
+  to fail. Note fixed before the run: Traefik routes by the file provider without
+  a health check, so the health status may not gate routing; the run records what
+  happens. Extra control that must be detected: `restart: "no"` → the container
+  stays down and the client gives up after its 5 attempts.
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-01.txt`, `2026-12-02_F-01.txt`
+- **Result (Task 10):** PASS in all 4 level runs (12 crash runs, 0 failed). Final run: routable 6.68 / 8.49 / 7.62 s, median 7.62 s (earlier runs: medians 6.62, 6.51, 6.46 s; a trial on a busier host 11.16 s); healthy about 1 s later; both players back with `CONNECT_ACK` for the same game after 7.6–8.8 s (4th attempt) or 15.6–15.7 s (5th and last attempt, when routable only after 7.5 s); same game `FINISHED`. **cpus 0.5 confirmed.** Negative control Docker default healthcheck timing: not detected in 3 of 4 runs (reconnect works; Traefik routes without a health check, so the health status does not gate routing; the one "detected" run was start-time variance: routable 12.3 s). Extra control `restart: "no"`: detected every time (client gives up after 5 attempts).
+
+## F-02: database down mid-game
+
+- **Goal:** 4
+- **Check:** `tests/faults/db_down_midgame.sh`: a game runs on game-1
+  (`protocol_smoke.py --game`); as soon as the DB has the game `IN_GAME`, Postgres
+  is stopped; then started again and a second game is played.
+- **Pass:** the game goes on to `GAME_OVER`; an alert about the database reaches
+  the webhook sink; after the restart the next game is recorded (`FINISHED`, 2
+  result rows). The plan named `TargetDown` of postgres-exporter as the alert; a
+  check before this entry showed that the exporter keeps answering while Postgres
+  is down (`up` 1, `pg_up` 0), so `TargetDown` cannot fire. The alert checked is
+  the new `PostgresDown` (`pg_up == 0` for 1 m); the run also records that
+  `TargetDown` stays silent.
+- **Negative control:** none.
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-02.txt`, `2026-12-02_F-02.txt`
+- **Result (Task 10):** PASS in the final run: game to `GAME_OVER` with Postgres down; `PostgresDown` at the sink 97–112 s after the stop; `TargetDown` silent (`up` 1, `pg_up` 0); next game `FINISHED` with 2 rows after the restart. The game played during the outage stays `IN_GAME` with its snapshot (its end was never written; the next start of the instance or the nightly cleanup aborts it). The first level run failed on the persistence check (the check waited only 10 s); kept in `2026-12-01_F-02.txt`.
+
+## F-03: database down at container start
+
+- **Goal:** 4
+- **Check:** `tests/faults/db_down_at_start.sh`: Postgres stopped, `docker restart`
+  of game-1; 60 s observation; a game through Traefik; Postgres started; another
+  game.
+- **Pass:** game-1 healthy < 15 s after its start, restart count unchanged and
+  still healthy after 60 s (no restart loop); the game with the DB down reaches
+  `GAME_OVER`; after Postgres is back, the next game is recorded (`FINISHED`, 2
+  result rows) without restarting game-1.
+- **Negative control:** `SPRING_FLYWAY_ENABLED=true` with the DB down → crash loop
+  (restart count rises or never healthy within 60 s).
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-03.txt`, `2026-12-02_F-03.txt`
+- **Result (Task 10):** PASS in the final run: healthy 13.42 s after the start with Postgres down (runs: 14.31, 6.14, 13.32, 14.85, 13.42 s: inside 15 s, little margin), restart count unchanged after 60 s, game playable, next game recorded after Postgres is back. Negative control Flyway on: detected (4–11 restarts in 60 s). Found on the way: `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT` made Spring call the pool's `getConnection()` while binding, so the app could not start without the database (crash loop even with Flyway off); renamed to `SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT` in `deploy/app/compose.yml`. Locally a game that starts within about 10 s after Postgres returns can lose its record (the JVM caches the failed DNS lookup of the service name; production uses an IP address); two level runs failed on that before the check waited 15 s, kept in the evidence files.
+
+## F-04: lobby unreachable
+
+- **Goal:** 9
+- **Check:** `tests/faults/lobby_unreachable.sh down`: during a game on game-1 the
+  fake lobby is stopped; the autoscaler runs once (`--dry-run`, production values
+  `MIN_FREE=2 MIN_RUNNING=2 MAX_INSTANCES=10`).
+- **Pass:** the game reaches `GAME_OVER`; the autoscaler reports the lobby
+  unreachable and plans no start or stop; `labyrinth_lobby_up` becomes 0. After the
+  lobby is back, both servers are listed again.
+- **Negative control:** none.
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-04.txt`, `2026-12-02_F-04.txt`
+- **Result (Task 10):** PASS (4 of 4): game to `GAME_OVER` with the lobby stopped; autoscaler: "lobby unreachable", nothing planned; `labyrinth_lobby_up` 0 after 25–46 s; both entries back after the restart.
+
+## F-04b: lobby hangs (accepts, never answers)
+
+- **Goal:** 4
+- **Check:** `tests/faults/lobby_unreachable.sh hang`: a game on game-1 with two
+  players; the fake lobby is restarted with `--hang`; player 2 closes its socket
+  (server AI takes over; the 30 s cleanup must still run), player 1 stays connected
+  and never acts.
+- **Pass:** the 120 s turn timer passes player 1's turn with at most 5 s delay;
+  the log has the 30 s AI conversion of player 2 (within 40 s of its close) and
+  heartbeat errors.
+- **Negative control:** game-1 without `-Dsun.net.client.defaultConnectTimeout`
+  and `-Dsun.net.client.defaultReadTimeout` → the turn does not pass within 180 s
+  (the lobby call blocks the scheduler that runs the turn timer).
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-04b.txt`, `2026-12-02_F-04b.txt`
+- **Result (Task 10):** PASS (4 of 4): turn passed after 120.0 s (+0.0 s); 30 s AI conversion 30.5–31.2 s after the close; heartbeat errors logged. Negative control without the `sun.net` timeouts: detected every time (turn not passed within 194 s).
+
+## F-05: log flood
+
+- **Goal:** 5
+- **Check:** `tests/faults/log_flood.sh`: one connection sends 1000 invalid JSON
+  frames/s to game-1 for 300 s (each answered with `ACTION_ERROR` and logged as an
+  ERROR with a stack trace, about 44 lines); in parallel k6 `game.js GAMES=1` on
+  game-2 for the same 300 s. Measured: k6 summary, growth of the ops volumes
+  (Loki, Prometheus, Alertmanager, Grafana), `up` samples of every target, alerts,
+  Alloy's own drop counter.
+- **Pass (catalogue):** game-2 p95 < 200 ms; ops data growth < 200 MB; no
+  Prometheus scrape gap (every target `up` 1 throughout, at least 19 of 20
+  samples in the 300 s); `LogsDropped` fires.
+- **Known before the run:** `LogsDropped` counts lines Loki refuses. A 60 s
+  exploratory flood showed Alloy's per-container limit (50 lines/s) dropping the
+  excess before Loki (77 037 lines, reason `ratelimit_drop_stage`) and Loki
+  discarding none; Alloy's metrics are not scraped. So `LogsDropped` is expected to
+  stay silent in the main run: the run records it as not met (an open monitoring
+  gap), and checks instead that the drop is visible in Alloy's own counter. The
+  level check passes on the other three criteria and that counter.
+- **Negative control:** Alloy without its rate limit, 60 s of the same flood: Loki
+  ingestion rate and volume growth per minute far above the main run (at least 5×),
+  i.e. growth bounded only by Loki's own limits; whether `LogsDropped` fires then is
+  recorded.
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-05.txt`, `2026-12-02_F-05.txt`
+- **Result (Task 10):** PASS on the level criteria (4 of 4), **catalogue row not fully met**: 1000 frames/s for 300 s answered 1:1, game-1 stayed healthy; game-2 p95 4 ms; ops volumes +3.4 to +4.8 MiB; no scrape gap (≥ 19 samples per target); Alloy dropped about 710 000 lines (`ratelimit_drop_stage`). `LogsDropped`: **silent** (Loki refused 0 lines) – open gap: Alloy's drops are not visible in Prometheus. Negative control (Alloy limit off, 60 s): Loki ingestion 80 KB/s vs 9 KB/s, growth 6.5 vs 0.9 MiB/min (detected); Loki still discarded nothing (below its 256 KB/s per-stream limit), so `LogsDropped` stayed silent there too.
+
+## F-06: snapshot older than the maximum age
+
+- **Goal:** 4
+- **Check:** `tests/faults/kill_container.sh --stale-snapshot game-1`: a game with
+  two idle players on game-1 (snapshot row present); `docker kill` (no automatic
+  restart); start with `LABYRINTH_RESTORE_MAX_SNAPSHOT_AGE=1s`.
+- **Pass:** the game is `ABORTED` with no snapshot row, the log says the snapshot
+  is too old, game-1 is healthy, lists in the lobby as `LOBBY`, and a lobby smoke
+  passes.
+- **Negative control:** none.
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-06.txt`, `2026-12-02_F-06.txt`
+- **Result (Task 10):** PASS in the final 3 runs: game `ABORTED` without snapshot ("too old to continue"), healthy 5.6–15.2 s after the start, lobby `LOBBY`, smoke passes. The first level run failed only because the killed container's lobby entry had not expired yet (TTL 10 s); the check now waits for it.
+
+## F-07: spoofed lobby entries for an instance in a game
+
+- **Goal:** 5
+- **Check:** `tests/faults/lobby_spoof.sh`: two idle players in a game on game-1,
+  one open connection on game-2; the fake lobby gets an idle duplicate of
+  `Team02 Local #1` (same name and URI, `LOBBY`, 0 players) and a foreign-URI entry
+  with that name. The autoscaler runs every 30 s for 600 s with
+  `IDLE_BEFORE_STOP=300`, `MIN_FREE=0`, `MIN_RUNNING=1`, `MAX_INSTANCES=2` (with the
+  production minimums nothing could ever be stopped on a 2-container stack).
+  `rollout.py --dry-run` is checked in Task 13.
+- **Pass:** no tick plans `stop game-1`, game-1 keeps its start time; `LobbySpoofing`
+  fires and reaches the webhook sink.
+- **Negative control:** the open-connections check disabled (metrics page without
+  any connection), `IDLE_BEFORE_STOP=60`: (N1) with the same spoofed lobby, the
+  record of whether it is stopped (the busiest matching entry is still the real
+  `IN_GAME` one); (N2) with a lobby that reports game-1 idle (an attacker can also
+  overwrite the real entry): game-1 is stopped → detected.
+- **Task:** 10 (rollout part: 13)
+- **Evidence:** `2026-12-02_F-07.txt`
+- **Result (Task 10):** PASS (4 of 4 level runs): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` at the sink (seen at the end of the window, ≈ 600 s after the injection; the alert needs 5 min). Negative control: N1 (connections check off, same spoofed lobby): game-1 not stopped because the busiest matching entry is the real `IN_GAME` one; game-2 (one open connection, lobby idle) was stopped in N1, which shows the connection check is what protects it; N2 (lobby also reports game-1 idle): game-1 stopped → detected. `rollout.py --dry-run`: with the rollout script.
+
+## F-08: hung container
+
+- **Goal:** 4
+- **Check:** `tests/faults/hung_container.sh game-2`: `docker pause`; the autoscaler
+  runs every 30 s from the pause (production values, `MAX_INSTANCES=2`).
+- **Pass:** (a) the autoscaler restarts game-2 < 90 s after the pause and it is
+  healthy again; (b) `ContainerUnhealthy` fires and reaches the webhook sink. Known
+  from the rules: the alert has `for: 2m`, longer than the heal in (a), so (b) is
+  run with the autoscaler reporting but not healing (`UNHEALTHY_BEFORE_RESTART=3600`),
+  a container that stays hung; (a) records whether the alert went pending.
+- **Amendment before the evidence run (from a trial run):** with `docker pause` the
+  container is `paused` for Compose; the autoscaler counts it as not running,
+  plans `up -d --no-deps`, which fails on a paused container, and never restarts
+  it. The run therefore has three parts: (a1) `docker pause`, recorded as it
+  behaves (criterion (a) not met for a paused container, an open gap in the
+  autoscaler); (a2) SIGSTOP to the JVM (`docker kill --signal=STOP`): the
+  container stays `running` and turns unhealthy, like a hung JVM; criterion (a) is
+  measured here, and the level check requires the restart and the recovery, while
+  the 90 s limit is reported as met or not met (the configuration bounds it:
+  healthcheck about 15–20 s + up to one 30 s tick + 60 s); (b) as above, with
+  SIGSTOP.
+- **Negative control:** none.
+- **Task:** 10
+- **Evidence:** `2026-12-02_F-08.txt`
+- **Result (Task 10):** PASS on the level criteria in the final run, **catalogue row not fully met**: (a1) `docker pause`: never restarted (autoscaler gap, see amendment). (a2) SIGSTOP: unhealthy after 18 s, restart decided after 91.3 s (other runs 89.8 s, 120.0 s, 150.7 s), healthy after 134 s; the 90 s limit is not reliably met: with a 30 s tick and `UNHEALTHY_BEFORE_RESTART=60`, the restart comes 78–108 s after the hang, often one tick later. (b) `ContainerUnhealthy` firing after 165 s, at the sink after 195 s. Two failed level runs (alert-state race between (a2) and (b) in the script) are kept.
+
+## F-12: server restart during the lobby
+
+- **Goal:** 4
+- **Check:** `tests/faults/lobby_restart.sh`: two players in the lobby of game-1, no
+  game started, `docker restart` of game-1; the players reconnect like the real
+  client. The real client's view is a manual step.
+- **Pass:** the old token gets `ACTION_ERROR` `PLAYER_NOT_FOUND`; `CONNECT` with the
+  name (the client's fallback) puts both back into `LOBBY_STATE`.
+- **Negative control:** none (pins known behaviour).
+- **Task:** 10
+- **Evidence:** `2026-12-01_F-12.txt`, `2026-12-02_F-12.txt`
+- **Result (Task 10):** PASS (4 of 4): old token → `ACTION_ERROR` `PLAYER_NOT_FOUND` for both players, `CONNECT` with the name → both in `LOBBY_STATE`. Reconnect after 7.5 s (4th attempt) or 15.7 s (5th and last). Real client observation: open (manual).
+
+## M-01: memory with 10 game containers
+
+- **Goal:** 11
+- **Check:** `tests/faults/ten_instances.sh`: game-3 … game-10 started next to
+  game-1/2 (all ten at `mem_limit 300m`), k6 `game.js GAMES=2` on game-1/2 for 60 s,
+  8 idle; `docker stats` sampled every 2 s, plus each container's cgroup
+  `memory.peak` at the end. Aborted with a partial result if less than 600 MiB is
+  available on the host before a container starts.
+- **Pass:** as M-00: `10 × peak[MiB] + 600 ≤ 3600`, peak = the highest per-container
+  peak of the ten.
+- **Negative control:** none.
+- **Task:** 10
+- **Evidence:** `2026-12-02_M-01.txt`
+- **Result (Task 10):** PASS: 10 containers, 2 in a k6 game (thresholds held), 8 idle; highest peak 149.6–154.3 MiB (game-1/2 in game; idle ones about 132 MiB) → 10 × peak + 600 = 2096–2143 MiB ≤ 3600. Laptop had about 5.5 GB available.
+
+## O-01 / O-02: game instance down behind a running Traefik
+
+- **Goal:** 9
+- **Check:** `tests/faults/instance_down.sh`: `docker stop game-2`; Traefik stays
+  up. The autoscaler file reports both instances running (as it does between its
+  ticks). O-01 on a phone with a test ntfy topic is a manual step; locally the
+  notification goes to the webhook sink.
+- **Pass:** a TCP connect to Traefik's game2 port still succeeds while the
+  WebSocket probe of local-2 fails (`probe_success` 0); `GameInstanceDown` for
+  local-2 reaches the webhook sink < 2 min after the stop.
+- **Negative control:** the TCP connect (what a TCP-only probe would see) stays
+  green.
+- **Task:** 10, 17
+- **Evidence:** `2026-12-02_O-01.txt`
+- **Result (Task 10):** O-02 PASS, O-01 automated part PASS in the final run: TCP to Traefik:9083 green while the probe fails (30.4 s after the stop: Traefik waits its 30 s dial timeout before answering 504 for a stopped container); `GameInstanceDown` at the sink 107.9–112.2 s after the stop (< 120 s, small margin). One failed run: an earlier `GameInstanceDown` for local-2 held the notification back (group_interval 5 m); the level now runs O-01 before the faults that hang game-2. With the autoscaler running, its next tick reports the stopped container (`running` 0) and starts it again, so on a host the alert is for a container that runs but does not answer. Phone: open (manual, staging).
+
+## G-01: no player names or VPN addresses in Loki (local)
+
+- **Goal:** 6
+- **Check:** `tests/faults/log_privacy.sh`: a game through Traefik with players
+  `Alice` and `Bob`; then a Loki search over this run's game container lines for
+  `Alice|Bob|10\.98\.`.
+- **Pass:** 0 hits in Loki.
+- **Negative control:** the same search over `docker logs` of the game container →
+  hits.
+- **Task:** 10, 18
+- **Evidence:** `2026-12-01_G-01.txt`, `2026-12-02_G-01.txt`
+- **Result (Task 10):** PASS (4 of 4): 0 Loki lines matching `Alice|Bob|10\.98\.`; negative control `docker logs`: 60–127 matching lines (detected).

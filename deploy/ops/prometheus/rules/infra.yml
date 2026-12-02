@@ -42,6 +42,17 @@ groups:
 
       # cAdvisor has no restart counter; a restart changes the container's start
       # time. instance = the container name.
+      # postgres-exporter keeps answering while Postgres itself is down (up stays
+      # 1, so TargetDown is silent); pg_up is the exporter's own login test. Games
+      # go on without it, but no result is recorded and a crashed game cannot be
+      # restored.
+      - alert: PostgresDown
+        expr: max by (env, instance) (pg_up == 0)
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'PostgresDown {{ $labels.env }} {{ $labels.instance }}'
+
       - alert: ContainerRestarting
         expr: |
           max by (env, instance) (

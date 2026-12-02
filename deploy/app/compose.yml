@@ -72,7 +72,10 @@ x-game-env: &game-env
   SPRING_DATASOURCE_USERNAME: labyrinth_app
   SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:?}
   SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "2"
-  SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: "5000"
+  # CONNECTIONTIMEOUT, not CONNECTION_TIMEOUT: Spring maps the latter to
+  # hikari.connection.timeout and, binding "connection", calls the pool's
+  # getConnection(), so the app could not start while the database is down
+  SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT: "5000"
   # migrations run as a separate job with the owner role, never in the app
   SPRING_FLYWAY_ENABLED: "false"
   # Metaspace cap sized for the class data archive + C1 only; the two sun.net

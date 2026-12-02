@@ -102,3 +102,74 @@ non-loopback address would bypass the host firewall.
   another network on the laptop uses that range.
 - Game ports 9082–9091 and 8080, 8088, 8899 (plus 19090, 9093, 3100, 3000 for
   monitoring) must be free on 127.0.0.1.
+
+## Fault tests
+
+`tests/faults/` holds one script per fault (IDs as in
+`cloud-project/stufe2/evidence/INDEX.md`). Each script prints its measured times,
+appends a run block to `cloud-project/stufe2/evidence/<YYYY-MM-DD>_<ID>.txt`
+(`EVIDENCE_DIR` overrides the directory), runs its negative control and puts the
+stack back into its baseline at the end (game-1/2 as Compose defines them and
+healthy, Postgres and the fake lobby up).
+
+| Script | ID | What it does |
+|---|---|---|
+| `e2e_game.sh` | E2E-01 (automated part) | lobby entry, game through Traefik, DB rows |
+| `kill_container.sh [game-1]` | F-01 | crash mid-game (SIGSEGV to the JVM), 3 runs under load, reconnect with the old token |
+| `kill_container.sh --stale-snapshot` | F-06 | restart with `LABYRINTH_RESTORE_MAX_SNAPSHOT_AGE=1s` |
+| `db_down_midgame.sh` | F-02 | Postgres stopped during a game |
+| `db_down_at_start.sh` | F-03 | game-1 starts without Postgres |
+| `lobby_unreachable.sh down\|hang` | F-04, F-04b | lobby stopped; lobby that never answers |
+| `log_flood.sh` | F-05 | 1000 invalid frames/s for 300 s next to a k6 game |
+| `lobby_spoof.sh` | F-07 | spoofed lobby entries, autoscaler every 30 s for 600 s |
+| `hung_container.sh [game-2]` | F-08 | `docker pause`, autoscaler heals |
+| `lobby_restart.sh` | F-12 | restart while two players wait in the lobby |
+| `instance_down.sh [game-2]` | O-01, O-02 | game stopped behind a running Traefik |
+| `log_privacy.sh` | G-01 | game of Alice and Bob, Loki search |
+| `ten_instances.sh` | M-01 | ten game containers, two in a game |
+
+```bash
+tests/check.sh faults --only        # brings the stack up, runs all, removes it (about 50 min)
+tests/check.sh faults               # the whole chain unit ... full, then faults
+
+# one script against a stack that stays up between runs
+FAULTS_KEEP_STACK=1 tests/faults/e2e_game.sh     # prints: export STACK_ENV_DIR=/tmp/...
+export STACK_ENV_DIR=/tmp/...
+tests/faults/kill_container.sh game-1
+EVIDENCE_DIR=/tmp/ev tests/faults/log_flood.sh   # trial run: evidence elsewhere
+# at the end: unset FAULTS_KEEP_STACK and run one more script, or
+# docker compose -p s2t-stack down -v && rm -rf "$STACK_ENV_DIR"
+```
+
+Shorter variants for a quick loop (not for evidence): `F05_SECONDS=60`,
+`F07_SECONDS=360` (LobbySpoofing needs 5 min), `F01_RUNS=1`, `F03_OBSERVE=20`.
+The scripts run the autoscaler of `deploy/app/autoscaler` against this stack
+(`COMPOSE_FILE`/`COMPOSE_ENV_FILES` point its `docker compose -p s2t-stack` calls
+at the stack's files); `--dry-run` where a fault must not change anything.
+M-01 needs about 1.5 GB more memory; it stops with a partial result when less
+than 600 MiB is available.
+
+## Manual steps with the real client
+
+These need a person and are not part of `tests/check.sh`. Start the stack with
+`compose.lan.yml` (see above) so the client reaches it, and set the client's
+lobby URL to `http://<laptop LAN address>:8080`. Note what you see in the
+matching evidence file (`cloud-project/stufe2/evidence/<date>_<ID>.txt`, a
+"Manual run" block: time, client version, observation).
+
+1. **E2E-01:** the server browser lists `Team02 Local #1`; two clients (two
+   machines, or two client instances with different names) play a game to the
+   end screen. Then
+   `docker exec s2t-stack-pg psql -U postgres -d labyrinth -c '\d player_result'`
+   (no `username` column) and
+   `... -c "SELECT status, (SELECT count(*) FROM player_result r WHERE r.game_id = g.id) FROM game g ORDER BY started_at DESC LIMIT 1"`.
+2. **F-01 with the client:** during that kind of game,
+   `docker exec s2t-stack-game-1-1 bash -c 'kill -SEGV 1'`. Expected: the client
+   shows its reconnect notice, no manual dialog, and the same game continues
+   within about 16 s.
+3. **F-12 with the client:** two clients in the lobby, no game started,
+   `docker restart s2t-stack-game-1-1`. Note exactly what the player sees
+   (message, whether the name is kept, whether they are back in the lobby without
+   clicking): the runbook and the privacy notes describe it.
+4. **O-01 on a phone:** only with a test ntfy topic that is not the production
+   one, on staging (the local stack never contacts ntfy.sh).
