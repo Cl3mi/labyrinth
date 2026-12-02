@@ -259,3 +259,60 @@ Host:      6 CPUs, 7217 MiB available at the start
   boot_local: app stopped, disks removed
 
 Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T19:44:02Z .. 2026-12-02T19:45:10Z (B-02, RUN_ID 20261202T194230Z)
+Command:   tests/boot/boot_local.sh app && tests/boot/assert_host.sh app
+Criterion: assert_host.sh app passes
+Git:       59e5002
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 5523 MiB available at the start
+
+  boot_local: app (app-prod) booting, 2048 MB, data disk 0, ssh 127.0.0.1:22201
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 55 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   ufw rule for 12345 (Alloy) on app-prod
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data not a mount
+  ok   no swap
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   autoscaler directories
+  assert_host app: all checks passed
+  boot_local: app stopped, disks removed
+
+Result: PASS
