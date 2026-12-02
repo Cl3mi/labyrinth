@@ -11,9 +11,13 @@
 #     ALLOW_DELETE (space- or comma-separated addresses);
 #   - deletes, replaces or forgets a cloudstack_network or cloudstack_disk at all
 #     (the network carries the public IP, the disks the data; no override);
-#   - updates or replaces cloudstack_instance.vm["app-prod"] or ["db-prod"] unless
-#     its address is in ALLOW_PROD_VM (a stop/start or a replacement interrupts
-#     running games or the database);
+#   - updates or replaces a prod VM unless its address is in ALLOW_PROD_VM (a
+#     stop/start or a replacement interrupts running games or the database). A
+#     prod VM is any cloudstack_instance with the index app-prod or db-prod (also
+#     inside a module) or whose planned name before or after is team02-app-prod /
+#     team02-db-prod (also after a rename of the resource);
+#   - has a change with no action or an action other than no-op, read, create,
+#     update, delete or forget;
 #   - contains a resource type outside the expected set;
 #   - contains a Stage 1 identifier anywhere (tools/stage1-ids.txt).
 # Exit 0 with a summary otherwise; exit 2 if the plan cannot be read.
@@ -59,7 +63,21 @@ ALLOWED_TYPES = {
     "cloudstack_firewall", "cloudstack_port_forward", "cloudstack_snapshot_policy", "terraform_data",
 }
 NEVER_DELETE = {"cloudstack_network", "cloudstack_disk"}
-PROD_VMS = {'cloudstack_instance.vm["app-prod"]', 'cloudstack_instance.vm["db-prod"]'}
+PROD_INDEXES = {"app-prod", "db-prod"}
+PROD_NAME = re.compile(r"^team02-(app|db)-prod$")
+KNOWN_ACTIONS = {"no-op", "read", "create", "update", "delete", "forget"}
+
+def is_prod_vm(rc):
+    if rc.get("type") != "cloudstack_instance":
+        return False
+    if rc.get("index") in PROD_INDEXES:
+        return True
+    change = rc.get("change", {})
+    for side in ("before", "after"):
+        values = change.get(side)
+        if isinstance(values, dict) and PROD_NAME.match(str(values.get("name") or "")):
+            return True
+    return False
 
 def allow_list(var):
     return {a for a in re.split(r"[\s,]+", os.environ.get(var, "")) if a}
@@ -74,13 +92,15 @@ for rc in plan.get("resource_changes", []):
     key = "replace" if "delete" in actions and "create" in actions else "+".join(actions) or "?"
     counts[key] = counts.get(key, 0) + 1
     removes = "delete" in actions or "forget" in actions
+    if not actions or not set(actions) <= KNOWN_ACTIONS:
+        findings.append(f"{addr}: unexpected actions {actions!r}")
     if typ not in ALLOWED_TYPES:
         findings.append(f"{addr}: resource type {typ} is not part of this configuration")
     if removes and typ in NEVER_DELETE:
         findings.append(f"{addr}: {key} of a {typ} is never allowed (data or the public IP would be lost)")
     elif removes and addr not in allow_delete:
         findings.append(f"{addr}: {key} needs ALLOW_DELETE='{addr}'")
-    if addr in PROD_VMS and ("update" in actions or "delete" in actions) and addr not in allow_prod:
+    if is_prod_vm(rc) and ({"update", "delete", "forget"} & set(actions)) and addr not in allow_prod:
         findings.append(f"{addr}: {key} of a prod VM needs ALLOW_PROD_VM='{addr}'")
 
 for line in open(ids_path, encoding="utf-8"):

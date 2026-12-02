@@ -114,6 +114,8 @@ locals {
     [
       { path = "/var/lib/node_exporter/textfile", owner = "deploy", mode = "0755" },
       { path = "/home/deploy/labyrinth", owner = "deploy", mode = "0755" },
+      # systemd units of the deploy, installed by team02-install-units
+      { path = "/opt/labyrinth/units", owner = "deploy", mode = "0755" },
     ],
     var.template == "app" ? [
       { path = "/etc/labyrinth", owner = "deploy", mode = "0755" },
@@ -209,6 +211,15 @@ locals {
         content     = "APT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";\n"
       },
       { path = "/usr/local/sbin/team02-setup", permissions = "0755", content = file("${path.module}/setup.sh") },
+      # the deploy installs its systemd units (backups, autoscaler) with exactly
+      # this one root command; setup.sh checks the sudoers file with visudo
+      { path = "/usr/local/sbin/team02-install-units", permissions = "0755", owner = "root:root", content = file("${path.module}/install-units.sh") },
+      {
+        path        = "/etc/sudoers.d/team02-deploy"
+        permissions = "0440"
+        owner       = "root:root"
+        content     = "# deploy: only the unit installer, without arguments\ndeploy ALL=(root) NOPASSWD: /usr/local/sbin/team02-install-units \"\"\n"
+      },
       # root filesystem metrics for node-exporter's textfile collector, the same
       # files as in deploy/agents (the deploy later copies the same script there)
       {

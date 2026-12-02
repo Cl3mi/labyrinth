@@ -24,19 +24,46 @@ identifiers that must never appear are listed in `../tools/stage1-ids.txt`;
   each VM's rendered cloud-init and replaces the VM when it changes; the instance
   ignores in-place changes of `user_data` (they would stop and start the VM). A
   changed template, team key or deploy key therefore shows up as a replacement in
-  the plan.
+  the plan. **This includes every file embedded in the user data**:
+  `cloud-init/*` (templates, `setup.sh`, `prepare-data.sh`, `install-units.sh`,
+  `install-runner.sh`), `deploy/agents/rootfs_metrics.sh` with its
+  `labyrinth-rootfs-metrics.service`/`.timer`, and the game ports and exporter
+  flags in `deploy/envs/*.json`. Editing one of them replaces every VM that
+  embeds it, db-prod and app-prod included; `plan_guard.sh` stops the prod part
+  unless `ALLOW_PROD_VM` (and `ALLOW_DELETE`) name the VM. Plan such a change for
+  a maintenance window, or keep the change out of the embedded files.
+- The instances get the cloud-config gzipped and base64-encoded (CloudStack
+  takes at most 32 KB of base64 user data; the plain ops cloud-config is about
+  25 KB); cloud-init unpacks it.
+- **Deploy units through one root command.** `deploy` has no general sudo. It
+  may run exactly `sudo /usr/local/sbin/team02-install-units` without arguments
+  (`/etc/sudoers.d/team02-deploy`, checked with `visudo -c` at first boot). The
+  command (root-owned, 0755) copies `/opt/labyrinth/units/` (owned by deploy)
+  into a private directory without following links, refuses the whole run on any
+  symlink, non-regular file or name other than `labyrinth-<name>.service|timer`,
+  installs the units root-owned into `/etc/systemd/system`, reloads systemd and
+  enables and starts every installed timer. The deploy copies the backup, prune
+  and autoscaler units there and calls it. (deploy is in the docker group, which
+  is root-equivalent anyway; the narrow rule keeps the sudo surface to one
+  reviewed script.)
 - **Fail-closed data volume.** On VMs with a data volume Docker starts only once
   `/srv/data` is mounted from the volume with the label `team02-data`
   (`cloud-init/prepare-data.sh`, run and retried every 15 s by
   `team02-data.service`; `docker.service` has `RequiresMountsFor=/srv/data` and
-  `ConditionPathIsMountPoint=/srv/data`). A blank disk is formatted only if it is
-  the single fixed disk without any signature; a volume with another VM's marker
-  is refused. After a VM replacement the volume is attached after the new VM has
+  `ConditionPathIsMountPoint=/srv/data`). A disk is formatted only if it is the
+  single fixed, writable, unpartitioned disk ≥ 1 GiB besides the root disk on
+  which `blkid -p` exits exactly 2 (probed, nothing found), and right before
+  `mkfs` a second look finds no `team02-data` filesystem, `wipefs -n` prints
+  nothing and the first MiB reads back as zeros; anything else refuses (exit 1).
+  A volume with another VM's marker is refused. After a VM replacement the volume is attached after the new VM has
   booted; the retrying service picks it up and starts Docker.
 - **`scripts/plan_guard.sh`** refuses a plan that deletes or replaces anything
   not named in `ALLOW_DELETE`, deletes a network or volume at all, updates or
-  replaces `app-prod`/`db-prod` without `ALLOW_PROD_VM`, contains an unexpected
-  resource type, or contains a Stage 1 identifier.
+  replaces a prod VM without `ALLOW_PROD_VM` (any `cloudstack_instance` with the
+  index `app-prod`/`db-prod`, also inside a module, or planned with the name
+  `team02-app-prod`/`team02-db-prod`), has a change without an action or with an
+  unknown one, contains an unexpected resource type, or contains a Stage 1
+  identifier.
 - **`scripts/stage1_snapshot.sh <label>`** writes a read-only snapshot of Stage 1
   (VM, firewall rules, port forwards) to the evidence folder; the snapshots before
   and after an apply must be identical.
@@ -100,7 +127,7 @@ checksum-verified, but registration needs a one-time code from GitHub):
 - The root-disk metrics timer (`deploy/agents/labyrinth-rootfs-metrics.*`) and
   the textfile directory `/var/lib/node_exporter/textfile` (owned by deploy).
 - Directories: `/etc/labyrinth` and `/opt/labyrinth/autoscaler` on the app VMs
-  (filled by the deploy), `/home/deploy/labyrinth`; on the data volume the
+  (filled by the deploy), `/home/deploy/labyrinth`, `/opt/labyrinth/units`; on the data volume the
   directories the stacks bind-mount (`postgres`; on ops `prometheus`,
   `prometheus-targets`, `alertmanager`, `alertmanager-secret`, `loki`,
   `grafana`) with the owners the containers run as.
@@ -116,11 +143,13 @@ Nothing secret is in the user data; `tests/plan.tftest.hcl` fails if it matches
 - `tests/check.sh unit`: `tofu fmt -check`, `tofu init -backend=false`,
   `tofu validate`, `tofu test` (`tests/plan.tftest.hcl`, mock provider, no cloud
   contact), the plan guard against `scripts/fixtures/*.json`
-  (`scripts/test_plan_guard.sh`), the snapshot normalisation
+  (`scripts/test_plan_guard.sh`), `prepare-data.sh` against stubbed disk tools
+  (`cloud-init/test_prepare_data.sh`), the snapshot normalisation
   (`scripts/test_stage1_snapshot.sh`) and the Stage 1 identifier check.
 - `tests/check.sh boot`: boots each profile in QEMU and checks it
   (`tests/boot/`), including the boot without data volume (F-10) and the staging
   profile in 1 GB with a game (B-04). Run it before every apply.
 
 Versions: OpenTofu ≥ 1.10 (tests use 1.13.10), provider `cloudstack/cloudstack`
-0.7.0 (lock file committed).
+0.7.0 (lock file committed, with hashes for linux/amd64, darwin/amd64,
+darwin/arm64 and windows/amd64).

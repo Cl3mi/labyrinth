@@ -77,3 +77,70 @@ Host:      6 CPUs, 8458 MiB available at the start
   boot_local: ops stopped, disks removed
 
 Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T10:31:14Z .. 2026-12-02T10:32:40Z (B-01, RUN_ID 20261202T103114Z)
+Command:   tests/boot/boot_local.sh ops && tests/boot/assert_host.sh ops
+Criterion: assert_host.sh ops passes
+Git:       df86743 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8429 MiB available at the start
+
+  boot_local: ops (ops) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22204
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 71 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   groups of runner
+  ok   sudo rights of runner
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   no ufw rule for 12345 (Alloy) on ops
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/prometheus
+  ok   directory /srv/data/prometheus-targets
+  ok   directory /srv/data/alertmanager
+  ok   directory /srv/data/alertmanager-secret
+  ok   directory /srv/data/loki
+  ok   directory /srv/data/grafana
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   runner version
+  ok   runner owner
+  ok   runner not registered
+  assert_host ops: all checks passed
+  boot_local: ops stopped, disks removed
+
+Result: PASS

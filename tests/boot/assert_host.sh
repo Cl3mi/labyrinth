@@ -68,6 +68,26 @@ expect "users with a password hash" "" "$(vm "sudo awk -F: '\$2 !~ /^[!*]/ {prin
 expect "deploy key options" 'from="10.1.2.10",no-agent-forwarding,no-port-forwarding,no-pty' \
   "$(vm "sudo cut -d' ' -f1 /home/deploy/.ssh/authorized_keys" | sort -u | tr '\n' ' ' | sed 's/ $//')"
 
+# deploy's sudo: exactly the unit installer without arguments, nothing else
+expect "sudo -l of deploy" '(root) NOPASSWD: /usr/local/sbin/team02-install-units ""' \
+  "$(vm "sudo -u deploy sudo -n -l 2>&1" | sed -n '/may run the following commands/,$p' | sed '1d; s/^ *//; /^$/d' | tr '\n' '|' | sed 's/|$//')"
+expect "deploy: sudo of anything else" "refused" "$(vm "sudo -u deploy sudo -n true >/dev/null 2>&1 && echo allowed || echo refused")"
+expect "deploy: unit installer with an argument" "refused" \
+  "$(vm "sudo -u deploy sudo -n /usr/local/sbin/team02-install-units /tmp >/dev/null 2>&1 && echo allowed || echo refused")"
+expect "unit installer owner and mode" "root:root 755" "$(vm "stat -c '%U:%G %a' /usr/local/sbin/team02-install-units")"
+# the installer: a valid timer is installed and started; a symlink or a foreign
+# name refuses the whole run
+vm "sudo -u deploy sh -c 'cd /opt/labyrinth/units && rm -f ./* && printf \"[Unit]\nDescription=t\n[Service]\nType=oneshot\nExecStart=/bin/true\n\" >labyrinth-boottest.service && printf \"[Timer]\nOnBootSec=1h\n[Install]\nWantedBy=timers.target\n\" >labyrinth-boottest.timer'"
+expect "unit installer: valid units" "0 active root" \
+  "$(vm "sudo -u deploy sudo -n /usr/local/sbin/team02-install-units >/dev/null 2>&1; echo \$? \$(systemctl is-active labyrinth-boottest.timer) \$(stat -c %U /etc/systemd/system/labyrinth-boottest.service)")"
+vm "sudo -u deploy ln -sf /etc/shadow /opt/labyrinth/units/labyrinth-leak.service"
+expect "unit installer: symlink refused" "1 absent" \
+  "$(vm "sudo -u deploy sudo -n /usr/local/sbin/team02-install-units >/dev/null 2>&1; echo \$? \$(test -e /etc/systemd/system/labyrinth-leak.service && echo present || echo absent)")"
+vm "sudo -u deploy sh -c 'rm -f /opt/labyrinth/units/labyrinth-leak.service; echo x >/opt/labyrinth/units/ssh.service'"
+expect "unit installer: foreign name refused" "1" \
+  "$(vm "sudo -u deploy sudo -n /usr/local/sbin/team02-install-units >/dev/null 2>&1; echo \$?")"
+vm "sudo -u deploy rm -f /opt/labyrinth/units/ssh.service /opt/labyrinth/units/labyrinth-boottest.service /opt/labyrinth/units/labyrinth-boottest.timer"
+
 # effective sshd configuration
 sshd=$(vm "sudo sshd -T")
 for kv in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no" \

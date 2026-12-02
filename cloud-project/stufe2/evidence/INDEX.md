@@ -594,6 +594,11 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   (ops, db; none on app-prod); unattended upgrades on; age installed; the
   root-disk metrics timer writes `node_rootfs_*`; the autoscaler directories (app);
   the runner 2.338.2 unpacked and not registered (ops).
+  **Amendment (fix round 1), before the run:** `deploy`'s sudo is exactly
+  `team02-install-units` without arguments (`sudo -n -l`), anything else and the
+  command with an argument are refused; the installer installs and starts a
+  valid `labyrinth-*.timer` and refuses a symlink and a foreign unit name. The
+  user data is booted gzipped, as the instances get it.
 - **Pass:** every check of `assert_host.sh` passes (B-01 ops, B-02 app, B-03 db).
 - **Negative control:** none separate; F-10 is the negative case of the data volume.
 - **Task:** 12
@@ -629,6 +634,9 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   data volume were never set up; fixed (single port written as `9182`, a
   `tofu test` assertion added) and `setup.sh` now enables ufw before adding rules,
   so a failing rule leaves the VM closed, not open.
+- **Result (fix round 1, RUN_ID 20261202T103114Z):** B-01, B-02, B-03 PASS with
+  the sudo and installer checks and the gzipped user data; B-04 PASS: game to
+  `GAME_OVER` in 6.8 s, MemAvailable 409 MiB, no OOM.
 
 ## F-10: VM boot without data volume
 
@@ -644,7 +652,26 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
 - **Negative control:** with the volume, the retrying service formats and mounts it
   and starts Docker within 120 s, and `assert_host.sh db` passes.
 - **Task:** 12
+- **Postgres with the volume:** F-10 shows that nothing of Postgres exists or
+  runs without the volume; that Postgres does run once the volume is mounted
+  through the same mechanism is shown by B-04 (staging Postgres on the data
+  volume, a full game recorded).
+- **Amendment (fix round 1), fixed before its run:** a second F-10 case, foreign
+  disks: no data volume, but one disk with a swap signature (not ext4) and one
+  with 4 MiB of random bytes and no signature. **Pass:** nothing is formatted
+  (`prepare-data.sh` refuses: the swap disk has a signature, the random disk's
+  first MiB is not zero), Docker stays inactive, `/srv/data` is not mounted, and
+  the first 8 MiB of both disks are byte-identical before and after the boot
+  (sha256 on the host). The same refusals, plus `blkid -p` exit codes other than
+  2, `wipefs` output or failure, a `cmp` read error and a label appearing after
+  `udevadm settle`, are unit-tested with stubbed tools
+  (`infra/cloud-init/test_prepare_data.sh`, level unit).
 - **Evidence:** `2026-12-02_F-10.txt`
+- **Result (fix round 1, RUN_ID 20261202T103114Z):** F-10 PASS again (Docker
+  started 16 s after the hot-plug); foreign disks PASS: the swap disk was skipped
+  (signature), the random disk refused 4 times ("the first MiB of /dev/vdc is not
+  zero"), no `mkfs`, Docker inactive, `/srv/data` not mounted, the first 8 MiB of
+  both disks unchanged and the swap signature still there.
 - **Result (Task 12):** PASS (2 of 2 runs): without the volume `docker.service`
   inactive (condition failed), `/srv/data` not mounted, no Postgres directory or
   process, the Docker socket refused, `team02-data.service` retrying with

@@ -22,6 +22,14 @@ while read -r port from why; do
   log "ufw: allow tcp $port from $from ($why)"
 done </etc/team02/ufw.rules
 
+# 2. sudoers drop-in of deploy: removed again if visudo does not accept it (a
+#    broken drop-in would disable sudo for everyone)
+if ! visudo -cqf /etc/sudoers.d/team02-deploy; then
+  rm -f /etc/sudoers.d/team02-deploy
+  log "sudoers drop-in for deploy rejected by visudo, removed"
+  exit 1
+fi
+
 # 2. directories on the root disk
 while read -r path owner mode; do
   case $path in '' | '#'*) continue ;; esac

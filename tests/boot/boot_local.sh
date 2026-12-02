@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/boot/boot_local.sh <role> [--no-data-disk] [--memory MB]
+# tests/boot/boot_local.sh <role> [--no-data-disk] [--memory MB] [--extra-disk FILE]...
 # tests/boot/boot_local.sh --stop <role>
 # tests/boot/boot_local.sh --attach-data <role>
 #
@@ -14,6 +14,8 @@
 #                    later (as CloudStack attaches a volume after a replaced VM
 #                    has booted)
 #   --memory MB      guest memory (default 2048)
+#   --extra-disk F   attach the raw image F as one more virtio disk (repeatable;
+#                    used to check that disks holding anything are never formatted)
 #
 # Network (QEMU user mode): the guest gets its real internal address, and the
 # host appears to it as ops (10.1.2.10), so SSH and the ufw rules are tested as
@@ -36,13 +38,14 @@ BASE="$CACHE/ubuntu-24.04-20261017-amd64.img"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# //' >&2; exit 2; }
 
-mode=boot memory=2048 data=1 role=""
+mode=boot memory=2048 data=1 role="" extra=()
 while [ $# -gt 0 ]; do
   case $1 in
     --stop) mode=stop ;;
     --attach-data) mode=attach ;;
     --no-data-disk) data=0 ;;
     --memory) memory=${2:?}; shift ;;
+    --extra-disk) extra+=("$(realpath "${2:?}")"); shift ;;
     -*) usage ;;
     *) role=$1 ;;
   esac
@@ -108,7 +111,8 @@ for e in staging production ops; do
   ssh-keygen -q -t ed25519 -N '' -C "boot-test-deploy-$e" -f "$work/keys/deploy-$e"
 done
 
-# user data from the infra module (relative source: tofu reads it in place)
+# user data from the infra module (relative source: tofu reads it in place),
+# gzipped as on the real VMs; user-data.txt keeps the plain text
 cat >"$work/render/main.tf" <<EOF
 module "user_data" {
   source     = "../../../../../infra/cloud-init"
@@ -124,12 +128,17 @@ module "user_data" {
 output "user_data" {
   value = module.user_data.user_data
 }
+# as the instances get it (infra/vms.tf): gzip, base64 for the transport
+output "user_data_gz" {
+  value = base64gzip(module.user_data.user_data)
+}
 EOF
 (
   cd "$work/render"
   tofu init -input=false -no-color >/dev/null
   tofu apply -auto-approve -input=false -no-color >/dev/null
-  tofu output -raw user_data >"$work/user-data"
+  tofu output -raw user_data >"$work/user-data.txt"
+  tofu output -raw user_data_gz | base64 -d >"$work/user-data"
 )
 printf 'instance-id: boot-%s-%s\nlocal-hostname: team02-%s\n' "$role" "$(date +%s)" "$name" >"$work/meta-data"
 
@@ -141,6 +150,10 @@ if [ "$data" = 1 ] && [ "$has_data" = 1 ]; then
   qemu-img create -q -f qcow2 "$work/data.qcow2" 10G
   drives+=(-drive "file=$work/data.qcow2,if=virtio,format=qcow2")
 fi
+
+for f in "${extra[@]}"; do
+  drives+=(-drive "file=$f,if=virtio,format=raw")
+done
 
 fwd="hostfwd=tcp:127.0.0.1:$ssh_port-:22"
 game_fwd=""

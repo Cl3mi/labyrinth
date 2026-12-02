@@ -4,7 +4,9 @@
 # (tests/boot/boot_local.sh) and is checked over SSH (tests/boot/assert_host.sh).
 #   B-01 ops, B-02 app (app-prod), B-03 db (db-prod): assert_host.sh passes
 #   F-10 db without data volume: Docker and Postgres stay down; the volume
-#        hot-plugged afterwards: mounted, Docker started, assert_host.sh passes
+#        hot-plugged afterwards: mounted, Docker started, assert_host.sh passes;
+#        and with two disks that hold something (swap signature, random bytes)
+#        instead of a volume: nothing formatted, Docker down, disks unchanged
 #   B-04 app-staging in 1024 MB: staging stacks + one protocol_smoke game,
 #        MemAvailable >= 100 MB, no OOM kill (tests/boot/staging_game.sh)
 # One VM at a time (laptop memory); each check removes its VM and disks. Every
@@ -119,6 +121,48 @@ boot_f10() {
     "tests/boot/boot_local.sh db --no-data-disk; checks over SSH; tests/boot/boot_local.sh --attach-data db; tests/boot/assert_host.sh db" _f10
 }
 
+# F-10, foreign disks: no data volume, but two disks that hold something: one
+# with a swap signature (not ext4) and one with random bytes and no signature.
+# Neither may be formatted: Docker stays down and both disks are unchanged.
+_f10_foreign() {
+  local fx="$REPO_ROOT/tests/out/boot-foreign" fails=0 before after work="$REPO_ROOT/tests/out/boot/db"
+  rm -rf "$fx"
+  mkdir -p "$fx"
+  truncate -s 2G "$fx/signature.img" "$fx/random.img"
+  mkswap -q "$fx/signature.img" >/dev/null
+  dd if=/dev/urandom of="$fx/random.img" bs=1M count=4 conv=notrunc status=none
+  before=$(for f in "$fx"/*.img; do head -c 8M "$f" | sha256sum | cut -c1-16; done | tr '\n' ' ')
+  "$BOOT_DIR/boot_local.sh" db --no-data-disk --extra-disk "$fx/signature.img" --extra-disk "$fx/random.img" \
+    || { "$BOOT_DIR/boot_local.sh" --stop db; rm -rf "$fx"; return 1; }
+  # shellcheck disable=SC1091
+  source "$work/vm.env"
+  vm() {
+    ssh -i "$KEY" -p "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+      -o LogLevel=ERROR -o ConnectTimeout=10 -o BatchMode=yes "$TEST_USER@127.0.0.1" "$@"
+  }
+  ff_expect() {
+    if [ "$2" = "$3" ]; then echo "ok   $1"; else printf 'FAIL %s: expected [%s], actual [%s]\n' "$1" "$2" "$3"; fails=$((fails + 1)); fi
+  }
+  sleep 45
+  vm 'lsblk -dno NAME,TYPE,SIZE; sudo blkid -p /dev/vdb /dev/vdc; sudo journalctl -u team02-data --no-pager -o cat | grep prepare-data | sort | uniq -c | tail -4' || true
+  ff_expect "docker.service" "inactive" "$(vm systemctl is-active docker || true)"
+  ff_expect "/srv/data mounted" "no" "$(vm 'mountpoint -q /srv/data && echo yes || echo no')"
+  ff_expect "refusal of the random disk logged" "yes" \
+    "$(vm "sudo journalctl -u team02-data -o cat | grep -q 'is not zero' && echo yes || echo no")"
+  ff_expect "mkfs never ran" "0" "$(vm "sudo journalctl -u team02-data -o cat | grep -c 'formatting the blank disk'" || true)"
+  "$BOOT_DIR/boot_local.sh" --stop db
+  after=$(for f in "$fx"/*.img; do head -c 8M "$f" | sha256sum | cut -c1-16; done | tr '\n' ' ')
+  ff_expect "first 8 MiB of both disks unchanged (sha256)" "$before" "$after"
+  ff_expect "swap signature still there" "swap" "$(blkid -p -o value -s TYPE "$fx/signature.img" 2>/dev/null || true)"
+  rm -rf "$fx"
+  [ "$fails" -eq 0 ]
+}
+boot_f10_foreign() {
+  _boot_evidence F-10 "VM boot without data volume" \
+    "foreign disks: with a swap-signature disk and a random-bytes disk (no signature) and no data volume, nothing is formatted, Docker stays inactive and both disks are byte-identical afterwards" \
+    "tests/boot/boot_local.sh db --no-data-disk --extra-disk signature.img --extra-disk random.img; checks over SSH; sha256 of the first 8 MiB before/after" _f10_foreign
+}
+
 _b04() {
   local rc=0
   "$BOOT_DIR/boot_local.sh" app-staging --memory 1024 || rc=$?
@@ -138,5 +182,6 @@ level_boot() {
   check boot-b02-app boot_b02
   check boot-b03-db boot_b03
   check boot-f10-no-data-disk boot_f10
+  check boot-f10-foreign-disks boot_f10_foreign
   check boot-b04-staging-1g boot_b04
 }

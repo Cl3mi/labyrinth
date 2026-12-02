@@ -68,6 +68,10 @@ unit_plan_guard() {
   "$REPO_ROOT/infra/scripts/test_plan_guard.sh"
 }
 
+unit_prepare_data() {
+  "$REPO_ROOT/infra/cloud-init/test_prepare_data.sh"
+}
+
 unit_stage1_snapshot() {
   "$REPO_ROOT/infra/scripts/test_stage1_snapshot.sh"
 }
@@ -96,6 +100,7 @@ level_unit() {
   check shellcheck unit_shellcheck
   check tofu unit_tofu
   check plan-guard unit_plan_guard
+  check prepare-data unit_prepare_data
   check stage1-snapshot unit_stage1_snapshot
   check stage1-id-check unit_stage1_ids
 }

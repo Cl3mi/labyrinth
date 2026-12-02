@@ -136,37 +136,68 @@ run "prod_enabled" {
     error_message = "output public_ip must be the network's source-NAT address, got ${output.public_ip}"
   }
 
-  # user data: nothing secret-looking. Known harmless words are removed first:
+  # Stage 1 is never referenced: no configured value of any planned resource and
+  # no user data contains a Stage 1 identifier (tools/stage1-ids.txt, kept
+  # outside infra/; it lists the Stage 1 address too) or the name
+  # team02-game-01. Only configured values: computed attributes are unknown in a
+  # plan, and an unknown would make the whole condition unknown.
+  assert {
+    condition = length([
+      for needle in concat(
+        [for l in split("\n", file("../tools/stage1-ids.txt")) : split(" ", trimspace(l))[1] if length(split(" ", trimspace(l))) >= 2 && !startswith(trimspace(l), "#")],
+        ["team02-game-01"],
+        ) : needle if strcontains(join(" ", flatten([
+          [for a in ["name", "display_text", "cidr", "gateway", "network_offering", "zone", "project"] : cloudstack_network.s2[a]],
+          [for v in cloudstack_instance.vm : [v.name, v.display_name, v.template, v.zone, v.project, v.network_id, v.ip_address, v.service_offering]],
+          [for v in cloudstack_disk.data : [v.name, v.disk_offering, v.zone, v.project, v.virtual_machine_id]],
+          [for v in cloudstack_snapshot_policy.data : [v.volume_id, v.schedule, v.timezone]],
+          cloudstack_firewall.s2.ip_address_id, [for r in cloudstack_firewall.s2.rule : concat(tolist(r.cidr_list), tolist(r.ports))],
+          cloudstack_port_forward.s2.ip_address_id, [for f in cloudstack_port_forward.s2.forward : f.virtual_machine_id],
+          [for k, m in module.cloud_init : m.user_data],
+      ])), needle)
+    ]) == 0
+    error_message = "a planned resource references Stage 1 (an identifier from tools/stage1-ids.txt or team02-game-01)"
+  }
+  # ... and the identifier list is not empty (the check above would pass vacuously)
+  assert {
+    condition     = length(regexall("(?m)^ip [0-9a-f-]{36}$", file("../tools/stage1-ids.txt"))) == 1 && length(cloudstack_instance.vm) > 0
+    error_message = "tools/stage1-ids.txt must list the Stage 1 IP ID"
+  }
+
+  # user data: nothing secret-looking. The regex is case-sensitive on purpose:
+  # sshd options such as "PasswordAuthentication no" are expected and harmless.
+  # Known harmless words are removed first:
   # "alertmanager-secret" is the name of a directory on ops (the webhook URL file
   # is written there at deploy time, never by cloud-init).
   assert {
-    condition = alltrue([for k, v in cloudstack_instance.vm :
+    condition = alltrue([for k, v in module.cloud_init :
     length(regexall("password|secret|token|BEGIN .*PRIVATE KEY", replace(v.user_data, "alertmanager-secret", ""))) == 0])
-    error_message = "user_data matches password|secret|token|BEGIN .*PRIVATE KEY in: ${join(",", [for k, v in cloudstack_instance.vm : k if length(regexall("password|secret|token|BEGIN .*PRIVATE KEY", replace(v.user_data, "alertmanager-secret", ""))) > 0])}"
+    error_message = "user_data matches password|secret|token|BEGIN .*PRIVATE KEY in: ${join(",", [for k, v in module.cloud_init : k if length(regexall("password|secret|token|BEGIN .*PRIVATE KEY", replace(v.user_data, "alertmanager-secret", ""))) > 0])}"
   }
-  # CloudStack takes at most 32768 characters of base64 user data
+  # CloudStack takes at most 32768 characters of base64 user data; the instances
+  # get the cloud-config gzipped and base64-encoded
   assert {
-    condition     = alltrue([for v in cloudstack_instance.vm : length(base64encode(v.user_data)) <= 32768])
-    error_message = "user_data too large (base64): ${jsonencode({ for k, v in cloudstack_instance.vm : k => length(base64encode(v.user_data)) })}"
+    condition     = alltrue([for k, v in cloudstack_instance.vm : v.user_data == base64gzip(module.cloud_init[k].user_data) && length(v.user_data) <= 32768])
+    error_message = "instance user_data must be base64gzip of the cloud-config and at most 32768 characters: ${jsonencode({ for k, v in cloudstack_instance.vm : k => length(v.user_data) })}"
   }
   # the user data hash that replaces the VM when it changes
   assert {
-    condition     = alltrue([for k, v in cloudstack_instance.vm : terraform_data.user_data[k].input == sha256(v.user_data)])
+    condition     = alltrue([for k, v in cloudstack_instance.vm : terraform_data.user_data[k].input == sha256(module.cloud_init[k].user_data)])
     error_message = "terraform_data.user_data must hold sha256 of each VM's user data"
   }
   # host firewall: the game ports per environment, as ufw writes them
   assert {
-    condition     = strcontains(cloudstack_instance.vm["app-staging"].user_data, "9182 10.98.0.0/16 ") && strcontains(cloudstack_instance.vm["app-prod"].user_data, "9082:9091 10.98.0.0/16 ") && !strcontains(cloudstack_instance.vm["app-staging"].user_data, "9182:9182")
+    condition     = strcontains(module.cloud_init["app-staging"].user_data, "9182 10.98.0.0/16 ") && strcontains(module.cloud_init["app-prod"].user_data, "9082:9091 10.98.0.0/16 ") && !strcontains(module.cloud_init["app-staging"].user_data, "9182:9182")
     error_message = "ufw game port rules: expected 9182 on app-staging and 9082:9091 on app-prod"
   }
   # deploy keys: one per environment, restricted to the ops address
   assert {
-    condition = alltrue([for k, v in cloudstack_instance.vm :
+    condition = alltrue([for k, v in module.cloud_init :
     strcontains(v.user_data, "from=\\\"10.1.2.10\\\",no-agent-forwarding,no-port-forwarding,no-pty ssh-ed25519")])
     error_message = "every VM must carry a restricted deploy key"
   }
   assert {
-    condition     = strcontains(cloudstack_instance.vm["app-prod"].user_data, "fixture-deploy-production") && strcontains(cloudstack_instance.vm["app-staging"].user_data, "fixture-deploy-staging") && strcontains(cloudstack_instance.vm["ops"].user_data, "fixture-deploy-ops") && !strcontains(cloudstack_instance.vm["app-staging"].user_data, "fixture-deploy-production")
+    condition     = strcontains(module.cloud_init["app-prod"].user_data, "fixture-deploy-production") && strcontains(module.cloud_init["app-staging"].user_data, "fixture-deploy-staging") && strcontains(module.cloud_init["ops"].user_data, "fixture-deploy-ops") && !strcontains(module.cloud_init["app-staging"].user_data, "fixture-deploy-production")
     error_message = "each VM must carry its own environment's deploy key and no other"
   }
 }

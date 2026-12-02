@@ -35,7 +35,9 @@ resource "cloudstack_instance" "vm" {
   project          = var.project
   network_id       = cloudstack_network.s2.id
   ip_address       = each.value.ip
-  user_data        = module.cloud_init[each.key].user_data
+  # gzip + base64: CloudStack takes at most 32 KB of base64 user data, the plain
+  # cloud-config of ops is about 25 KB; cloud-init unpacks gzip by itself
+  user_data = base64gzip(module.cloud_init[each.key].user_data)
 
   # a replacement destroys the old VM completely before the new one is created:
   # the RAM limit leaves no room for both

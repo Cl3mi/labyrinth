@@ -39,6 +39,11 @@ expect 1 "plan_updates_prod_vm" "$fx/plan_updates_prod_vm.json"
 expect 0 "plan_updates_prod_vm with ALLOW_PROD_VM" "$fx/plan_updates_prod_vm.json" 'ALLOW_PROD_VM=cloudstack_instance.vm["app-prod"]'
 expect 1 "plan_updates_prod_vm with ALLOW_PROD_VM for the other VM" "$fx/plan_updates_prod_vm.json" 'ALLOW_PROD_VM=cloudstack_instance.vm["db-prod"]'
 expect 1 "plan_unknown_type" "$fx/plan_unknown_type.json"
+expect 1 "plan_module_prod_vm (module.x...vm[\"db-prod\"] update)" "$fx/plan_module_prod_vm.json"
+expect 1 "plan_renamed_prod_vm (other address, name team02-db-prod)" "$fx/plan_renamed_prod_vm.json"
+expect 0 "plan_renamed_prod_vm with ALLOW_PROD_VM for its address" "$fx/plan_renamed_prod_vm.json" ALLOW_PROD_VM=cloudstack_instance.db
+expect 1 "plan_empty_actions" "$fx/plan_empty_actions.json"
+expect 1 "plan_unknown_action (move)" "$fx/plan_unknown_action.json"
 
 # a replaced staging VM: refused, allowed by address; a disk replacement never
 python3 - "$fx/plan_ok.json" "$tmp" <<'EOF'

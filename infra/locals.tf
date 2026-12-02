@@ -65,14 +65,21 @@ locals {
 
   # Public ports on the Stage 2 IP (firewall source: the VPN only). A forward
   # exists only while its VM exists, and the firewall opens exactly the
-  # forwarded ports.
+  # forwarded ports. The game ports come from deploy/envs/<env>.json (base_port,
+  # instance_count), the same source as the game containers and the VMs' ufw
+  # rules (cloud-init/main.tf); tests/plan.tftest.hcl pins the result.
   vpn_cidr = "10.98.0.0/16"
+  envs     = { for e in ["prod", "staging"] : e => jsondecode(file("${path.module}/../deploy/envs/${e}.json")) }
+  game_forward = { for e, v in local.envs : e => {
+    port     = tonumber(v.base_port)
+    end_port = tonumber(v.base_port) + tonumber(v.instance_count) - 1
+  } }
   forwards = [
     for f in [
-      { vm = "app-prod", port = 9082, end_port = 9091 },    # prod game instances #1-#10
-      { vm = "app-staging", port = 9182, end_port = 9182 }, # staging game instance
-      { vm = "ops", port = 22, end_port = 22 },             # bastion SSH
-      { vm = "ops", port = 3000, end_port = 3000 },         # Grafana
+      merge({ vm = "app-prod" }, local.game_forward["prod"]),       # prod game instances
+      merge({ vm = "app-staging" }, local.game_forward["staging"]), # staging game instance
+      { vm = "ops", port = 22, end_port = 22 },                     # bastion SSH
+      { vm = "ops", port = 3000, end_port = 3000 },                 # Grafana
     ] : f if contains(keys(local.active_vms), f.vm)
   ]
 }
