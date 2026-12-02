@@ -766,5 +766,22 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
 - **Negative control:** a failing test blocks the run (shown locally by the
   check.sh self-test; on GitHub with a deliberately failing commit on a branch).
 - **Task:** 13 (after the push, which needs the team's agreement)
-- **Evidence:** the CI run URL, `<date>_C-01.txt`
-- **Result:** open: not pushed yet.
+- **Evidence:** `2026-12-03_C-01.txt` (run URLs)
+- **Result 2026-12-03:** PASS on commit 9b2997f. The first run (c4abe96) failed on the
+  runner's newer shellcheck (SC2329 on indirectly called test stubs), which also
+  showed that a failing check blocks the pull request.
+
+## I-05: Stage 1 unchanged around every apply
+
+- **Goal:** 1
+- **Check:** `infra/scripts/stage1_snapshot.sh <label>` (read-only list calls) before
+  and after each apply: the Stage 1 VM, and the firewall rules and port forwards of
+  the Stage 1 IP, normalised and sorted.
+- **Pass:** the snapshots before and after an apply are identical.
+- **Negative control:** the script refuses to write a snapshot when the Stage 1 VM
+  is not found, so an empty listing can't pass as "unchanged".
+- **Evidence:** `2026-12-02_I-05-baseline.json`
+- **Result 2026-12-02 (baseline):** `team02-game-01` Running on `s2.2c4g`, NIC
+  10.1.0.158; firewall 22 and 8082–8091 from 10.98.0.0/16; port forwards 22 and
+  8082–8091 to the VM. The first try listed nothing, because Stage 1 lives in the
+  team project: the list calls now pass `projectid=-1`.

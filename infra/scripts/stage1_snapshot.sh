@@ -69,15 +69,17 @@ type -P cmk >/dev/null || { echo "cmk (CloudMonkey) is not installed" >&2; exit 
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# list calls only; the project is the team's (cmk's configured profile)
-cmk -o json list virtualmachines id="$vm_id" listall=true >"$tmp/vm.json"
-cmk -o json list firewallrules ipaddressid="$ip_id" listall=true >"$tmp/fw.json"
-cmk -o json list portforwardingrules ipaddressid="$ip_id" listall=true >"$tmp/pf.json"
+# list calls only; projectid=-1 includes project resources (Stage 1 lives in the
+# team project, which a plain listall does not show)
+cmk -o json list virtualmachines id="$vm_id" listall=true projectid=-1 >"$tmp/vm.json"
+cmk -o json list firewallrules ipaddressid="$ip_id" listall=true projectid=-1 >"$tmp/fw.json"
+cmk -o json list portforwardingrules ipaddressid="$ip_id" listall=true projectid=-1 >"$tmp/pf.json"
 # an empty answer is valid JSON-less output in cmk; treat it as no entries
 for f in vm fw pf; do [ -s "$tmp/$f.json" ] || echo '{}' >"$tmp/$f.json"; done
 
 out="$REPO/cloud-project/stufe2/evidence/$(date -u +%F)_I-05-$label.json"
-normalize "$tmp/vm.json" "$tmp/fw.json" "$tmp/pf.json" >"$out"
-python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["vm"] else 1)' "$out" \
+normalize "$tmp/vm.json" "$tmp/fw.json" "$tmp/pf.json" >"$tmp/out.json"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if d["vm"] else 1)' "$tmp/out.json" \
   || { echo "stage1_snapshot: the Stage 1 VM was not found (wrong profile or project?)" >&2; exit 1; }
+mv "$tmp/out.json" "$out"
 echo "$out"
