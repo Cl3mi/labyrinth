@@ -216,7 +216,9 @@ full_load() {
 }
 
 _full_sink_alert() {
-  FULL_SINK=$(docker logs "$STACK_PROJECT-webhook-sink-1" 2>/dev/null | grep '"ContainerUnhealthy"' | head -1)
+  local logs
+  logs=$(docker logs "$STACK_PROJECT-webhook-sink-1" 2>/dev/null || true)
+  FULL_SINK=$(grep -m1 '"ContainerUnhealthy"' <<<"$logs" || true)
   [ -n "$FULL_SINK" ]
 }
 full_alert() {

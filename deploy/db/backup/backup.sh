@@ -73,8 +73,10 @@ log "$report"
 owner_exec pg_dump -Fc --exclude-table-data=game_snapshot >"$work/dump" || die "pg_dump failed"
 dump_bytes=$(stat -c %s "$work/dump")
 [ "$dump_bytes" -ge "$MIN_DUMP_BYTES" ] || die "dump is only $dump_bytes bytes (< $MIN_DUMP_BYTES), not uploading"
-owner_exec -i pg_restore -l <"$work/dump" | grep -q ' TABLE public game ' \
-  || die "dump has no table game, not uploading"
+# the listing first, then grep: `pg_restore -l | grep -q` would let grep quit at
+# the first match, pg_restore die of SIGPIPE and, under pipefail, a good dump fail
+toc=$(owner_exec -i pg_restore -l <"$work/dump") || die "pg_restore cannot read the dump, not uploading"
+grep -q ' TABLE public game ' <<<"$toc" || die "dump has no table game, not uploading"
 
 # 2. encrypt (no plaintext leaves this host)
 age -r "$recipient" <"$work/dump" >"$work/dump.age" || die "age encryption failed"

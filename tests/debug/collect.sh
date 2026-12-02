@@ -36,7 +36,7 @@ done
 
 # Traefik of the local stack (API on 127.0.0.1:8088): routers, services, entry
 # points (configuration and status only, no requests or addresses).
-if docker ps --filter "name=^s2t-.*traefik" --format '{{.Names}}' 2>/dev/null | grep -q .; then
+if [ -n "$(docker ps --filter "name=^s2t-.*traefik" --format '{{.Names}}' 2>/dev/null)" ]; then
   for what in http/routers http/services http/middlewares entrypoints; do
     curl -fsS --max-time 5 "http://127.0.0.1:8088/api/$what" >"$out/traefik-${what//\//-}.json" 2>&1
   done
@@ -44,7 +44,7 @@ fi
 
 # Prometheus of the local ops stack (127.0.0.1:19090): targets with their health
 # and last error, firing and pending alerts, the rule groups' health.
-if docker ps --filter "name=^s2t-.*prometheus" --format '{{.Names}}' 2>/dev/null | grep -q .; then
+if [ -n "$(docker ps --filter "name=^s2t-.*prometheus" --format '{{.Names}}' 2>/dev/null)" ]; then
   curl -fsS --max-time 5 "http://127.0.0.1:19090/api/v1/targets" >"$out/prometheus-targets.json" 2>&1
   curl -fsS --max-time 5 "http://127.0.0.1:19090/api/v1/alerts" >"$out/prometheus-alerts.json" 2>&1
   curl -fsS --max-time 5 "http://127.0.0.1:19090/api/v1/rules" >"$out/prometheus-rules.json" 2>&1

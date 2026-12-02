@@ -185,6 +185,22 @@ class RealFiles(unittest.TestCase):
                                                  "deploy/ops/compose.yml", "deploy/local/compose.override.yml")]
         self.assertEqual(compose_audit.audit(files), [])
 
+    def test_game_healthcheck_values(self):
+        # A restarted game counts as back only once it is healthy, and clients stop
+        # reconnecting after about 15 s: the 5 s interval and the 1 s start
+        # interval keep the restart-to-routable time inside that (F-01, ST-00);
+        # start_period covers a slow start under load. A changed value must be a
+        # deliberate decision that also changes this test.
+        services = compose_audit.load([os.path.join(REPO, "deploy/app/compose.yml")])
+        games = sorted((n for n in services if n.startswith("game-")), key=lambda n: int(n[5:]))
+        self.assertEqual(games, [f"game-{n}" for n in range(1, 11)])
+        want = {"interval": "5s", "timeout": "2s", "start_period": "60s", "start_interval": "1s", "retries": 3}
+        for name in games:
+            with self.subTest(service=name):
+                hc = services[name].get("healthcheck") or {}
+                self.assertEqual({k: hc.get(k) for k in want}, want)
+                self.assertNotIn("disable", hc)
+
     def test_db_stack_prod_passes(self):
         self.assertEqual(compose_audit.audit([os.path.join(REPO, "deploy/db/compose.yml")]), [])
 

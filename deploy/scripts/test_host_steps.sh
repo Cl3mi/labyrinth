@@ -5,12 +5,16 @@
 #   - running_count counts every game-N (three running games are three);
 #   - pause fails when an autoscaler pass is still running after the wait;
 #   - activate: a failed pull discards .env.new and leaves .env untouched; a good
-#     pull makes .env.new the .env;
+#     pull makes .env.new the .env, also when no agent is named (nothing to pull);
+#   - agents: Alloy is restarted when its configuration file changed (or no hash
+#     was recorded yet), not otherwise, and not when it is not deployed;
+#   - db: Postgres re-reads its configuration after `up` (pg_hba.conf); a pg_hba
+#     error fails the step before the migration;
 #   - app: a drain deploy refuses to recreate Traefik (config hash changed) while
 #     a game runs, goes ahead with --no-drain, with an unchanged hash, or when no
 #     game runs;
-#   - ops: Prometheus and Alertmanager get SIGHUP on every run, Loki is restarted
-#     only when its configuration file changed.
+#   - ops: Prometheus, Alertmanager and blackbox get SIGHUP on every run, Loki is
+#     restarted only when its configuration file changed (or no hash was recorded).
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,7 +27,7 @@ expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected [$2], actual
 
 export HOST_STEPS_DIR="$tmp/dir" HOST_STEPS_ETC="$tmp/etc" HOST_STEPS_PAUSE="$tmp/etc/pause" HOST_STEPS_PAUSE_WAIT=2
 mkdir -p "$tmp/etc"
-mkdir -p "$HOST_STEPS_DIR/ops/loki"
+mkdir -p "$HOST_STEPS_DIR/ops/loki" "$HOST_STEPS_DIR/agents/alloy" "$HOST_STEPS_DIR/db"
 CALLS="$tmp/calls"
 
 # run_step <function> <args...>: in a subshell with the stubs, cwd = HOST_STEPS_DIR;
@@ -40,6 +44,7 @@ run_step() {
         *"ps -aq traefik"*) echo "${STUB_TRAEFIK_ID-abc123}" ;;
         inspect*) echo "${STUB_HAVE_HASH:-h1}" ;;
         *"config --hash traefik"*) echo "traefik ${STUB_WANT_HASH:-h1}" ;;
+        *"exec -T postgres psql"*) printf 't\n%s\n' "${STUB_HBA_ERRORS:-0}" ;;
       esac
       return 0
     }
@@ -76,6 +81,44 @@ echo "IMAGE='new'" >"$HOST_STEPS_DIR/.env.new"
 expect "activate with good pulls" 0 "$(run_step step_activate node-exporter)"
 expect ".env after good pulls" "IMAGE='new'" "$(cat "$HOST_STEPS_DIR/.env")"
 expect "pulls with the new env file (stack, agents)" 2 "$(grep -c -- '--env-file .env.new.* pull' "$CALLS")"
+echo "IMAGE='newer'" >"$HOST_STEPS_DIR/.env.new"
+: >"$CALLS"
+expect "activate without agents (nothing to pull for them)" 0 "$(run_step step_activate)"
+expect ".env after activate without agents" "IMAGE='newer'" "$(cat "$HOST_STEPS_DIR/.env")"
+expect "without agents: only the stack is pulled" "1 0" \
+  "$(grep -c -- '--env-file .env.new pull' "$CALLS") $(grep -c -- '-p agents.* pull' "$CALLS")"
+
+echo "== agents: Alloy restart on a changed configuration"
+echo "a: 1" >"$HOST_STEPS_DIR/agents/alloy/config.alloy"
+: >"$CALLS"
+expect "agents first run" 0 "$(run_step step_agents node-exporter alloy)"
+expect "first run (no recorded hash): Alloy restarted" 1 "$(grep -c -- '-p agents.* restart alloy' "$CALLS")"
+: >"$CALLS"
+run_step step_agents node-exporter alloy >/dev/null
+expect "unchanged Alloy config: no restart" 0 "$(grep -c 'restart alloy' "$CALLS")"
+echo "a: 2" >"$HOST_STEPS_DIR/agents/alloy/config.alloy"
+: >"$CALLS"
+run_step step_agents node-exporter alloy >/dev/null
+expect "changed Alloy config: restarted" 1 "$(grep -c -- '-p agents.* restart alloy' "$CALLS")"
+echo "a: 3" >"$HOST_STEPS_DIR/agents/alloy/config.alloy"
+: >"$CALLS"
+run_step step_agents node-exporter >/dev/null
+expect "Alloy not deployed here: no restart" 0 "$(grep -c 'restart alloy' "$CALLS")"
+
+echo "== db: configuration reload"
+for f in migrate.sh set_monitor_password.sh; do
+  printf '#!/bin/sh\necho "%s $*" >>"%s"\n' "$f" "$CALLS" >"$HOST_STEPS_DIR/db/$f"
+  chmod +x "$HOST_STEPS_DIR/db/$f"
+done
+: >"$CALLS"
+expect "db step" 0 "$(run_step step_db prod)"
+expect "db: pg_reload_conf() after up, before the migration" \
+  "up postgres|reload|migrate" \
+  "$(grep -oE 'up -d .*postgres$|pg_reload_conf|^migrate.sh' "$CALLS" | sed 's/^up -d.*/up postgres/; s/pg_reload_conf/reload/; s/migrate.sh/migrate/' | paste -sd'|')"
+: >"$CALLS"
+expect "db: pg_hba.conf with errors fails the step" 1 "$(STUB_HBA_ERRORS=2 run_step step_db prod)"
+if grep -q 'pg_hba.conf has errors' "$tmp/out"; then ok "db: refusal names pg_hba.conf"; else bad "db message: $(cat "$tmp/out")"; fi
+expect "db: no migration after a pg_hba error" 0 "$(grep -c '^migrate.sh' "$CALLS")"
 
 echo "== app: Traefik recreation during a drain deploy"
 printf "%s='%s'\n" INSTANCE_COUNT 1 SERVER_NAME_PREFIX x SERVER_PUBLICHOST 192.0.2.7 GAME_PORT_1 9182 \
@@ -113,8 +156,8 @@ echo "NTFY_TOPIC='t'" >"$HOST_STEPS_DIR/.env"
 echo "limits: 1" >"$HOST_STEPS_DIR/ops/loki/config.yml"
 : >"$CALLS"
 expect "ops first run" 0 "$(run_step step_ops)"
-expect "first run: SIGHUP to Prometheus and Alertmanager" 1 "$(grep -c 'kill -s HUP prometheus alertmanager' "$CALLS")"
-expect "first run: no Loki restart" 0 "$(grep -c 'restart loki' "$CALLS")"
+expect "first run: SIGHUP to Prometheus, Alertmanager and blackbox" 1 "$(grep -c 'kill -s HUP prometheus alertmanager blackbox' "$CALLS")"
+expect "first run (no recorded hash): Loki restarted" 1 "$(grep -c 'restart loki' "$CALLS")"
 : >"$CALLS"
 run_step step_ops >/dev/null
 expect "unchanged Loki config: no restart" 0 "$(grep -c 'restart loki' "$CALLS")"
@@ -122,7 +165,7 @@ echo "limits: 2" >"$HOST_STEPS_DIR/ops/loki/config.yml"
 : >"$CALLS"
 run_step step_ops >/dev/null
 expect "changed Loki config: restarted" 1 "$(grep -c 'restart loki' "$CALLS")"
-expect "SIGHUP again" 1 "$(grep -c 'kill -s HUP prometheus alertmanager' "$CALLS")"
+expect "SIGHUP again" 1 "$(grep -c 'kill -s HUP prometheus alertmanager blackbox' "$CALLS")"
 
 [ "$fails" -eq 0 ] || { echo "test_host_steps: $fails check(s) failed"; exit 1; }
 echo "test_host_steps: all checks passed"

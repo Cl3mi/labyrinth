@@ -125,7 +125,11 @@ trivy() {
 # The container shares the host network and Docker socket (Testcontainers), runs as
 # the calling user (target/ stays owned by the user) and uses ~/.m2 as repository.
 mvn25() {
-  if type -P mvn >/dev/null && java -version 2>&1 | grep -q '"25[."]'; then
+  # the version text first, then grep (`java -version | grep -q` under pipefail
+  # can fail when grep quits early and java dies of SIGPIPE)
+  local jv
+  jv=$(java -version 2>&1 || true)
+  if type -P mvn >/dev/null && grep -q '"25[."]' <<<"$jv"; then
     mvn "$@"
     return
   fi
@@ -306,8 +310,9 @@ qemu_vm_stop() {
 # in, --summary-export files out); run it with the repo as working directory or give
 # absolute script paths. Pass settings with `-e KEY=VALUE`.
 k6() {
-  local local_bin
-  if local_bin=$(type -P k6) && "$local_bin" version 2>/dev/null | grep -Eq 'k6 v(1|[2-9])\.'; then
+  local local_bin="" kv=""
+  if local_bin=$(type -P k6); then kv=$("$local_bin" version 2>/dev/null || true); fi
+  if [ -n "$local_bin" ] && grep -Eq 'k6 v(1|[2-9])\.' <<<"$kv"; then
     # the version in use goes to the output of every run, so evidence records it
     [ "${1:-}" != run ] || echo "k6: $("$local_bin" version | head -1) (native)" >&2
     "$local_bin" "$@"

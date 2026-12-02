@@ -9,9 +9,12 @@
 #                               when all pulls succeeded make it .env; on a failed
 #                               pull .env.new is removed and the running .env, and
 #                               with it the autoscaler, stay as they were
-#   agents <service>...         monitoring agents (project agents)
-#   db <env> [--exporter]       Postgres up (healthy), migration job, monitor
-#                               password; --exporter: postgres-exporter (db-prod)
+#   agents <service>...         monitoring agents (project agents); Alloy is
+#                               restarted when its configuration file changed
+#   db <env> [--exporter]       Postgres up (healthy), configuration reloaded (a
+#                               changed pg_hba.conf applies; a broken one fails the
+#                               step), migration job, monitor password;
+#                               --exporter: postgres-exporter (db-prod)
 #   pause                       autoscaler pause file, then wait (at most 120 s,
 #                               else fail) for a pass that was already running
 #   app <env> <min_free> <min_running> <max_instances> [--no-drain]
@@ -24,9 +27,10 @@
 #                               every game's connection at once; such a change
 #                               needs --no-drain (a maintenance window)
 #   ops                         Prometheus targets, Alertmanager webhook file, the
-#                               ops stack; then Prometheus and Alertmanager re-read
-#                               their configuration (SIGHUP), Loki is restarted
-#                               when its configuration file changed
+#                               ops stack; then Prometheus, Alertmanager and the
+#                               blackbox exporter re-read their configuration
+#                               (SIGHUP), Loki is restarted when its configuration
+#                               file changed
 #   units <file>...             these unit files (paths below this directory) become
 #                               the content of /opt/labyrinth/units, then
 #                               `sudo team02-install-units` installs them
@@ -54,11 +58,21 @@ env_value() {
 
 agents_compose() { docker compose -p agents --env-file .env -f agents/compose.yml "$@"; }
 
+# Compose recreates a container when its compose definition changes, not when only
+# a bind-mounted configuration file changed (the deploy overwrites those in place).
+# Services that read such a file only at start are restarted when its hash differs
+# from the one the last deploy recorded in .state/ (or none is recorded yet: a
+# container from before the record existed may still run an older file).
+file_sum() { sha256sum "$1" | cut -d' ' -f1; }
+changed_since_deploy() { [ "$(cat ".state/$1.sha256" 2>/dev/null || true)" != "$(file_sum "$2")" ]; }
+record_deployed() { mkdir -p .state; file_sum "$2" >".state/$1.sha256"; }
+
 step_activate() {
   [ -f .env.new ] || die "$DIR/.env.new missing"
   chmod 0600 .env.new
+  # no agents named: nothing to pull for them (not a failure)
   if ! docker compose --env-file .env.new pull --quiet \
-     || { [ $# -eq 0 ] || ! docker compose -p agents --env-file .env.new -f agents/compose.yml pull --quiet "$@"; }; then
+     || { [ $# -gt 0 ] && ! docker compose -p agents --env-file .env.new -f agents/compose.yml pull --quiet "$@"; }; then
     rm -f .env.new
     die "pull failed: the new env file was discarded, .env is unchanged"
   fi
@@ -83,6 +97,15 @@ traefik_changed() {
 
 step_agents() {
   agents_compose up -d --quiet-pull --wait --wait-timeout 180 "$@"
+  case " $* " in
+  *" alloy "*)
+    if changed_since_deploy alloy-config agents/alloy/config.alloy; then
+      agents_compose restart alloy
+      log "Alloy restarted (configuration changed)"
+    fi
+    record_deployed alloy-config agents/alloy/config.alloy
+    ;;
+  esac
   log "agents up: $*"
 }
 
@@ -91,6 +114,14 @@ step_db() {
   # the backup units read db/.env
   install -m 0600 .env db/.env
   docker compose up -d --quiet-pull --wait --wait-timeout 300 postgres
+  # pg_hba.conf is bind-mounted: re-read it (and postgresql.conf) on every deploy.
+  # The superuser over the container's socket: only it may call pg_reload_conf().
+  # Postgres keeps the old rules when the new file has an error, so check for that.
+  local hba_errors
+  hba_errors=$(docker compose exec -T postgres psql -X -qtA -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -c 'SELECT pg_reload_conf()' -c 'SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL') \
+    || die "Postgres configuration reload failed"
+  [ "${hba_errors##*$'\n'}" = 0 ] || die "pg_hba.conf has errors; Postgres keeps the previous rules"
   DB_ENV_FILE=$DIR/.env db/migrate.sh "$env"
   DB_ENV_FILE=$DIR/.env db/set_monitor_password.sh "$env"
   if [ "$exporter" = --exporter ]; then
@@ -183,16 +214,14 @@ step_ops() {
   docker compose up -d --quiet-pull --wait --wait-timeout 300
   # bind-mounted configuration files keep their inode (the deploy overwrites them
   # in place), but these services read them only at start or on SIGHUP
-  docker compose kill -s HUP prometheus alertmanager
-  local state=.state/loki-config.sha256 sum
-  mkdir -p .state
-  sum=$(sha256sum ops/loki/config.yml | cut -d' ' -f1)
-  if [ -f "$state" ] && [ "$(cat "$state")" != "$sum" ]; then
+  docker compose kill -s HUP prometheus alertmanager blackbox
+  # Loki has no reload signal
+  if changed_since_deploy loki-config ops/loki/config.yml; then
     docker compose restart loki
     log "Loki restarted (configuration changed)"
   fi
-  echo "$sum" >"$state"
-  log "ops stack up, Prometheus and Alertmanager reloaded"
+  record_deployed loki-config ops/loki/config.yml
+  log "ops stack up, Prometheus, Alertmanager and blackbox reloaded"
 }
 
 step_units() {

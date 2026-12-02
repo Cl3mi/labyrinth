@@ -7,7 +7,7 @@ self-hosted GitHub Actions runner on the ops VM, over SSH as the `deploy` user
 | Path | What |
 |---|---|
 | `app/`, `db/`, `ops/`, `agents/` | Compose stacks (game host, database, monitoring, per-VM agents) |
-| `envs/<env>.json` | Non-secret values per environment (ports, addresses, names) |
+| `envs/<env>.json` | Non-secret values per environment (ports, addresses, names, `live`) |
 | `scripts/render_env.py` | Renders a VM's env file: values + secrets from the environment |
 | `scripts/deploy.sh` | Deploys one environment (`staging`, `prod` by image digest, or `ops`) |
 | `scripts/host_steps.sh` | The steps that run on a VM (called by `deploy.sh` over SSH) |
@@ -29,9 +29,13 @@ self-hosted GitHub Actions runner on the ops VM, over SSH as the `deploy` user
   rollback): build and check the image once, push
   `ghcr.io/cl3mi/labyrinth-server:<sha>`, then by **digest**: deploy staging →
   verify staging (`tests/check.sh remote staging`) → deploy prod (environment
-  `production`, required reviewer) → verify prod. One delivery run at a time
-  (workflow-level `concurrency` group `delivery`, never cancelled midway), so a
-  verify job always checks its own run's deploy.
+  `production`, required reviewer) → verify prod. One delivery run per branch at a time
+  (workflow-level `concurrency` group `delivery-<ref>`, never cancelled midway), so
+  a verify job always checks its own run's deploy. GitHub keeps at most one run
+  waiting per group, and a newer one replaces it: **a rollback dispatch that waits
+  behind a running delivery is replaced by a newer push to `cloud-project`** (and
+  the other way round). After dispatching a rollback, check that its run actually
+  starts; if it was replaced, dispatch it again once the running delivery ends.
 - `.github/workflows/ops.yml` (push to `cloud-project` touching `deploy/ops/**` or
   `deploy/agents/**`, or manual): `deploy.sh ops`.
 - `.github/workflows/codeql.yml`, `.github/dependabot.yml`: code scanning and weekly
@@ -54,7 +58,9 @@ app-prod):
    it becomes `.env` (the database VMs also get `db/.env` for the backup units). A
    failed pull (a wrong digest, a registry outage) removes `.env.new`: the running
    `.env`, and the autoscaler working from it, stay as they were;
-3. agents up → Postgres up → migration job (`db/migrate.sh`) → monitor password
+3. agents up (Alloy restarted when its configuration file changed) → Postgres up
+   and its configuration re-read (`pg_reload_conf()`, so a changed `pg_hba.conf`
+   applies; a `pg_hba.conf` with errors fails the deploy) → migration job (`db/migrate.sh`) → monitor password
    (`db/set_monitor_password.sh`) → Traefik. **A drain deploy never recreates
    Traefik while a game runs**: if its image or configuration changed (compose
    configuration hash differs from the container's), the deploy stops, because
@@ -69,14 +75,25 @@ app-prod):
 6. units through `sudo team02-install-units`: the autoscaler
    (`/opt/labyrinth/autoscaler/`, configuration `/etc/labyrinth/autoscaler.env`
    with `COMPOSE_DIR`), and backup and prune where the database runs. Without a
-   committed `db/backup/age.pub` prod is refused before any VM is touched;
+   committed `db/backup/age.pub` that holds an age public key line (`age1` and
+   58 characters, bare or as age-keygen's `# public key:` line) prod is refused
+   before any VM is touched;
    staging deploys without backup units and a warning;
 7. `host_audit.sh` per VM.
 
-`deploy.sh ops` brings the ops stack up, then Prometheus and Alertmanager re-read
-their configuration (SIGHUP) and Loki is restarted when its configuration file
-changed (hash kept in `.state/` on the VM): the deploy overwrites bind-mounted
-files in place, which these services only read at start or on SIGHUP.
+`deploy.sh ops` brings the ops stack up, then Prometheus, Alertmanager and the
+blackbox exporter re-read their configuration (SIGHUP) and Loki is restarted when
+its configuration file changed (hash kept in `.state/` on the VM; also when no hash
+is recorded yet): the deploy overwrites bind-mounted files in place, and Compose
+does not recreate a container when only such a file changed; these services read
+them only at start or on SIGHUP. Alloy on every VM follows the same hash rule.
+
+Prometheus scrapes and probes an environment only when its `envs/<env>.json` has
+`"live": true` (`render_targets.py`, run by `deploy.sh ops`). Before an
+environment's VMs exist every target would be down, and TargetDown,
+NoFreeInstance and the SLO burn alerts would page for something nobody can play
+on yet. Prod is committed with `"live": false`: after its first deploy has passed
+(verify prod green), set it to `true` and run the ops workflow.
 
 On staging the Traefik entry points beyond the instance count (9183–9191) listen on
 127.0.0.1 only (`GAME_BIND_N` from `render_env.py`); prod uses all ten.

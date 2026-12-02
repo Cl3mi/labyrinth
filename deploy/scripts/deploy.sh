@@ -210,6 +210,12 @@ if [ "$env" = prod ] && [ ! -f "$REPO/deploy/db/backup/age.pub" ]; then
   echo "deploy: deploy/db/backup/age.pub is not committed: prod is never deployed without encrypted backups" >&2
   exit 1
 fi
+# an age.pub without a recipient would only show at the first nightly backup;
+# accepted: the bare recipient (age-keygen -y) or age-keygen's "# public key:" line
+if [ "$env" = prod ] && ! grep -Eq '^(# public key: )?age1[02-9ac-hj-np-z]{58}$' "$REPO/deploy/db/backup/age.pub"; then
+  echo "deploy: deploy/db/backup/age.pub has no age public key line (age1 followed by 58 characters): prod is never deployed without encrypted backups" >&2
+  exit 1
+fi
 for vm in "${vms[@]}"; do render_vm_env "$vm"; done
 make_bundle
 log "env files rendered for ${vms[*]}; image ${digest:-(none)}"

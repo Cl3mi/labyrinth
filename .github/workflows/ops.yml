@@ -22,9 +22,10 @@ on:
 permissions:
   contents: read
 
-# one ops deploy at a time, never cancelled midway
+# one ops deploy per branch at a time, never cancelled midway (per ref: a manual
+# run on another branch never replaces a waiting cloud-project run)
 concurrency:
-  group: ops
+  group: ops-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

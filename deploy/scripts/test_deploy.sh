@@ -3,7 +3,8 @@
 # the steps per environment, that the autoscaler pause file is removed by the
 # trap (also after a failure), that no rendered env file or secret is left or
 # printed, and the refusals: a tag instead of a digest, the committed public_ip
-# placeholder, a missing or empty secret, prod without deploy/db/backup/age.pub.
+# placeholder, a missing or empty secret, prod without deploy/db/backup/age.pub or
+# with one that holds no age public key line.
 # Prod runs from a copy of the needed repo parts with a test age.pub (the repo
 # has none yet).
 set -euo pipefail
@@ -30,7 +31,9 @@ mkdir -p "$tmp/t" "$tmp/repo/Labyrinth.Server/src/main/resources/db" "$tmp/repo/
 cp -r "$REPO/deploy" "$tmp/repo/deploy"
 cp -r "$REPO/Labyrinth.Server/src/main/resources/db/migration" "$tmp/repo/Labyrinth.Server/src/main/resources/db/"
 cp -r "$REPO/tests/security" "$tmp/repo/tests/"
-echo "# public key: age1testtesttesttesttesttesttesttesttesttesttesttesttesttest0" >"$tmp/repo/deploy/db/backup/age.pub"
+# the example recipient from the age README (a public key, not a secret)
+AGE_TEST_PUB=age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
+echo "# public key: $AGE_TEST_PUB" >"$tmp/repo/deploy/db/backup/age.pub"
 run_with_age() { TMPDIR=$tmp/t DEPLOY_ENVS_DIR=$tmp/envs "$tmp/repo/deploy/scripts/deploy.sh" "$@"; }
 
 # order: line number of the first line matching each pattern, strictly increasing
@@ -67,7 +70,7 @@ if in_order "$tmp/ops.out" 'ops.*activate node-exporter cadvisor alloy' 'ops.*ag
   ok "ops: agents, ops stack, audit, no autoscaler"
 else bad "ops step order"; fi
 
-if grep -h -e 'secret' "$tmp"/*.out | grep -q .; then bad "a secret value appears in the output"; else ok "no secret value in the output"; fi
+if grep -qh -e 'secret' "$tmp"/*.out; then bad "a secret value appears in the output"; else ok "no secret value in the output"; fi
 if [ -z "$(find "$tmp/t" -mindepth 1 -print -quit)" ]; then ok "no rendered file left in TMPDIR"; else bad "files left in TMPDIR: $(ls -A "$tmp/t")"; fi
 
 expect_refusal() {
@@ -82,6 +85,13 @@ expect_refusal "committed public_ip placeholder" "public_ip of staging" \
 expect_refusal "missing secret" "DB_MONITOR_PASSWORD" env -u DB_MONITOR_PASSWORD TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$tmp/repo/deploy/scripts/deploy.sh" prod "$digest" --dry-run
 expect_refusal "empty secret (undefined GitHub secret)" "DB_APP_PASSWORD" env DB_APP_PASSWORD= TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$tmp/repo/deploy/scripts/deploy.sh" prod "$digest" --dry-run
 expect_refusal "prod without age.pub" "age.pub is not committed" run prod "$digest" --dry-run
+for badpub in "age1short0" "# public key: ${AGE_TEST_PUB}x" "AGE-SECRET-KEY-1" ""; do
+  printf '%s\n' "$badpub" >"$tmp/repo/deploy/db/backup/age.pub"
+  expect_refusal "prod with age.pub [$badpub]" "no age public key line" run_with_age prod "$digest" --dry-run
+done
+echo "$AGE_TEST_PUB" >"$tmp/repo/deploy/db/backup/age.pub"
+if run_with_age prod "$digest" --dry-run >"$tmp/r.out" 2>&1; then ok "prod with a bare recipient line in age.pub"
+else cat "$tmp/r.out"; bad "prod with a bare recipient line in age.pub"; fi
 if grep -q 'WARNING: deploy/db/backup/age.pub' "$tmp/staging.out"; then ok "staging without age.pub: warning only"; else bad "staging without age.pub: warning"; fi
 if [ -z "$(find "$tmp/t" -mindepth 1 -print -quit)" ]; then ok "no rendered file left after the refusals"; else bad "files left after a refusal"; fi
 

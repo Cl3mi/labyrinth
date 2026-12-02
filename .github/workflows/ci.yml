@@ -47,7 +47,7 @@ jobs:
             ${{ runner.os }}-maven-
 
       - name: Python packages of the tests
-        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user --break-system-packages 'PyYAML==6.0.2'
 
       # Contracts + ManagementClient install, Server tests with a dead lobby URL,
       # every test_*.py, alert rules, ops configs, shellcheck, tofu, plan guard,
@@ -177,7 +177,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Python packages of the tests
-        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user --break-system-packages 'PyYAML==6.0.2'
       - name: every test_*.py, deploy dry run, host steps
         env:
           CHECK_FILTER: '^(python-.*|deploy-dry-run|host-steps)$'
@@ -221,7 +221,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Python packages of the tests
-        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user --break-system-packages 'PyYAML==6.0.2'
       - name: docker compose config per environment + compose_audit.py
         env:
           CHECK_FILTER: '^compose$'
@@ -237,7 +237,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Python packages of the tests
-        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user --break-system-packages 'PyYAML==6.0.2'
       # build, hardening, protocol smoke (lobby, full game) against the image with
       # the fake lobby and a throwaway Postgres, Trivy CRITICAL gate
       - name: tests/check.sh image --only

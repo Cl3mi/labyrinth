@@ -33,7 +33,8 @@ WORK=$(mktemp -d)
 NAMES=('Zelda "Link" Ünïcode' 'Zq - Wq' 'Zq for player Wq' 'Zq AI ERROR for Wq'
   'Zq collected treasure Wq' 'Zq has been disconnected Wq' "Zq Assigned 'x' to Wq" 'Zq to move: Wq')
 WORDS=(Zelda Link Ünïcode Zq Wq)
-IP=10.98.4.17
+# synthetic: inside the VPN range the masking rule targets (10.98.0.0/16), not a real client
+IP=10.98.250.250
 TOKEN=tok-9f8e7d6c5b4a
 UUID=0b9d4c2e-51a7-4f36-8e0d-7a6c1f2b3d45
 

@@ -43,11 +43,13 @@ on:
 permissions:
   contents: read
 
-# One delivery at a time, never cancelled midway: a run's verify jobs always check
-# that run's deploy. (GitHub keeps at most one run waiting; a newer push replaces
-# a waiting one, never a running one.)
+# One delivery per branch at a time, never cancelled midway: a run's verify jobs
+# always check that run's deploy. Per ref, so a manual run on another branch (its
+# deploy jobs are skipped) never replaces a waiting cloud-project run. GitHub keeps
+# at most one run waiting per group: a newer push to cloud-project replaces a
+# waiting one (also a waiting rollback dispatch), never a running one.
 concurrency:
-  group: delivery
+  group: delivery-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -76,7 +78,7 @@ jobs:
       - name: tests/check.sh image --only
         if: inputs.digest == ''
         run: |
-          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user --break-system-packages 'PyYAML==6.0.2'
           tests/check.sh image --only
 
       - name: Log in to ghcr.io
