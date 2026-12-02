@@ -11,6 +11,12 @@ import render_targets as rt  # noqa: E402
 
 
 def render(*envs, ops_ip=rt.OPS_IP):
+    """Targets of these envs as if each were live (the shape of a deployed env)."""
+    return rt.render_targets({e: {**rt.load_values(e), "live": True} for e in envs}, ops_ip)
+
+
+def render_committed(*envs, ops_ip=rt.OPS_IP):
+    """Targets from the committed env files, "live" as committed."""
     return rt.render_targets({e: rt.load_values(e) for e in envs}, ops_ip)
 
 
@@ -44,6 +50,43 @@ class Probes(unittest.TestCase):
         self.assertEqual(addresses(render("local", ops_ip=None)["probes"]), ["traefik:9082", "traefik:9083"])
 
 
+class Live(unittest.TestCase):
+    """An environment that is not live yet has no target: nothing pages for it."""
+
+    def test_every_env_file_says_whether_it_is_live(self):
+        for env in ("local", "staging", "prod"):
+            self.assertIn(rt.load_values(env).get("live"), (True, False), env)
+
+    def test_prod_not_live_yet(self):
+        self.assertIs(rt.load_values("prod")["live"], False)
+
+    def test_committed_prod_has_no_target(self):
+        t = render_committed("prod")
+        for job, groups in t.items():
+            with self.subTest(job=job):
+                self.assertEqual([g for g in groups if g["labels"].get("env") == "prod"], [])
+        # only the ops VM's own exporters
+        self.assertEqual(by_target(t["node"]), {"10.1.2.10:9100": {"env": "ops", "vm": "ops"}})
+        self.assertEqual(t["probes"], [])
+
+    def test_committed_staging_and_prod(self):
+        t = render_committed("prod", "staging")
+        self.assertEqual(addresses(t["probes"]), ["10.1.2.30:9182"])
+        self.assertEqual(sorted({g["labels"]["env"] for gs in t.values() for g in gs}), ["ops", "staging"])
+
+    def test_live_flag_turns_targets_on(self):
+        off = rt.render_targets({"prod": {**rt.load_values("prod"), "live": False}}, None)
+        on = rt.render_targets({"prod": {**rt.load_values("prod"), "live": True}}, None)
+        self.assertEqual(sum(len(g) for g in off.values()), 0)
+        self.assertEqual(len(on["probes"]), 10)
+
+    def test_missing_live_flag_is_an_error(self):
+        v = rt.load_values("staging")
+        del v["live"]
+        with self.assertRaises(KeyError):
+            rt.render_targets({"staging": v}, None)
+
+
 class EnvFiles(unittest.TestCase):
     def test_instance_prefix_is_the_env_name(self):
         # the SLI joins probe, lobby-exporter and autoscaler series on env and
@@ -64,8 +107,12 @@ class Exporters(unittest.TestCase):
             "10.1.2.10:9100": {"env": "ops", "vm": "ops"}})
         self.assertEqual(addresses(t["cadvisor"]), ["10.1.2.10:8080", "10.1.2.20:8080"])
         self.assertEqual(addresses(t["traefik"]), ["10.1.2.20:8899"])
-        # Alloy on the app VM only (its rate-limit drops); ufw on app-prod allows ops to 12345
-        self.assertEqual(by_target(t["alloy"]), {"10.1.2.20:12345": {"env": "prod", "vm": "app-prod"}})
+        # Alloy on every VM that runs it (its rate-limit drops show only there);
+        # ufw on app-prod and db-prod allows ops to 12345, on ops the ops bridge
+        self.assertEqual(by_target(t["alloy"]), {
+            "10.1.2.20:12345": {"env": "prod", "vm": "app-prod"},
+            "10.1.2.21:12345": {"env": "prod", "vm": "db-prod"},
+            "10.1.2.10:12345": {"env": "ops", "vm": "ops"}})
         self.assertEqual(addresses(t["postgres"]), ["10.1.2.21:9187"])
         self.assertEqual(addresses(t["loki"]), ["10.1.2.10:3100"])
 
@@ -77,9 +124,13 @@ class Exporters(unittest.TestCase):
         self.assertEqual(t["postgres"], [])
         self.assertEqual(addresses(t["traefik"]), ["10.1.2.30:8899"])
 
-    def test_no_alloy_target_on_ops(self):
-        # Alloy on ops is not scraped: ops' own logs are not flooded by players
-        self.assertNotIn("10.1.2.10:12345", addresses(render("prod", "staging")["alloy"]))
+    def test_alloy_on_ops_scraped_once(self):
+        self.assertEqual(addresses(render("prod", "staging")["alloy"]).count("10.1.2.10:12345"), 1)
+        self.assertEqual(addresses(render("staging")["alloy"]), ["10.1.2.10:12345"])
+
+    def test_no_db_alloy_target_without_alloy(self):
+        t = rt.render_targets({"prod": {**rt.load_values("prod"), "live": True, "alloy": False}}, None)
+        self.assertEqual(t["alloy"], [])
 
     def test_ops_only_once_for_two_envs(self):
         self.assertEqual(addresses(render("prod", "staging")["node"]).count("10.1.2.10:9100"), 1)
@@ -103,7 +154,8 @@ class Cli(unittest.TestCase):
                            check=True)
             self.assertEqual(sorted(os.listdir(d)), sorted(f"{j}.json" for j in rt.JOBS))
             with open(os.path.join(d, "probes.json")) as f:
-                self.assertEqual(len(addresses(json.load(f))), 11)
+                # prod is not live yet: staging's one probe
+                self.assertEqual(addresses(json.load(f)), ["10.1.2.30:9182"])
 
     def test_unknown_env_fails(self):
         with tempfile.TemporaryDirectory() as d:

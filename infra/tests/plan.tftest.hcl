@@ -190,6 +190,12 @@ run "prod_enabled" {
     condition     = strcontains(module.cloud_init["app-staging"].user_data, "9182 10.98.0.0/16 ") && strcontains(module.cloud_init["app-prod"].user_data, "9082:9091 10.98.0.0/16 ") && !strcontains(module.cloud_init["app-staging"].user_data, "9182:9182")
     error_message = "ufw game port rules: expected 9182 on app-staging and 9082:9091 on app-prod"
   }
+  # Alloy's metrics (LogsDropped): reachable from Prometheus on every VM that runs
+  # Alloy (ops from its own bridge network), not on app-staging (no Alloy there)
+  assert {
+    condition     = strcontains(module.cloud_init["ops"].user_data, "12345 172.30.84.0/24 ") && strcontains(module.cloud_init["db-prod"].user_data, "12345 10.1.2.10 ") && strcontains(module.cloud_init["app-prod"].user_data, "12345 10.1.2.10 ") && !strcontains(module.cloud_init["app-staging"].user_data, "12345 ")
+    error_message = "ufw Alloy rules: expected 12345 from the ops bridge on ops and from 10.1.2.10 on db-prod and app-prod, none on app-staging"
+  }
   # deploy keys: one per environment, restricted to the ops address
   assert {
     condition = alltrue([for k, v in module.cloud_init :

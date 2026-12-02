@@ -71,12 +71,12 @@ case $vm in
     ip=10.1.2.21 data=1 app=0
     listen="0.0.0.0:22 [::]:22 $ip:5432 $ip:9100 $ip:9187 $ip:12345"
     lo="127.0.0.1:5432"
-    rules="22@$ops 5432@10.1.2.20 9100@$ops 9187@$ops" ;;
+    rules="22@$ops 5432@10.1.2.20 9100@$ops 9187@$ops 12345@$ops" ;;
   ops)
     ip=10.1.2.10 data=1 app=0
     listen="0.0.0.0:22 [::]:22 *:3000 *:3100 $ip:9100 $ip:8080 $ip:12345"
     lo="127.0.0.1:9090 127.0.0.1:9093 127.0.0.1:9096"
-    rules="22@$ops 22@$vpn 3000@$vpn 3100@10.1.2.0/24 9100@$bridge 8080@$bridge 3100@$bridge" ;;
+    rules="22@$ops 22@$vpn 3000@$vpn 3100@10.1.2.0/24 9100@$bridge 8080@$bridge 3100@$bridge 12345@$bridge" ;;
   *) echo "unknown VM $vm" >&2; exit 2 ;;
 esac
 

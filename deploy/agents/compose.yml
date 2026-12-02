@@ -21,8 +21,8 @@
 #   Host network: its HTTP server listens on the VM's internal address :12345,
 #   where Prometheus on ops scrapes Alloy's own metrics (its per-container rate
 #   limit drops a log flood before Loki, so only Alloy's counter shows the drop;
-#   ufw on the VM allows ops to 12345). On ops, its pushes to Loki on the same
-#   host arrive over loopback.
+#   ufw on the VM allows ops to 12345, on ops itself the ops bridge network).
+#   On ops, its pushes to Loki on the same host arrive over loopback.
 
 x-logging: &logging
   driver: json-file

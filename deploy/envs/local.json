@@ -17,5 +17,6 @@
     "alloy": "alloy:12345",
     "postgres": "postgres-exporter:9187",
     "loki": "loki:3100"
-  }
+  },
+  "live": true
 }

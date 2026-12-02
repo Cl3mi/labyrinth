@@ -10,5 +10,6 @@
   "management_api_url": "https://mgmt.dvl.spalx.dev",
   "backup_env": "staging",
   "cadvisor": false,
-  "alloy": false
+  "alloy": false,
+  "live": true
 }

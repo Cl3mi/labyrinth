@@ -42,10 +42,10 @@ case $NAME in
     rules="22@$ops 9182@$vpn 9182@$ops 9100@$ops 8899@$ops"
     users="tester deploy" swap=1 data=1 dirs="/srv/data/postgres:70:70:700" ;;
   db-prod)
-    rules="22@$ops 5432@10.1.2.20 9100@$ops 9187@$ops"
+    rules="22@$ops 5432@10.1.2.20 9100@$ops 9187@$ops 12345@$ops"
     users="tester deploy" swap=1 data=1 dirs="/srv/data/postgres:70:70:700" ;;
   ops)
-    rules="22@$ops 22@$vpn 3000@$vpn 3100@10.1.2.0/24 9100@172.30.84.0/24 8080@172.30.84.0/24 3100@172.30.84.0/24"
+    rules="22@$ops 22@$vpn 3000@$vpn 3100@10.1.2.0/24 9100@172.30.84.0/24 8080@172.30.84.0/24 3100@172.30.84.0/24 12345@172.30.84.0/24"
     users="tester deploy runner" swap=1 data=1
     dirs="/srv/data/prometheus:65534:65534:755 /srv/data/prometheus-targets:deploy:deploy:755 /srv/data/alertmanager:65534:65534:755 /srv/data/alertmanager-secret:deploy:deploy:700 /srv/data/loki:10001:10001:755 /srv/data/grafana:472:472:755" ;;
   *) echo "unknown VM $NAME" >&2; exit 2 ;;
@@ -109,9 +109,14 @@ expect "ufw default incoming" "deny (incoming)" "$(grep -o 'deny (incoming)' <<<
 actual_rules=$(vm "sudo ufw show added" | sed -n 's/^ufw allow from \([^ ]*\) to any port \([^ ]*\) proto tcp.*/\2@\1/p' | sorted)
 expect "ufw rules (port@source)" "$(sorted <<<"$rules")" "$actual_rules"
 expect "ufw rule count" "$(wc -w <<<"$rules")" "$(vm "sudo ufw show added" | grep -c '^ufw ')"
-case $NAME in ops | db-prod)
-  expect "no ufw rule for 12345 (Alloy) on $NAME" "" "$(tr ' ' '\n' <<<"$actual_rules" | grep '^12345@' || true)" ;;
+# Alloy's metrics (12345): Prometheus on ops scrapes Alloy on every VM that runs
+# it, from 10.1.2.10, on ops itself from the ops bridge; app-staging runs no Alloy
+case $NAME in
+  ops) want12345="12345@172.30.84.0/24" ;;
+  db-prod | app-prod) want12345="12345@$ops" ;;
+  *) want12345="" ;;
 esac
+expect "ufw rule for 12345 (Alloy) on $NAME" "$want12345" "$(tr ' ' '\n' <<<"$actual_rules" | grep '^12345@' || true)"
 
 # Docker (on data roles it may start only after the volume is mounted)
 for _ in $(seq 1 24); do

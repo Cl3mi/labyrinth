@@ -91,6 +91,7 @@ locals {
       { port = "9100", from = local.ops_bridge, why = "node-exporter for Prometheus (ops bridge)" },
       { port = "8080", from = local.ops_bridge, why = "cAdvisor for Prometheus (ops bridge)" },
       { port = "3100", from = local.ops_bridge, why = "Loki for Prometheus and Grafana (ops bridge)" },
+      { port = "12345", from = local.ops_bridge, why = "Alloy metrics for Prometheus (ops bridge)" },
     ] : [],
     var.template == "app" ? concat(
       [
@@ -102,11 +103,15 @@ locals {
       try(local.envs.cadvisor, false) ? [{ port = "8080", from = local.ops_ip, why = "cAdvisor for Prometheus" }] : [],
       try(local.envs.alloy, false) ? [{ port = "12345", from = local.ops_ip, why = "Alloy metrics for Prometheus" }] : [],
     ) : [],
-    var.template == "db" ? [
-      { port = "5432", from = local.db_client, why = "Postgres from the app host" },
-      { port = "9100", from = local.ops_ip, why = "node-exporter for Prometheus" },
-      { port = "9187", from = local.ops_ip, why = "postgres-exporter for Prometheus" },
-    ] : [],
+    var.template == "db" ? concat(
+      [
+        { port = "5432", from = local.db_client, why = "Postgres from the app host" },
+        { port = "9100", from = local.ops_ip, why = "node-exporter for Prometheus" },
+        { port = "9187", from = local.ops_ip, why = "postgres-exporter for Prometheus" },
+      ],
+      # deploy.sh runs Alloy on the database VM where the environment has "alloy"
+      try(local.envs.alloy, false) ? [{ port = "12345", from = local.ops_ip, why = "Alloy metrics for Prometheus" }] : [],
+    ) : [],
   )
 
   # Directories outside the data volume: path, owner, mode.

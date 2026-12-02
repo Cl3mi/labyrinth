@@ -120,10 +120,10 @@ checksum-verified, but registration needs a one-time code from GitHub):
   | VM | Allowed inbound (tcp) |
   |---|---|
   | all | 22 from 10.1.2.10 (ops) |
-  | ops | 22, 3000 from 10.98.0.0/16; 3100 from 10.1.2.0/24; 9100, 8080, 3100 from the ops bridge 172.30.84.0/24 |
+  | ops | 22, 3000 from 10.98.0.0/16; 3100 from 10.1.2.0/24; 9100, 8080, 3100, 12345 from the ops bridge 172.30.84.0/24 |
   | app-prod | 9082–9091 from 10.98.0.0/16 and from 10.1.2.10 (probes); 9100, 8080, 8899, 12345 from 10.1.2.10 |
   | app-staging | 9182 from 10.98.0.0/16 and from 10.1.2.10; 9100, 8899 from 10.1.2.10 |
-  | db-prod | 5432 from 10.1.2.20; 9100, 9187 from 10.1.2.10 |
+  | db-prod | 5432 from 10.1.2.20; 9100, 9187, 12345 from 10.1.2.10 |
 
   The game ports and the exporter ports follow `deploy/envs/<env>.json`
   (`base_port`, `instance_count`, `cadvisor`, `alloy`).

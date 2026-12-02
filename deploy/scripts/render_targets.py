@@ -7,6 +7,11 @@ Reads deploy/envs/<env>.json and writes one <job>.json per job into <out dir>
 (atomically, mode 0644; nothing in it is secret). Prometheus re-reads the files
 on change, so a new environment or instance count needs no restart.
 
+An environment gets targets only when its "live" is true. Before its VMs exist
+every target would be down, and TargetDown, NoFreeInstance and the SLO burn
+alerts would page for an environment nobody can play on yet; prod stays
+"live": false until its first deploy has passed.
+
   probes    one target per game instance, <probe host>:<port>, labels env and
             instance=<instance_prefix>-N (the same instance label the
             lobby-exporter and the autoscaler metrics carry, so the SLI can join
@@ -15,9 +20,10 @@ on change, so a new environment or instance count needs no restart.
   node      node-exporter :9100 on every VM (app, db if it has its own, ops)
   cadvisor  cAdvisor :8080 where it runs ("cadvisor": true) and on ops
   traefik   Traefik metrics :8899 on the app VM
-  alloy     Alloy's own metrics :12345 on the app VM where it runs ("alloy":
-            true): its per-container rate limit drops a log flood before Loki,
-            so only Alloy's counter shows those drops (LogsDropped)
+  alloy     Alloy's own metrics :12345 on every VM that runs it: the app VM
+            and a database VM of its own where "alloy" is true, and ops. Its
+            per-container rate limit drops a log flood before Loki, so only
+            Alloy's counter shows those drops (LogsDropped)
   postgres  postgres-exporter :9187 on a database VM of its own (db-prod)
   loki      Loki :3100 on ops
 Exporter targets carry env and vm. The laptop runs everything in one Compose
@@ -46,6 +52,8 @@ def _group(address: str, **labels) -> dict:
 
 def _env_targets(env: str, v: dict) -> dict[str, list]:
     out = {job: [] for job in JOBS}
+    if v["live"] is not True:
+        return out
     probe_host = v.get("probe_host", v["internal_ip"])
     for n in range(1, v["instance_count"] + 1):
         out["probes"].append(_group(f"{probe_host}:{v['base_port'] + n - 1}", env=env,
@@ -67,6 +75,9 @@ def _env_targets(env: str, v: dict) -> dict[str, list]:
         # the database has a VM of its own: its node-exporter and postgres-exporter
         out["node"].append(_group(f"{db}:{PORTS['node']}", env=env, vm=db_vm))
         out["postgres"].append(_group(f"{db}:{PORTS['postgres']}", env=env, vm=db_vm))
+        if v.get("alloy"):
+            # deploy.sh runs Alloy on the database VM too where "alloy" is true
+            out["alloy"].append(_group(f"{db}:{PORTS['alloy']}", env=env, vm=db_vm))
     return out
 
 
@@ -77,7 +88,8 @@ def render_targets(envs: dict[str, dict], ops_ip: str | None) -> dict[str, list]
         for job, groups in _env_targets(env, values).items():
             out[job] += groups
     if ops_ip:
-        for job in ("node", "cadvisor", "loki"):
+        # ops runs node-exporter, cAdvisor, Alloy and Loki
+        for job in ("node", "cadvisor", "alloy", "loki"):
             out[job].append(_group(f"{ops_ip}:{PORTS[job]}", env="ops", vm="ops"))
     return out
 
