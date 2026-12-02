@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# tests/boot/assert_host.sh <role>: checks a VM booted by boot_local.sh over SSH
+# (as the test team user, with sudo). The expected values are written out here,
+# independently of infra/cloud-init, so a change there must be matched here:
+#   cloud-init finished without errors; users and groups; no password hash for
+#   any user; the effective sshd configuration; the ufw rule set (exactly); Docker
+#   running with the log options and live-restore; /srv/data mounted from the
+#   team02-data volume with the marker and the stack directories; swap; the
+#   unattended upgrades; age; the root-disk metrics timer; role extras (autoscaler
+#   directories, the runner on ops).
+# One line per check: "ok ..." or "FAIL ...: expected [...], actual [...]".
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+role=${1:?usage: assert_host.sh <role>}
+work="$REPO/tests/out/boot/$role"
+# shellcheck disable=SC1091
+source "$work/vm.env"
+fails=0
+
+vm() {
+  ssh -i "$KEY" -p "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+    -o LogLevel=ERROR -o ConnectTimeout=10 -o BatchMode=yes "$TEST_USER@127.0.0.1" "$@"
+}
+expect() {
+  if [ "$2" = "$3" ]; then
+    echo "ok   $1"
+  else
+    printf 'FAIL %s: expected [%s], actual [%s]\n' "$1" "$2" "$3"
+    fails=$((fails + 1))
+  fi
+}
+sorted() { tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//'; }
+
+ops=10.1.2.10 vpn=10.98.0.0/16
+case $NAME in
+  app-prod)
+    rules="22@$ops 9082:9091@$vpn 9082:9091@$ops 9100@$ops 8899@$ops 8080@$ops 12345@$ops"
+    users="tester deploy" swap=0 data=0 ;;
+  app-staging)
+    rules="22@$ops 9182@$vpn 9182@$ops 9100@$ops 8899@$ops"
+    users="tester deploy" swap=1 data=1 dirs="/srv/data/postgres:70:70:700" ;;
+  db-prod)
+    rules="22@$ops 5432@10.1.2.20 9100@$ops 9187@$ops"
+    users="tester deploy" swap=1 data=1 dirs="/srv/data/postgres:70:70:700" ;;
+  ops)
+    rules="22@$ops 22@$vpn 3000@$vpn 3100@10.1.2.0/24 9100@172.30.84.0/24 8080@172.30.84.0/24 3100@172.30.84.0/24"
+    users="tester deploy runner" swap=1 data=1
+    dirs="/srv/data/prometheus:65534:65534:755 /srv/data/prometheus-targets:deploy:deploy:755 /srv/data/alertmanager:65534:65534:755 /srv/data/alertmanager-secret:deploy:deploy:700 /srv/data/loki:10001:10001:755 /srv/data/grafana:472:472:755" ;;
+  *) echo "unknown VM $NAME" >&2; exit 2 ;;
+esac
+
+# cloud-init
+expect "cloud-init status" "status: done" "$(vm cloud-init status 2>&1 | head -1)"
+expect "hostname" "team02-$NAME" "$(vm hostname)"
+
+# users: team user with sudo, deploy with docker only, runner with neither
+human=$(vm "awk -F: '\$3 >= 1000 && \$3 < 60000 {print \$1}' /etc/passwd" | sorted)
+expect "login users (uid >= 1000)" "$(sorted <<<"$users")" "$human"
+expect "groups of tester" "sudo tester" "$(vm id -nG tester | sorted)"
+expect "groups of deploy" "deploy docker" "$(vm id -nG deploy | sorted)"
+if [ "$NAME" = ops ]; then
+  expect "groups of runner" "runner" "$(vm id -nG runner | sorted)"
+  expect "sudo rights of runner" "none" "$(vm "sudo -l -U runner | grep -q 'may run' && echo some || echo none")"
+fi
+expect "users with a password hash" "" "$(vm "sudo awk -F: '\$2 !~ /^[!*]/ {print \$1}' /etc/shadow" | sorted)"
+expect "deploy key options" 'from="10.1.2.10",no-agent-forwarding,no-port-forwarding,no-pty' \
+  "$(vm "sudo cut -d' ' -f1 /home/deploy/.ssh/authorized_keys" | sort -u | tr '\n' ' ' | sed 's/ $//')"
+
+# effective sshd configuration
+sshd=$(vm "sudo sshd -T")
+for kv in "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin no" \
+          "authenticationmethods publickey" "permitemptypasswords no" "x11forwarding no"; do
+  expect "sshd $kv" "$kv" "$(grep -i "^${kv%% *} " <<<"$sshd" || true)"
+done
+expect "sshd allowusers" "$(sorted <<<"$users")" "$(grep -i '^allowusers ' <<<"$sshd" | cut -d' ' -f2- | sorted)"
+
+# ufw: active, default deny inbound, exactly the expected rules (tcp)
+status=$(vm "sudo ufw status verbose")
+expect "ufw active" "Status: active" "$(grep '^Status:' <<<"$status")"
+expect "ufw default incoming" "deny (incoming)" "$(grep -o 'deny (incoming)' <<<"$status")"
+actual_rules=$(vm "sudo ufw show added" | sed -n 's/^ufw allow from \([^ ]*\) to any port \([^ ]*\) proto tcp.*/\2@\1/p' | sorted)
+expect "ufw rules (port@source)" "$(sorted <<<"$rules")" "$actual_rules"
+expect "ufw rule count" "$(wc -w <<<"$rules")" "$(vm "sudo ufw show added" | grep -c '^ufw ')"
+case $NAME in ops | db-prod)
+  expect "no ufw rule for 12345 (Alloy) on $NAME" "" "$(tr ' ' '\n' <<<"$actual_rules" | grep '^12345@' || true)" ;;
+esac
+
+# Docker (on data roles it may start only after the volume is mounted)
+for _ in $(seq 1 24); do
+  [ "$(vm systemctl is-active docker 2>/dev/null || true)" = active ] && break
+  sleep 5
+done
+expect "docker.service" "active" "$(vm systemctl is-active docker || true)"
+expect "docker major version" "29" "$(vm "sudo docker version -f '{{.Server.Version}}'" | cut -d. -f1)"
+expect "docker logging" "json-file map[max-file:3 max-size:10m tag:{{.Name}}]" \
+  "$(vm "sudo docker info -f '{{.LoggingDriver}}'") $(vm "sudo python3 -c 'import json; print(\"map[\" + \" \".join(f\"{k}:{v}\" for k, v in sorted(json.load(open(\"/etc/docker/daemon.json\"))[\"log-opts\"].items())) + \"]\")'")"
+expect "docker live-restore" "true" "$(vm "sudo docker info -f '{{.LiveRestoreEnabled}}'")"
+expect "docker compose plugin" "yes" "$(vm "docker compose version >/dev/null 2>&1 && echo yes || echo no")"
+
+# data volume
+if [ "$data" = 1 ]; then
+  expect "/srv/data source label" "team02-data ext4" "$(vm "findmnt -no SOURCE /srv/data | xargs -r sudo blkid -o value -s LABEL; findmnt -no FSTYPE /srv/data" | tr '\n' ' ' | sed 's/ $//')"
+  expect "/srv/data marker" ".team02-$NAME" "$(vm "ls -A /srv/data | grep '^\.team02-'" || true)"
+  expect "fstab entry" "LABEL=team02-data /srv/data ext4 defaults,nofail,x-systemd.device-timeout=10s 0 2" "$(vm "grep '^LABEL=team02-data' /etc/fstab")"
+  expect "docker drop-in" "/srv/data" "$(vm "systemctl show -p RequiresMountsFor --value docker")"
+  for d in $dirs; do
+    IFS=: read -r path owner group mode <<<"$d"
+    fmt='%u:%g %a'
+    case $owner in *[!0-9]*) fmt='%U:%G %a' ;; esac
+    expect "directory $path" "$owner:$group $mode" "$(vm "sudo stat -c '$fmt' $path 2>&1")"
+  done
+else
+  expect "/srv/data not a mount" "no" "$(vm "mountpoint -q /srv/data && echo yes || echo no")"
+fi
+
+# swap
+if [ "$swap" = 1 ]; then
+  expect "swap >= 1 GiB" "yes" "$(vm "awk '/SwapTotal/ {print (\$2 >= 1000000) ? \"yes\" : \"no\"}' /proc/meminfo")"
+else
+  expect "no swap" "0" "$(vm "awk '/SwapTotal/ {print \$2}' /proc/meminfo")"
+fi
+
+# unattended upgrades, age, root-disk metrics
+expect "unattended-upgrades" "1 1 enabled" \
+  "$(vm "apt-config dump APT::Periodic::Update-Package-Lists APT::Periodic::Unattended-Upgrade | grep -o '\"1\"' | tr -d '\"' | tr '\n' ' '; systemctl is-enabled unattended-upgrades")"
+expect "age installed" "yes" "$(vm "command -v age >/dev/null && echo yes || echo no")"
+expect "rootfs metrics timer" "active" "$(vm systemctl is-active labyrinth-rootfs-metrics.timer)"
+for _ in $(seq 1 12); do vm "test -s /var/lib/node_exporter/textfile/node_rootfs.prom" && break; sleep 5; done
+expect "rootfs metrics file" "node_rootfs_avail_bytes node_rootfs_size_bytes" \
+  "$(vm "grep -o '^node_rootfs_[a-z_]*' /var/lib/node_exporter/textfile/node_rootfs.prom" | sorted)"
+
+case $NAME in
+  app-*)
+    expect "autoscaler directories" "deploy deploy" "$(vm "stat -c %U /etc/labyrinth /opt/labyrinth/autoscaler" | tr '\n' ' ' | sed 's/ $//')" ;;
+  ops)
+    expect "runner version" "2.338.2" "$(vm "sudo cat /opt/actions-runner/.team02-version")"
+    expect "runner owner" "runner" "$(vm "stat -c %U /opt/actions-runner/config.sh")"
+    expect "runner not registered" "no" "$(vm "sudo test -e /opt/actions-runner/.runner && echo yes || echo no")" ;;
+esac
+
+[ "$fails" -eq 0 ] || { echo "assert_host $role: $fails check(s) failed"; exit 1; }
+echo "assert_host $role: all checks passed"

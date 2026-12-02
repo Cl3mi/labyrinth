@@ -28,6 +28,13 @@ AGE_IMAGE='labyrinth-age:1.3.2-r1'
 # k6 (>= 1.0: the stable k6/websockets module). Pin shared by the load tests under
 # loadtest/k6/.
 K6_IMAGE='grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7'
+# OpenTofu for infra/ (fmt, validate, test with the mock provider; the boot tests
+# render the cloud-init templates with it). infra/versions.tf requires >= 1.10.
+TOFU_IMAGE='ghcr.io/opentofu/opentofu:1.13.10@sha256:f89e790760542e8ca6c168301e7ab7fb0885ea9a4856fb810e75ee02b40ae727'
+# QEMU, qemu-img and cloud-localds for the boot tests: no official image, so a local
+# image from Debian packages, versions pinned in tests/lib/qemu.Dockerfile (the tag
+# names them; a change of the Dockerfile needs a new tag).
+QEMU_IMAGE='labyrinth-qemu:10.0.13-1'
 
 # Runs shellcheck with the given arguments.
 shellcheck() {
@@ -182,6 +189,79 @@ promtool() { _prom_tool "$PROMETHEUS_IMAGE" promtool "$@"; }
 
 # amtool <args...>: e.g. `amtool check-config <file>`.
 amtool() { _prom_tool "$ALERTMANAGER_IMAGE" amtool "$@"; }
+
+# tofu <args...>: OpenTofu (>= 1.10). A native tofu is used if there is one,
+# otherwise the pinned image. The container sees the repo read-write at its own path
+# (init writes .terraform/ and the lock file), shares the provider plugin cache in
+# ~/.cache/labyrinth/tofu-plugins and has network access, which `tofu init` needs
+# for the provider registry. Only credentials-free commands run locally (init
+# -backend=false, fmt, validate, test with the mock provider); nothing passes cloud
+# or S3 credentials into it.
+tofu() {
+  local local_bin cache="${XDG_CACHE_HOME:-$HOME/.cache}/labyrinth/tofu-plugins"
+  mkdir -p "$cache"
+  if local_bin=$(type -P tofu); then
+    TF_PLUGIN_CACHE_DIR=${TF_PLUGIN_CACHE_DIR:-$cache} "$local_bin" "$@"
+    return
+  fi
+  docker run --rm -i --name "s2t-tofu-$$-$RANDOM" \
+    --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+    -e HOME=/tmp -e TF_PLUGIN_CACHE_DIR=/plugin-cache -e TF_IN_AUTOMATION=1 -e CHECKPOINT_DISABLE=1 \
+    -v "$cache:/plugin-cache" \
+    -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT" -w "$PWD" \
+    "$TOFU_IMAGE" "$@"
+}
+
+_qemu_image() {
+  docker image inspect "$QEMU_IMAGE" >/dev/null 2>&1 \
+    || docker build -q -t "$QEMU_IMAGE" - <"$TOOLS_REPO_ROOT/tests/lib/qemu.Dockerfile" >/dev/null
+}
+
+# _qemu_run <docker run options...> -- <command...>: a tool from the QEMU image as
+# the calling user, the repo and ~/.cache/labyrinth (cloud images) at their own
+# paths.
+_qemu_run() {
+  local opts=() cache="${XDG_CACHE_HOME:-$HOME/.cache}/labyrinth"
+  while [ "$1" != -- ]; do opts+=("$1"); shift; done
+  shift
+  _qemu_image || return
+  mkdir -p "$cache"
+  docker run "${opts[@]}" --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges \
+    -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT" -v "$cache:$cache" -w "$PWD" \
+    "$QEMU_IMAGE" "$@"
+}
+
+# qemu-img <args...>, cloud-localds <args...>: native if installed, else the image.
+qemu-img() {
+  local local_bin
+  if local_bin=$(type -P qemu-img); then "$local_bin" "$@"; return; fi
+  _qemu_run --rm -i --name "s2t-qemu-img-$$-$RANDOM" --network none -- qemu-img "$@"
+}
+cloud-localds() {
+  local local_bin
+  if local_bin=$(type -P cloud-localds); then "$local_bin" "$@"; return; fi
+  _qemu_run --rm -i --name "s2t-localds-$$-$RANDOM" --network none -- cloud-localds "$@"
+}
+
+# qemu_vm_start <name> <pidfile> <qemu-system-x86_64 args...>: starts a VM in the
+# background. Native QEMU daemonizes with the pidfile; otherwise a detached
+# container named <name> runs it, with /dev/kvm and the host network (user-mode
+# networking: hostfwd ports bind on the host, the guest reaches the host's
+# loopback through its gateway address). qemu_vm_stop <name> <pidfile> ends it.
+qemu_vm_start() {
+  local name=$1 pidfile=$2 local_bin
+  shift 2
+  if local_bin=$(type -P qemu-system-x86_64); then
+    "$local_bin" -daemonize -pidfile "$pidfile" "$@"
+    return
+  fi
+  _qemu_run -d --name "$name" --network host --device /dev/kvm -- qemu-system-x86_64 "$@" >/dev/null
+}
+qemu_vm_stop() {
+  local name=$1 pidfile=$2
+  if [ -f "$pidfile" ]; then kill "$(cat "$pidfile")" 2>/dev/null || true; rm -f "$pidfile"; fi
+  docker rm -f "$name" >/dev/null 2>&1 || true
+}
 
 # k6 <args...>: Grafana k6 (>= 1.0). A native k6 is used if it is new enough, otherwise
 # the pinned image. The container shares the host network (127.0.0.1 ports of the

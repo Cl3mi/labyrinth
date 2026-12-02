@@ -1,0 +1,96 @@
+B-02: boot of the app profile (app-prod)
+========================================
+
+Criterion and negative control: evidence/INDEX.md, entry B-02.
+
+------------------------------------------------------------------------
+Run 2026-12-02T09:44:13Z .. 2026-12-02T09:45:18Z (B-02, RUN_ID 20261202T094255Z)
+Command:   tests/boot/boot_local.sh app && tests/boot/assert_host.sh app
+Criterion: assert_host.sh app passes
+Git:       3fa8d4a
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 9942 MiB available at the start
+
+  boot_local: app (app-prod) booting, 2048 MB, data disk 0, ssh 127.0.0.1:22201
+  boot_local: ssh up after 18 s
+  boot_local: cloud-init finished after 57 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data not a mount
+  ok   no swap
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   autoscaler directories
+  assert_host app: all checks passed
+  boot_local: app stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T09:59:42Z .. 2026-12-02T10:00:45Z (B-02, RUN_ID 20261202T095812Z)
+Command:   tests/boot/boot_local.sh app && tests/boot/assert_host.sh app
+Criterion: assert_host.sh app passes
+Git:       3fa8d4a + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8866 MiB available at the start
+
+  boot_local: app (app-prod) booting, 2048 MB, data disk 0, ssh 127.0.0.1:22201
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 56 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data not a mount
+  ok   no swap
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   autoscaler directories
+  assert_host app: all checks passed
+  boot_local: app stopped, disks removed
+
+Result: PASS

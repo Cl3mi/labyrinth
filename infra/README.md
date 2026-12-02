@@ -1,0 +1,126 @@
+# Stage 2 infrastructure (OpenTofu)
+
+Creates the Stage 2 part of the team's CloudStack project and nothing else:
+
+| File | What |
+|---|---|
+| `network.tf` | network `team02-s2` (10.1.2.0/24, gateway 10.1.2.1, offering `isolated-internet`) with its own source-NAT IP (`source_nat_ip = true`; output `public_ip`) |
+| `vms.tf` | `ops` 10.1.2.10, `app-staging` 10.1.2.30, and with `enable_prod = true` also `db-prod` 10.1.2.21 and `app-prod` 10.1.2.20; cloud-init from `cloud-init/` |
+| `volumes.tf` | data volumes: ops 20 GB (`d1.20`), app-staging and db-prod 10 GB (`d1.10`) |
+| `snapshots.tf` | daily volume snapshots of the two database volumes, 03:30 Vienna, 7 kept |
+| `firewall.tf`, `portforward.tf` | on the Stage 2 IP only, `managed = true`, source `10.98.0.0/16`: 9082–9091 → app-prod, 9182 → app-staging, 22 and 3000 → ops |
+| `backend.tf` | state in S3 `team02-tfstate/stufe2/terraform.tfstate` (lock file), encrypted by OpenTofu (state and plan) |
+
+Stage 1 (its VM, network, IP and rules) is not referenced anywhere. The
+identifiers that must never appear are listed in `../tools/stage1-ids.txt`;
+`tests/check.sh unit` fails if any of them shows up under `infra/` or `deploy/`.
+
+## Safety rails
+
+- `prevent_destroy` on the network and the data volumes.
+- Instances: `expunge = true`; a replacement destroys the old VM before creating
+  the new one (the RAM limit leaves no room for both).
+- **User data is immutable.** `terraform_data.user_data[<vm>]` holds the hash of
+  each VM's rendered cloud-init and replaces the VM when it changes; the instance
+  ignores in-place changes of `user_data` (they would stop and start the VM). A
+  changed template, team key or deploy key therefore shows up as a replacement in
+  the plan.
+- **Fail-closed data volume.** On VMs with a data volume Docker starts only once
+  `/srv/data` is mounted from the volume with the label `team02-data`
+  (`cloud-init/prepare-data.sh`, run and retried every 15 s by
+  `team02-data.service`; `docker.service` has `RequiresMountsFor=/srv/data` and
+  `ConditionPathIsMountPoint=/srv/data`). A blank disk is formatted only if it is
+  the single fixed disk without any signature; a volume with another VM's marker
+  is refused. After a VM replacement the volume is attached after the new VM has
+  booted; the retrying service picks it up and starts Docker.
+- **`scripts/plan_guard.sh`** refuses a plan that deletes or replaces anything
+  not named in `ALLOW_DELETE`, deletes a network or volume at all, updates or
+  replaces `app-prod`/`db-prod` without `ALLOW_PROD_VM`, contains an unexpected
+  resource type, or contains a Stage 1 identifier.
+- **`scripts/stage1_snapshot.sh <label>`** writes a read-only snapshot of Stage 1
+  (VM, firewall rules, port forwards) to the evidence folder; the snapshots before
+  and after an apply must be identical.
+
+## Apply (from a laptop on the VPN, or the pipeline)
+
+Credentials only in the environment: `CLOUDSTACK_API_URL`, `CLOUDSTACK_API_KEY`,
+`CLOUDSTACK_SECRET_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (S3 state)
+and `TF_VAR_state_passphrase` (state encryption, at least 16 characters).
+
+```bash
+tests/check.sh boot                                  # cloud-init boots locally (QEMU)
+cd infra
+tofu init
+../infra/scripts/stage1_snapshot.sh before
+tofu plan -out=tfplan                                # add -var enable_prod=true for prod
+../infra/scripts/plan_guard.sh tfplan                # exit 0 required
+tofu apply tfplan
+../infra/scripts/stage1_snapshot.sh after
+diff ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-before.json \
+     ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-after.json
+tofu output public_ip                                # -> deploy/envs/*.json public_ip
+```
+
+A deliberate VM replacement names the resource, e.g.
+`ALLOW_DELETE='cloudstack_instance.vm["app-staging"]' plan_guard.sh tfplan`; for a
+prod VM also `ALLOW_PROD_VM='cloudstack_instance.vm["app-prod"]'`.
+
+After the first apply of ops, register the runner by hand (it is installed and
+checksum-verified, but registration needs a one-time code from GitHub):
+`sudo -u runner /opt/actions-runner/config.sh --url ... --token ...`.
+
+## What cloud-init sets up (`cloud-init/`)
+
+`main.tf` is a module that renders one VM's cloud-config from `app.yaml.tftpl`,
+`db.yaml.tftpl` or `ops.yaml.tftpl`; the boot tests render it the same way.
+
+- Users: team users from `team-keys/` (sudo, key only), `deploy` (the
+  environment's key from `deploy-keys/`, restricted to ops; group `docker`, no
+  sudo), on ops `runner` (no Docker group, no sudo, no key). No password for
+  anyone, no default `ubuntu` user.
+- SSH: `sshd_config.d/10-team02.conf`: public keys only, no root login,
+  `AllowUsers` = team users + deploy (+ runner on ops).
+- Docker CE 29.x (apt pin) with the compose plugin; `daemon.json`: json-file logs
+  10 MB × 3 with `tag={{.Name}}` (Alloy labels log lines with it) and
+  `live-restore`.
+- ufw, default deny inbound (`setup.sh`, rules in `/etc/team02/ufw.rules`):
+
+  | VM | Allowed inbound (tcp) |
+  |---|---|
+  | all | 22 from 10.1.2.10 (ops) |
+  | ops | 22, 3000 from 10.98.0.0/16; 3100 from 10.1.2.0/24; 9100, 8080, 3100 from the ops bridge 172.30.84.0/24 |
+  | app-prod | 9082–9091 from 10.98.0.0/16 and from 10.1.2.10 (probes); 9100, 8080, 8899, 12345 from 10.1.2.10 |
+  | app-staging | 9182 from 10.98.0.0/16 and from 10.1.2.10; 9100, 8899 from 10.1.2.10 |
+  | db-prod | 5432 from 10.1.2.20; 9100, 9187 from 10.1.2.10 |
+
+  The game ports and the exporter ports follow `deploy/envs/<env>.json`
+  (`base_port`, `instance_count`, `cadvisor`, `alloy`).
+- 1 GB swap on ops, db-prod and app-staging (never on app-prod), unattended
+  security upgrades, `age`, Python 3.
+- The root-disk metrics timer (`deploy/agents/labyrinth-rootfs-metrics.*`) and
+  the textfile directory `/var/lib/node_exporter/textfile` (owned by deploy).
+- Directories: `/etc/labyrinth` and `/opt/labyrinth/autoscaler` on the app VMs
+  (filled by the deploy), `/home/deploy/labyrinth`; on the data volume the
+  directories the stacks bind-mount (`postgres`; on ops `prometheus`,
+  `prometheus-targets`, `alertmanager`, `alertmanager-secret`, `loki`,
+  `grafana`) with the owners the containers run as.
+- On ops the GitHub Actions runner 2.338.2 in `/opt/actions-runner`
+  (checksum-verified, not registered).
+
+Nothing secret is in the user data; `tests/plan.tftest.hcl` fails if it matches
+`password|secret|token|BEGIN .*PRIVATE KEY` (the directory name
+`alertmanager-secret` excepted).
+
+## Tests
+
+- `tests/check.sh unit`: `tofu fmt -check`, `tofu init -backend=false`,
+  `tofu validate`, `tofu test` (`tests/plan.tftest.hcl`, mock provider, no cloud
+  contact), the plan guard against `scripts/fixtures/*.json`
+  (`scripts/test_plan_guard.sh`), the snapshot normalisation
+  (`scripts/test_stage1_snapshot.sh`) and the Stage 1 identifier check.
+- `tests/check.sh boot`: boots each profile in QEMU and checks it
+  (`tests/boot/`), including the boot without data volume (F-10) and the staging
+  profile in 1 GB with a game (B-04). Run it before every apply.
+
+Versions: OpenTofu ≥ 1.10 (tests use 1.13.10), provider `cloudstack/cloudstack`
+0.7.0 (lock file committed).

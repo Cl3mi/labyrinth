@@ -565,3 +565,91 @@ then counts the stop as manual and the restart policy does not apply.
 - **Task:** 10, 18
 - **Evidence:** `2026-12-01_G-01.txt`, `2026-12-02_G-01.txt`
 - **Result (Task 10):** PASS (4 of 4): 0 Loki lines matching `Alice|Bob|10\.98\.`; negative control `docker logs`: 60–127 matching lines (detected).
+
+## Task 12: infrastructure as code, local boot tests
+
+The cloud-init of every Stage 2 VM is rendered by the same OpenTofu module the
+infrastructure uses (`infra/cloud-init`) and booted locally in QEMU/KVM from the
+pinned Ubuntu 24.04 cloud image (`tests/boot/boot_local.sh`), with throwaway test
+keys and a blank second disk as data volume. In QEMU's user-mode network the VM
+has its real internal address and the laptop appears to it as ops (10.1.2.10), so
+SSH and the ufw rules are exercised from the address they are written for (the
+ops VM itself sits in a 10.98.0.0/24 network, where the laptop appears as a VPN
+client). `tests/check.sh boot` runs all of them, one VM at a time.
+
+## B-01 / B-02 / B-03: boot of the ops, app and db profiles
+
+- **Goal:** 8
+- **Check:** `boot_local.sh ops|app|db`, then `tests/boot/assert_host.sh <role>`
+  over SSH: cloud-init finished without errors; users (team user with sudo,
+  `deploy` in the docker group only, `runner` on ops with neither); no password
+  hash for any user; deploy key restricted to `from="10.1.2.10"` without agent,
+  port forwarding and pty; effective sshd configuration (`sshd -T`: no password
+  or keyboard-interactive login, `PermitRootLogin no`, `AllowUsers` = team users +
+  deploy (+ runner)); ufw active, default deny inbound, exactly the expected rule
+  set per VM (no 12345 on ops and db-prod); Docker 29 running with json-file
+  `max-size 10m`, `max-file 3`, `tag={{.Name}}` and live-restore; `/srv/data`
+  mounted from the `team02-data` ext4 volume with the marker `.team02-<vm>`, the
+  fstab entry and the stack directories with their owners (ops, db); 1 GiB swap
+  (ops, db; none on app-prod); unattended upgrades on; age installed; the
+  root-disk metrics timer writes `node_rootfs_*`; the autoscaler directories (app);
+  the runner 2.338.2 unpacked and not registered (ops).
+- **Pass:** every check of `assert_host.sh` passes (B-01 ops, B-02 app, B-03 db).
+- **Negative control:** none separate; F-10 is the negative case of the data volume.
+- **Task:** 12
+- **Evidence:** `2026-12-02_B-01.txt`, `2026-12-02_B-02.txt`, `2026-12-02_B-03.txt`
+- **Result (Task 12):** PASS for all three in the final run (`tests/check.sh boot`,
+  RUN_ID 20261202T095812Z): cloud-init done after 80 s (ops, incl. the 228 MB
+  runner download), 56 s (app), 50 s (db), every `assert_host.sh` check passed.
+  One failed B-01 run at 09:42Z is kept: `boot_local.sh` was edited while the
+  level ran (bash read a half-written script), not a finding in the VM.
+
+## B-04: staging profile in a 1 GB VM
+
+- **Goal:** 11
+- **Check:** `boot_local.sh app-staging --memory 1024`, `assert_host.sh
+  app-staging`, then `tests/boot/staging_game.sh`: deploy/ and the game image
+  (`docker save | ssh deploy@… docker load`) as the deploy user, env file from
+  `render_env.py staging app|db` with throwaway passwords, the staging Postgres,
+  the migration job, Traefik + game-1 and node-exporter; the game registers in a
+  fake lobby on the laptop; one `protocol_smoke.py --game` through the forwarded
+  game port 9182.
+- **Pass:** after the game, with all services up: `MemAvailable` ≥ 100 MB and no
+  OOM kill in `dmesg`; the game finished.
+- **Negative control:** none (measurement).
+- **Task:** 12
+- **Evidence:** `2026-12-02_B-04.txt`
+- **Result (Task 12):** PASS at 10:07Z: game to `GAME_OVER` in 42.9 s (one row
+  `FINISHED` in the staging DB), fake lobby listed `Team02 Staging #1`;
+  MemTotal 961 MiB, **MemAvailable 409 MiB** with Postgres, Traefik, game-1 and
+  node-exporter up after the game (game-1 213 MiB of 300 MiB), swap used 24 MiB,
+  no OOM line in `dmesg`. The autoscaler (a host Python timer, deployed later) was
+  not running. One failed run at 09:48Z is kept: cloud-init stopped at the ufw
+  rule `9182:9182` (a one-port range ufw rejects), so the firewall, Docker and the
+  data volume were never set up; fixed (single port written as `9182`, a
+  `tofu test` assertion added) and `setup.sh` now enables ufw before adding rules,
+  so a failing rule leaves the VM closed, not open.
+
+## F-10: VM boot without data volume
+
+- **Goal:** 4
+- **Check:** `boot_local.sh db --no-data-disk`; 60 s after cloud-init finished:
+  `docker.service` inactive (its condition `/srv/data` is a mount point failed),
+  `/srv/data` not mounted, no `/srv/data/postgres`, no postgres process, the
+  Docker socket does not answer, `team02-data.service` still retrying. Then the
+  volume is hot-plugged (QEMU `device_add`, as CloudStack attaches a volume after a
+  replaced VM has booted).
+- **Pass:** without the volume Docker stays down and nothing of Postgres exists or
+  runs.
+- **Negative control:** with the volume, the retrying service formats and mounts it
+  and starts Docker within 120 s, and `assert_host.sh db` passes.
+- **Task:** 12
+- **Evidence:** `2026-12-02_F-10.txt`
+- **Result (Task 12):** PASS (2 of 2 runs): without the volume `docker.service`
+  inactive (condition failed), `/srv/data` not mounted, no Postgres directory or
+  process, the Docker socket refused, `team02-data.service` retrying with
+  "no data volume"; negative control: Docker started 16 s after the hot-plug,
+  `assert_host.sh db` passed. Found while building it: QEMU's 4 KiB floppy counted
+  as a second blank disk and the script refused to choose (fail-closed, but it
+  would never have formatted the real volume); removable disks and disks under
+  1 GiB are now ignored.

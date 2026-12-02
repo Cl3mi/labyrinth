@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Level unit: Maven build and tests, Python unit tests, alert rule tests and ops
-# configuration checks, shell lint.
+# configuration checks, shell lint, infrastructure (tofu fmt/validate/test with
+# the mock provider, plan guard fixtures, Stage 1 snapshot normalisation, no
+# Stage 1 identifier under infra/ or deploy/).
 # MANAGEMENT_API_URL points at a dead address so no test server registers in the
 # shared lobby.
 
@@ -30,7 +32,7 @@ unit_python() {
 unit_shellcheck() {
   cd "$REPO_ROOT" || return
   local files
-  mapfile -t files < <(find tests deploy tools -name '*.sh' -not -path 'tests/out/*' | sort)
+  mapfile -t files < <(find tests deploy tools infra -name '*.sh' -not -path '*/.terraform/*' -not -path 'tests/out/*' | sort)
   shellcheck -x "${files[@]}"
 }
 
@@ -51,6 +53,35 @@ unit_ops_configs() {
   python3 -m json.tool grafana/dashboards/slo.json >/dev/null
 }
 
+# OpenTofu: formatting, provider install without the state backend (no cloud or
+# S3 contact; the provider comes from the registry or the plugin cache), validate,
+# and the plan tests against the mock provider.
+unit_tofu() {
+  cd "$REPO_ROOT/infra" || return
+  tofu fmt -check -recursive -no-color
+  tofu init -backend=false -input=false -no-color >/dev/null
+  tofu validate -no-color
+  tofu test -no-color
+}
+
+unit_plan_guard() {
+  "$REPO_ROOT/infra/scripts/test_plan_guard.sh"
+}
+
+unit_stage1_snapshot() {
+  "$REPO_ROOT/infra/scripts/test_stage1_snapshot.sh"
+}
+
+# No Stage 2 file may reference Stage 1 (ids from tools/stage1-ids.txt).
+unit_stage1_ids() {
+  cd "$REPO_ROOT" || return
+  local pattern hits
+  pattern=$(awk '!/^#/ && NF >= 2 {print $2}' tools/stage1-ids.txt | paste -sd'|' | sed 's/\./\\./g')
+  [ -n "$pattern" ] || { echo "no identifiers in tools/stage1-ids.txt" >&2; return 1; }
+  hits=$(grep -rEl --exclude-dir=.terraform --exclude-dir=__pycache__ "$pattern" infra deploy || true)
+  expect_eq "files under infra/ and deploy/ with a Stage 1 identifier" "" "$hits"
+}
+
 level_unit() {
   check maven-contracts unit_maven_contracts
   check maven-management-client unit_maven_management_client
@@ -63,4 +94,8 @@ level_unit() {
   check alert-rules unit_alert_rules
   check ops-configs unit_ops_configs
   check shellcheck unit_shellcheck
+  check tofu unit_tofu
+  check plan-guard unit_plan_guard
+  check stage1-snapshot unit_stage1_snapshot
+  check stage1-id-check unit_stage1_ids
 }
