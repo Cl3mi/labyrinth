@@ -1,0 +1,245 @@
+RC-01: read-only recon of the Stage 1 VM (team02-game-01), one SSH connection
+
+Read only; nothing on the VM was changed. application.properties is readable only
+by the service user (permission denied for the login user), so its contents are
+not part of this record.
+
+Gate: how the Stage 1 autoscaler matches lobby entries (lines from the file below):
+    LOBBY_URL = "https://mgmt.dvl.spalx.dev/servers"
+    PUBLIC_HOST = "172.16.20.14"
+        prefix = f"ws://{PUBLIC_HOST}:"
+        if not uri.startswith(prefix):
+            continue
+It matches by URI only (prefix ws://172.16.20.14:), never by name. Stage 2
+entries carry ws://<Stage 2 public IP>:<port>, a separate source-NAT address, so
+the Stage 1 autoscaler can't match Team02 Prod #N, Team02 Staging #N or
+Team02 Local #N. Result: PASS.
+
+Egress from the Stage 1 network: ghcr.io, s3.cloud.dibse.at and ntfy.sh answer
+(HTTP status lines below; 405/501 are answers to a bare HEAD request).
+
+----- raw output -----
+
+===== date
+2026-12-02T23:36:10Z
+team02-game-01
+
+===== autoscaler
+#!/usr/bin/env python3
+"""Labyrinth-Autoscaler: haelt immer MIN_FREE leere Spielinstanzen bereit.
+
+Laeuft per systemd-Timer alle 30 s. Liest den Status der eigenen Instanzen
+aus der Lobby (mgmt.dvl.spalx.dev) und startet/stoppt labyrinth@N.
+Fehlende Instanzen werden in einem Lauf alle gestartet, ueberzaehlige
+(mind. IDLE_BEFORE_STOP leer) in einem Lauf alle gestoppt.
+Instanz N lauscht auf Port 8081+N.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+LOBBY_URL = "https://mgmt.dvl.spalx.dev/servers"
+PUBLIC_HOST = "172.16.20.14"
+BASE_PORT = 8081          # Instanz N -> Port 8081+N
+MAX_INSTANCES = 10        # Portbereich 8082-8091
+MIN_RUNNING = 2           # nie weniger als 2 Instanzen
+MIN_FREE = 2              # so viele leere Instanzen sollen bereitstehen
+IDLE_BEFORE_STOP = 300    # erst nach 5 min Leerlauf stoppen
+STATE_DIR = "/run/labyrinth-autoscaler"  # tmpfs: nach jedem Reboot leer
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def is_active(n):
+    r = subprocess.run(["systemctl", "is-active", "--quiet", f"labyrinth@{n}"])
+    return r.returncode == 0
+
+
+def systemctl(action, n):
+    log(f"{action} labyrinth@{n}")
+    subprocess.run(["systemctl", action, f"labyrinth@{n}"], check=False)
+
+
+def lobby_status():
+    """Port -> (status, Spieleranzahl) fuer unsere Instanzen."""
+    with urllib.request.urlopen(LOBBY_URL, timeout=5) as resp:
+        servers = json.load(resp)
+    result = {}
+    for s in servers:
+        uri = s.get("uri") or ""
+        prefix = f"ws://{PUBLIC_HOST}:"
+        if not uri.startswith(prefix):
+            continue
+        try:
+            port = int(uri[len(prefix):].split("/")[0])
+        except ValueError:
+            continue
+        result[port] = (s.get("status"), int(s.get("currentPlayerCount") or 0))
+    return result
+
+
+def idle_since(n, idle, now):
+    """Merkt sich, seit wann Instanz n leer ist."""
+    path = os.path.join(STATE_DIR, f"idle-{n}")
+    if not idle:
+        if os.path.exists(path):
+            os.remove(path)
+        return None
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(str(now))
+        return now
+    with open(path) as f:
+        return float(f.read().strip() or now)
+
+
+def main():
+    os.makedirs(STATE_DIR, exist_ok=True)
+    now = time.time()
+
+    try:
+        status = lobby_status()
+    except Exception as e:  # Lobby nicht erreichbar -> nichts veraendern
+        log(f"Lobby nicht erreichbar ({e}), keine Aenderung")
+        return 0
+
+    running = [n for n in range(1, MAX_INSTANCES + 1) if is_active(n)]
+    free = {}  # Instanz -> leer seit
+    for n in running:
+        st = status.get(BASE_PORT + n)
+        # Noch nicht in der Lobby (startet gerade) zaehlt als frei,
+        # damit nicht doppelt hochskaliert wird.
+        idle = st is None or (st[0] == "LOBBY" and st[1] == 0)
+        since = idle_since(n, idle, now)
+        if idle:
+            free[n] = since
+
+    busy = len(running) - len(free)
+    log(f"laufend={len(running)} frei={len(free)} belegt={busy}")
+
+    # Hochskalieren: fehlende freie Instanzen alle auf einmal starten,
+    # niedrigste Nummern zuerst
+    missing = max(MIN_FREE - len(free), MIN_RUNNING - len(running), 0)
+    if missing > 0:
+        stopped = [n for n in range(1, MAX_INSTANCES + 1) if n not in running]
+        for n in stopped[:missing]:
+            systemctl("start", n)
+        if len(stopped) < missing:
+            log("Maximum erreicht, nicht genug Instanzen zum Hochskalieren")
+        return 0
+
+    # Herunterskalieren: alle ueberzaehligen Instanzen, die lange genug leer
+    # sind, auf einmal stoppen, hoechste Nummern zuerst
+    surplus = min(len(free) - MIN_FREE, len(running) - MIN_RUNNING)
+    if surplus > 0:
+        long_idle = [n for n in sorted(free, reverse=True)
+                     if now - free[n] >= IDLE_BEFORE_STOP]
+        for n in long_idle[:surplus]:
+            systemctl("stop", n)
+            idle_since(n, False, now)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+
+===== units
+--- /etc/systemd/system/labyrinth-autoscaler.service
+[Unit]
+Description=Labyrinth Autoscaler (startet/stoppt labyrinth@N nach Bedarf)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/labyrinth-autoscaler.py
+--- /etc/systemd/system/labyrinth-autoscaler.timer
+[Unit]
+Description=Labyrinth Autoscaler alle 30 Sekunden
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=30
+AccuracySec=1
+
+[Install]
+WantedBy=timers.target
+--- /etc/systemd/system/labyrinth.service
+[Unit]
+Description=Labyrinth Game Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=labyrinth
+WorkingDirectory=/opt/labyrinth
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/labyrinth/labyrinth-server.jar
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+--- /etc/systemd/system/labyrinth@.service
+[Unit]
+Description=Labyrinth Game Server #%i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+SuccessExitStatus=143
+User=labyrinth
+WorkingDirectory=/opt/labyrinth
+ExecStart=/bin/sh -c 'exec /usr/bin/java -Xmx256m -jar /opt/labyrinth/labyrinth-server.jar --server.port=$((8081 + %i)) "--server.name=Team02 Cloud / Autoscale #%i"'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+--- /etc/systemd/system/labyrinth@.service.bak-2026-11-15
+[Unit]
+Description=Labyrinth Game Server #%i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=labyrinth
+WorkingDirectory=/opt/labyrinth
+ExecStart=/bin/sh -c 'exec /usr/bin/java -Xmx256m -jar /opt/labyrinth/labyrinth-server.jar --server.port=$((8081 + %i)) "--server.name=Team02 Cloud / Autoscale #%i"'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+
+===== application.properties
+
+===== ls opt
+total 73564
+-rw-r----- 1 labyrinth labyrinth      160 Nov  9 18:15 application.properties
+-rw-r--r-- 1 labyrinth labyrinth 25105727 Nov 22 17:34 labyrinth-server.jar
+-rw-r--r-- 1 labyrinth labyrinth 25105595 Nov  9 18:15 labyrinth-server.jar.bak
+-rw-r--r-- 1 labyrinth labyrinth 25105830 Nov 11 18:36 labyrinth-server.jar.bak-20261111
+
+===== authorized_keys
+--- /home/clemens/.ssh/authorized_keys
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICmjsftmzUHjjZut3bF6pU5JetZ2uCZY2bywdnCMhkAn clemi@archlinux
+
+===== os
+cat: /opt/labyrinth/application.properties: Permission denied
+Distributor ID:	Ubuntu
+Description:	Ubuntu 24.04.5 LTS
+Release:	24.04
+Codename:	noble
+               total        used        free      shared  buff/cache   available
+Mem:            3915         869        1687           1        1630        3046
+Swap:              0           0           0
+
+===== egress
+https://ghcr.io: HTTP/2 405 
+https://s3.cloud.dibse.at: HTTP/2 501 
+https://ntfy.sh: HTTP/2 200 

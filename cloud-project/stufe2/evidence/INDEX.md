@@ -785,3 +785,17 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
   10.1.0.158; firewall 22 and 8082–8091 from 10.98.0.0/16; port forwards 22 and
   8082–8091 to the VM. The first try listed nothing, because Stage 1 lives in the
   team project: the list calls now pass `projectid=-1`.
+
+## RC-01: the Stage 1 autoscaler can't take Stage 2 lobby entries
+
+- **Goal:** 1
+- **Check:** one read-only SSH connection to `team02-game-01`: autoscaler script,
+  systemd units, files in `/opt/labyrinth`, authorized keys, OS and memory, egress
+  to ghcr.io, the S3 endpoint and ntfy.sh. Quote the lines where the autoscaler
+  matches lobby entries.
+- **Pass:** it can't match `Team02 Prod #N`, `Team02 Staging #N` or `Team02 Local #N`.
+- **Evidence:** `2026-12-02_RC-01.txt`
+- **Result 2026-12-02:** PASS. The autoscaler keeps only entries whose URI starts
+  with `ws://172.16.20.14:` and ignores names; Stage 2 registers with its own public
+  IP. Egress to all three endpoints works; Ubuntu 24.04.5, 3.0 GB memory available.
+
