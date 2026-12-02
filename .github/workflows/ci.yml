@@ -1,46 +1,59 @@
 name: CI - Build, Test & Metrics
 
+# GitHub-hosted runners only. Every job runs the same commands as a laptop
+# (tests/check.sh and tests/lib/tools.sh), so a red run is reproduced locally with
+# the command from its log. CHECK_FILTER runs a named part of a level.
+
 on:
   push:
     branches:
       - main
+      - cloud-project
   pull_request:
     branches:
       - main
+      - cloud-project
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
-    name: Build & Test
+    name: Build & Test (unit level)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
 
       - name: Set up Java 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: '25'
 
       - name: Cache Maven repository
-        uses: actions/cache@v4
+        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-maven-
 
-      - name: Build and install Contracts module
-        run: mvn -B clean install
-        working-directory: Labyrinth.Contracts
+      - name: Python packages of the tests
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
 
-      - name: Build and install ManagementClient module
-        run: mvn -B clean install
-        working-directory: Labyrinth.ManagementClient
-
-      - name: Build and test Server module
-        run: mvn -B clean test
-        working-directory: Labyrinth.Server
+      # Contracts + ManagementClient install, Server tests with a dead lobby URL,
+      # every test_*.py, alert rules, ops configs, shellcheck, tofu, plan guard,
+      # compose config + audit, deploy dry run, workflow lint
+      - name: tests/check.sh unit
+        run: tests/check.sh unit
 
       - name: Build and test Client module with coverage
         run: mvn -B clean test jacoco:report
@@ -48,14 +61,14 @@ jobs:
 
       - name: Generate Client Coverage Summary
         run: |
-          echo "## Client Test Coverage Report" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## Client Test Coverage Report" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
 
           # Check if JaCoCo report exists
           if [ -f "Labyrinth.Client/target/site/jacoco/jacoco.csv" ]; then
             # Parse coverage from CSV
-            echo "| Package | Class Coverage | Line Coverage |" >> $GITHUB_STEP_SUMMARY
-            echo "|---------|----------------|---------------|" >> $GITHUB_STEP_SUMMARY
+            echo "| Package | Class Coverage | Line Coverage |" >> "$GITHUB_STEP_SUMMARY"
+            echo "|---------|----------------|---------------|" >> "$GITHUB_STEP_SUMMARY"
 
             # Skip header and summarize by package
             tail -n +2 Labyrinth.Client/target/site/jacoco/jacoco.csv | \
@@ -69,16 +82,16 @@ jobs:
                 line_cov = (covered_lines * 100) / (missed_lines + covered_lines);
                 printf "| Total | - | %.1f%% |\n", line_cov;
               }
-            }' >> $GITHUB_STEP_SUMMARY
+            }' >> "$GITHUB_STEP_SUMMARY"
 
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "Full report available in artifacts." >> $GITHUB_STEP_SUMMARY
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "Full report available in artifacts." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Coverage report not generated." >> $GITHUB_STEP_SUMMARY
+            echo "Coverage report not generated." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload Client Coverage Report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
           name: client-coverage-report
@@ -87,21 +100,21 @@ jobs:
 
       - name: Count Java lines of code
         run: |
-          echo "## Java Lines of Code" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## Java Lines of Code" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
 
           # Count lines per module
           for module in Labyrinth.Server Labyrinth.Client; do
             if [ -d "$module/src" ]; then
               lines=$(find "$module/src" -name "*.java" -exec cat {} + 2>/dev/null | wc -l)
-              echo "| $module | $lines |" >> $GITHUB_STEP_SUMMARY
+              echo "| $module | $lines |" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
 
           # Count total lines (Server + Client only)
           total=$(find Labyrinth.Server/src Labyrinth.Client/src -name "*.java" -exec cat {} + 2>/dev/null | wc -l)
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Total Java lines: $total**" >> $GITHUB_STEP_SUMMARY
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Total Java lines: $total**" >> "$GITHUB_STEP_SUMMARY"
 
           # Also print to console
           echo "========================================"
@@ -116,3 +129,125 @@ jobs:
           echo "----------------------------------------"
           printf "  %-25s %6d lines\n" "TOTAL:" "$total"
           echo "========================================"
+
+      - name: Upload check log
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: unit-check-log
+          path: tests/out/
+          retention-days: 7
+
+  lint:
+    name: Lint (Dockerfiles, shell, YAML, workflows, secrets, Stage 1 ids)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (full history for the secret scan)
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: hadolint
+        run: |
+          source tests/lib/tools.sh
+          hadolint Labyrinth.Server/Dockerfile
+          for f in tests/lib/*.Dockerfile; do hadolint "$f"; done
+
+      # stage1-id-check: no identifier from tools/stage1-ids.txt (Stage 1 VM,
+      # network, IP and rule ids) under infra/ or deploy/
+      - name: shellcheck, actionlint, yamllint, stage1-id-check
+        env:
+          CHECK_FILTER: '^(shellcheck|workflows|stage1-id-check)$'
+        run: tests/check.sh unit --only
+
+      - name: gitleaks (whole history)
+        run: |
+          source tests/lib/tools.sh
+          gitleaks git --no-banner --redact --exit-code 1 .
+
+  python-tests:
+    name: Python unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Python packages of the tests
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+      - name: every test_*.py, deploy dry run
+        env:
+          CHECK_FILTER: '^(python-.*|deploy-dry-run)$'
+        run: tests/check.sh unit --only
+
+  tofu:
+    name: OpenTofu (fmt, validate, test, plan guard)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: tofu fmt/validate/test (mock provider, no backend), guard fixtures, snapshot normalisation
+        env:
+          CHECK_FILTER: '^(tofu|plan-guard|prepare-data|stage1-snapshot)$'
+        run: tests/check.sh unit --only
+
+  promtool:
+    name: Alert rules and ops configs (promtool, amtool)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: promtool test rules, promtool check, amtool check-config
+        env:
+          CHECK_FILTER: '^(alert-rules|ops-configs)$'
+        run: tests/check.sh unit --only
+
+  compose:
+    name: Compose config and audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Python packages of the tests
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+      - name: docker compose config per environment + compose_audit.py
+        env:
+          CHECK_FILTER: '^compose$'
+        run: tests/check.sh unit --only
+
+  image:
+    name: Image (build, smoke, game, Trivy CRITICAL, DB roles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Python packages of the tests
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+      # build, hardening, protocol smoke (lobby, full game) against the image with
+      # the fake lobby and a throwaway Postgres, Trivy CRITICAL gate
+      - name: tests/check.sh image --only
+        run: tests/check.sh image --only
+      - name: tests/db/test_roles.sh
+        run: tests/db/test_roles.sh
+      - name: Upload check log
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: image-check-log
+          path: tests/out/
+          retention-days: 7

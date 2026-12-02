@@ -3,7 +3,8 @@
 #   docker compose --env-file <rendered app env> -f deploy/app/compose.yml \
 #     up -d traefik game-1 ... game-<INSTANCE_COUNT>
 #
-# The env file comes from deploy/scripts/render_env.py (role app). Only
+# The env file comes from deploy/scripts/render_env.py (role app; on a VM
+# deploy/scripts/deploy.sh renders it and starts the services by name). Only
 # game-1..INSTANCE_COUNT are ever started, always by name; the autoscaler starts
 # and stops them inside that range. Locally deploy/local/compose.override.yml is
 # added on top (see deploy/local/README.md).

@@ -26,7 +26,7 @@ identifiers that must never appear are listed in `../tools/stage1-ids.txt`;
   changed template, team key or deploy key therefore shows up as a replacement in
   the plan. **This includes every file embedded in the user data**:
   `cloud-init/*` (templates, `setup.sh`, `prepare-data.sh`, `install-units.sh`,
-  `install-runner.sh`), `deploy/agents/rootfs_metrics.sh` with its
+  `host-facts.sh`, `install-runner.sh`), `deploy/agents/rootfs_metrics.sh` with its
   `labyrinth-rootfs-metrics.service`/`.timer`, and the game ports and exporter
   flags in `deploy/envs/*.json`. Editing one of them replaces every VM that
   embeds it, db-prod and app-prod included; `plan_guard.sh` stops the prod part
@@ -36,16 +36,21 @@ identifiers that must never appear are listed in `../tools/stage1-ids.txt`;
   takes at most 32 KB of base64 user data; the plain ops cloud-config is about
   25 KB); cloud-init unpacks it.
 - **Deploy units through one root command.** `deploy` has no general sudo. It
-  may run exactly `sudo /usr/local/sbin/team02-install-units` without arguments
+  may run exactly `sudo /usr/local/sbin/team02-install-units` and
+  `sudo /usr/local/sbin/team02-host-facts`, both without arguments
   (`/etc/sudoers.d/team02-deploy`, checked with `visudo -c` at first boot). The
-  command (root-owned, 0755) copies `/opt/labyrinth/units/` (owned by deploy)
-  into a private directory without following links, refuses the whole run on any
+  installer (root-owned, 0755) has deploy itself pack `/opt/labyrinth/units/`
+  (owned by deploy) and unpacks it into a private directory without following
+  links (root never opens a path in deploy's directory), refuses the whole run on any
   symlink, non-regular file or name other than `labyrinth-<name>.service|timer`,
   installs the units root-owned into `/etc/systemd/system`, reloads systemd and
   enables and starts every installed timer. The deploy copies the backup, prune
   and autoscaler units there and calls it. (deploy is in the docker group, which
-  is root-equivalent anyway; the narrow rule keeps the sudo surface to one
-  reviewed script.)
+  is root-equivalent anyway; the narrow rule keeps the sudo surface to two
+  reviewed scripts.) `team02-host-facts` is read-only: it prints the effective
+  SSH configuration (`sshd -T`) and the ufw state and rules, which the
+  deploy's host audit (`tests/security/host_audit.sh`) compares with the
+  expected values.
 - **Fail-closed data volume.** On VMs with a data volume Docker starts only once
   `/srv/data` is mounted from the volume with the label `team02-data`
   (`cloud-init/prepare-data.sh`, run and retried every 15 s by
@@ -151,5 +156,6 @@ Nothing secret is in the user data; `tests/plan.tftest.hcl` fails if it matches
   profile in 1 GB with a game (B-04). Run it before every apply.
 
 Versions: OpenTofu ≥ 1.10 (tests use 1.13.10), provider `cloudstack/cloudstack`
-0.7.0 (lock file committed, with hashes for linux/amd64, darwin/amd64,
-darwin/arm64 and windows/amd64).
+0.7.0 (lock file committed, with the `zh:` hashes of every platform the
+provider release ships, so `tofu init` verifies the download on any team laptop
+and on the runner).

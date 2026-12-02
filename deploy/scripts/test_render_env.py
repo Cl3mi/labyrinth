@@ -24,10 +24,21 @@ def parse(text):
     return out
 
 
-def render(env, role, secrets, **overrides):
-    values = render_env.load_values(env)
-    values.update(overrides)
-    return parse(render_env.render_env(env, role, DIGEST, values, secrets))
+PUBLIC_IP = "192.0.2.7"
+
+
+def values(env, **overrides):
+    """The committed values, with an address for the network's public IP (the
+    committed placeholder is refused, see PublicIp)."""
+    v = render_env.load_values(env)
+    if env in ("staging", "prod"):
+        v["public_ip"] = PUBLIC_IP
+    v.update(overrides)
+    return v
+
+
+def render(env, role, secrets, vm=None, **overrides):
+    return parse(render_env.render_env(env, role, DIGEST, values(env, **overrides), secrets, vm))
 
 
 class AppRole(unittest.TestCase):
@@ -113,12 +124,73 @@ class OtherRoles(unittest.TestCase):
 
     def test_unknown_role(self):
         with self.assertRaises(ValueError):
-            render_env.render_env("prod", "web", DIGEST, render_env.load_values("prod"), APP_SECRETS)
+            render_env.render_env("prod", "web", DIGEST, values("prod"), APP_SECRETS)
+
+
+class PublicIp(unittest.TestCase):
+    def test_committed_placeholder_refused_for_staging_and_prod(self):
+        for env in ("staging", "prod"):
+            with self.assertRaises(ValueError) as ctx:
+                render_env.render_env(env, "app", DIGEST, values(env, public_ip="s2-ip-unset"), APP_SECRETS)
+            self.assertIn("public_ip", str(ctx.exception))
+
+    def test_host_name_refused(self):
+        with self.assertRaises(ValueError):
+            render("prod", "app", APP_SECRETS, public_ip="games.example.org")
+
+    def test_ip_accepted(self):
+        self.assertEqual(render("prod", "app", APP_SECRETS)["SERVER_PUBLICHOST"], PUBLIC_IP)
+
+    def test_db_and_ops_roles_do_not_need_it(self):
+        v = values("prod", public_ip="s2-ip-unset")
+        render_env.render_env("prod", "db", DIGEST, v, DB_SECRETS)
+        render_env.render_env("prod", "agents", DIGEST, v, {}, "app")
+
+
+class AgentsAndMerging(unittest.TestCase):
+    def test_agents_per_vm(self):
+        self.assertEqual(render("prod", "agents", {}, vm="app"),
+                         {"VM_IP": "10.1.2.20", "ALLOY_ENV": "prod", "ALLOY_VM": "app-prod"})
+        self.assertEqual(render("prod", "agents", {}, vm="db"),
+                         {"VM_IP": "10.1.2.21", "ALLOY_ENV": "prod", "ALLOY_VM": "db-prod"})
+        # staging's database shares the app VM
+        self.assertEqual(render("staging", "agents", {}, vm="db"),
+                         {"VM_IP": "10.1.2.30", "ALLOY_ENV": "staging", "ALLOY_VM": "app-staging"})
+        self.assertEqual(render("ops", "agents", {}, vm="ops"),
+                         {"VM_IP": "10.1.2.10", "ALLOY_ENV": "ops", "ALLOY_VM": "ops"})
+
+    def test_agents_needs_vm(self):
+        with self.assertRaises(ValueError):
+            render("prod", "agents", {})
+
+    def test_staging_host_file_merges_roles(self):
+        env = render("staging", "app,db,agents", {**APP_SECRETS, **DB_SECRETS}, vm="app")
+        self.assertEqual(env["VM_IP"], "10.1.2.30")
+        self.assertTrue({"IMAGE", "DB_OWNER_PASSWORD", "ALLOY_VM"} <= set(env))
+        self.assertEqual(sum(1 for k in env if k == "VM_IP"), 1)
+
+    def test_conflicting_shared_key_refused(self):
+        # db-prod's VM_IP is not app-prod's: one file cannot hold both
+        with self.assertRaises(ValueError) as ctx:
+            render("prod", "app,db", {**APP_SECRETS, **DB_SECRETS})
+        self.assertIn("VM_IP", str(ctx.exception))
+
+    def test_ops_env_has_only_ops_roles(self):
+        self.assertEqual(set(render("ops", "ops,agents", OPS_SECRETS, vm="ops")),
+                         {"NTFY_TOPIC", "GRAFANA_ADMIN_USER", "GRAFANA_ADMIN_PASSWORD", "VM_IP", "ALLOY_ENV", "ALLOY_VM"})
+        with self.assertRaises(ValueError):
+            render("ops", "app", APP_SECRETS)
+
+    def test_cli_multi_role(self):
+        env = {**os.environ, **OPS_SECRETS}
+        out = subprocess.run([sys.executable, os.path.join(HERE, "render_env.py"), "ops", "ops,agents", "--vm", "ops"],
+                             env=env, capture_output=True, text=True, check=True).stdout
+        self.assertEqual(parse(out)["ALLOY_VM"], "ops")
 
 
 class Quoting(unittest.TestCase):
     def test_dollar_and_spaces_are_quoted_literally(self):
-        text = render_env.render_env("prod", "app", DIGEST, render_env.load_values("prod"),
+        text = render_env.render_env("prod", "app", DIGEST, values("prod"),
                                      {"DB_APP_PASSWORD": "a $b ${C} d"})
         self.assertIn("DB_APP_PASSWORD='a $b ${C} d'", text.splitlines())
         self.assertIn("SERVER_NAME_PREFIX='Team02 Prod'", text.splitlines())
@@ -126,13 +198,13 @@ class Quoting(unittest.TestCase):
     def test_values_that_cannot_be_quoted_are_refused(self):
         for bad in ("it's", "line\nbreak"):
             with self.assertRaises(ValueError):
-                render_env.render_env("prod", "app", DIGEST, render_env.load_values("prod"),
+                render_env.render_env("prod", "app", DIGEST, values("prod"),
                                       {"DB_APP_PASSWORD": bad})
 
     def test_digest_must_be_sha256(self):
         for bad in ("latest", "sha256:abc", "ghcr.io/x@sha256:" + "ab" * 32):
             with self.assertRaises(ValueError):
-                render_env.render_env("prod", "app", bad, render_env.load_values("prod"), APP_SECRETS)
+                render_env.render_env("prod", "app", bad, values("prod"), APP_SECRETS)
 
 
 class Cli(unittest.TestCase):

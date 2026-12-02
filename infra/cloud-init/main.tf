@@ -214,11 +214,14 @@ locals {
       # the deploy installs its systemd units (backups, autoscaler) with exactly
       # this one root command; setup.sh checks the sudoers file with visudo
       { path = "/usr/local/sbin/team02-install-units", permissions = "0755", owner = "root:root", content = file("${path.module}/install-units.sh") },
+      # the deploy's host audit reads the SSH policy and the ufw rules with this
+      # read-only command (both need root)
+      { path = "/usr/local/sbin/team02-host-facts", permissions = "0755", owner = "root:root", content = file("${path.module}/host-facts.sh") },
       {
         path        = "/etc/sudoers.d/team02-deploy"
         permissions = "0440"
         owner       = "root:root"
-        content     = "# deploy: only the unit installer, without arguments\ndeploy ALL=(root) NOPASSWD: /usr/local/sbin/team02-install-units \"\"\n"
+        content     = "# deploy: only the unit installer and the host facts, both without arguments\ndeploy ALL=(root) NOPASSWD: /usr/local/sbin/team02-install-units \"\", /usr/local/sbin/team02-host-facts \"\"\n"
       },
       # root filesystem metrics for node-exporter's textfile collector, the same
       # files as in deploy/agents (the deploy later copies the same script there)

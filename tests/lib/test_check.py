@@ -42,7 +42,8 @@ class Interrupt(unittest.TestCase):
     def interrupt(self, sig, fail):
         self.tmpdir = os.path.join(self.tmp, "tmpdir")
         os.makedirs(self.tmpdir)
-        env = {**os.environ, "TMPDIR": self.tmpdir, "CHECK_LEVELS_DIR": os.path.join(self.tmp, "levels"),
+        # a CHECK_FILTER of the calling run (CI runs this file under one) would skip the fake checks
+        env = {**{k: v for k, v in os.environ.items() if k != "CHECK_FILTER"}, "TMPDIR": self.tmpdir, "CHECK_LEVELS_DIR": os.path.join(self.tmp, "levels"),
                "MARK_DIR": self.tmp, "RUN_ID": self.run_id, "FAKE_FAIL": "1" if fail else "0"}
         proc = subprocess.Popen(["bash", CHECK, "unit", "--only"], env=env, start_new_session=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -81,6 +82,25 @@ class Interrupt(unittest.TestCase):
         rc, out = self.interrupt(signal.SIGTERM, fail=False)
         self.assertEqual(rc, 143, out)
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "teardown")), out)
+
+
+class Filter(unittest.TestCase):
+    def test_check_filter_runs_only_matching_checks(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.makedirs(os.path.join(tmp, "levels"))
+        with open(os.path.join(tmp, "levels", "unit.sh"), "w") as f:
+            f.write("ok_fn() { true; }\nbad_fn() { return 1; }\n"
+                    "level_unit() { check python-a ok_fn; check other-b bad_fn; check python-c ok_fn; }\n")
+        run_id = "selftest-filter-%d-%d" % (os.getpid(), time.monotonic_ns())
+        self.addCleanup(shutil.rmtree, os.path.join(REPO, "tests", "out", run_id), True)
+        env = {**os.environ, "CHECK_LEVELS_DIR": os.path.join(tmp, "levels"), "RUN_ID": run_id,
+               "CHECK_FILTER": "^python-"}
+        r = subprocess.run(["bash", CHECK, "unit", "--only"], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("PASS python-a", r.stdout)
+        self.assertIn("PASS python-c", r.stdout)
+        self.assertNotIn("other-b", r.stdout)
 
 
 if __name__ == "__main__":

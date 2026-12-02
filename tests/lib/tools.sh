@@ -10,6 +10,10 @@ TOOLS_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MAVEN_IMAGE='maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976'
 SHELLCHECK_IMAGE='koalaman/shellcheck:v0.10.0@sha256:2097951f02e735b613f4a34de20c40f937a6c8f18ecb170612c88c34517221fb'
 HADOLINT_IMAGE='hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d'
+# Workflow and YAML lint, secret scan (lint job of .github/workflows/ci.yml).
+ACTIONLINT_IMAGE='rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9'
+YAMLLINT_IMAGE='pipelinecomponents/yamllint:0.35.1@sha256:9715bee93f2da65cb69d54e9c39cd01fa057eb62c0a2b2d4ad0a3b31509bdcd9'
+GITLEAKS_IMAGE='zricethezav/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854'
 TRIVY_IMAGE='aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c'
 # Same pin as deploy/db/lib.sh (the backup scripts on the DB host use that one).
 AWS_CLI_IMAGE='amazon/aws-cli:2.42.0@sha256:a731f68fd7e3a3d084e5936b8213042fe4efc67d4ee89d6415f04d0e88036948'
@@ -60,6 +64,39 @@ hadolint() {
       -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" -w "$PWD" \
       "$HADOLINT_IMAGE" hadolint "$@"
   fi
+}
+
+# _lint_tool <image> <entrypoint> <args...>: a lint tool from its image, no network,
+# the repo read-only, current directory as working directory.
+_lint_tool() {
+  local image=$1 entry=$2
+  shift 2
+  docker run --rm -i --name "s2t-${entry##*/}-$$-$RANDOM" --network none \
+    --user "$(id -u):$(id -g)" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    -e HOME=/tmp -v "$TOOLS_REPO_ROOT:$TOOLS_REPO_ROOT:ro" -w "$PWD" \
+    --entrypoint "$entry" "$image" "$@"
+}
+
+# actionlint <args...>: GitHub workflow lint (the image brings shellcheck for run: steps).
+actionlint() {
+  local local_bin
+  if local_bin=$(type -P actionlint); then "$local_bin" "$@"; return; fi
+  _lint_tool "$ACTIONLINT_IMAGE" /usr/local/bin/actionlint "$@"
+}
+
+# yamllint <args...>
+yamllint() {
+  local local_bin
+  if local_bin=$(type -P yamllint); then "$local_bin" "$@"; return; fi
+  _lint_tool "$YAMLLINT_IMAGE" yamllint "$@"
+}
+
+# gitleaks <args...>: e.g. `gitleaks dir --no-banner .` (working tree) or
+# `gitleaks git --no-banner .` (history; needs the .git directory, read-only).
+gitleaks() {
+  local local_bin
+  if local_bin=$(type -P gitleaks); then "$local_bin" "$@"; return; fi
+  _lint_tool "$GITLEAKS_IMAGE" gitleaks "$@"
 }
 
 # Runs trivy with the given arguments. The vulnerability databases are cached in

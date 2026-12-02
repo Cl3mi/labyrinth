@@ -8,8 +8,12 @@
 # /etc/systemd/system, reloads systemd and enables and starts every installed
 # timer. The files are first copied without following links into a private
 # root-owned directory and checked there, so they cannot be swapped during the
-# checks.
+# checks. The copy is made by deploy (runuser), so root never opens a path in the
+# deploy-owned directory itself (a hardlink deploy planted to a file it cannot read
+# stays unreadable to the copy).
 set -euo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
 
 src=/opt/labyrinth/units
 dst=/etc/systemd/system
@@ -20,8 +24,9 @@ if [ ! -d "$src" ] || [ -L "$src" ]; then die "$src is not a directory"; fi
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-# -P: symlinks are copied as symlinks (and refused below), never followed
-cp -RP -- "$src"/. "$stage"/
+# deploy reads the directory (tar keeps symlinks as symlinks, refused below), root
+# unpacks into its private directory without taking deploy's ownership
+runuser -u deploy -- tar -C "$src" -cf - . | tar -C "$stage" -xf - --no-same-owner --no-same-permissions
 
 units=()
 timers=()

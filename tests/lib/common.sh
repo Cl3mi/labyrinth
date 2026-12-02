@@ -18,8 +18,11 @@ mkdir -p "$OUT_DIR"
 # prints "PASS|FAIL <name> <seconds>s" and appends its output to check.log.
 # errexit is set inside the subshell; the subshell must not be the left side of
 # `||` or `&&`, because bash then ignores errexit in it.
+# CHECK_FILTER (an extended regex): only checks whose name matches run, the others
+# are skipped silently (the CI jobs run named parts of a level this way).
 check() {
   local name=$1 fn=$2 start rc=0 tmp
+  if [ -n "${CHECK_FILTER:-}" ] && ! [[ $name =~ $CHECK_FILTER ]]; then return 0; fi
   tmp=$(mktemp)
   # shellcheck disable=SC2034 # read by check.sh's signal handler
   CHECK_TMP=$tmp CHECK_NAME=$name
@@ -47,3 +50,6 @@ expect_eq() {
     return 1
   fi
 }
+
+# shellcheck source-path=SCRIPTDIR source=test_envs.sh
+source "$REPO_ROOT/tests/lib/test_envs.sh"

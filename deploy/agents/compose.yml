@@ -1,4 +1,5 @@
-# Monitoring agents of one VM, env file from `render_env.py <env> app|db` (VM_IP):
+# Monitoring agents of one VM, env file from `render_env.py <env> <roles>,agents --vm app|db|ops`
+# (VM_IP, ALLOY_ENV, ALLOY_VM; deploy/scripts/deploy.sh renders it per VM):
 #
 #   docker compose --env-file .env -f agents/compose.yml up -d node-exporter           # every VM
 #   docker compose --env-file .env -f agents/compose.yml up -d node-exporter cadvisor alloy   # app-prod, ops

@@ -40,8 +40,12 @@ trap 'kill "$lobby_pid" 2>/dev/null || true; rm -f "$envfile"' EXIT
 # env file: render_env.py staging app + db, then the local-only changes: the image
 # by tag (a loaded image has no registry digest), the fake lobby, Alloy labels
 # (agents/compose.yml interpolates them even when Alloy is not started)
+# shellcheck source-path=SCRIPTDIR source=../lib/test_envs.sh
+source "$REPO/tests/lib/test_envs.sh"
+test_envs_dir "$work/envs"
 (
   umask 077
+  export DEPLOY_ENVS_DIR="$work/envs"
   export DB_APP_PASSWORD DB_OWNER_PASSWORD DB_MONITOR_PASSWORD S3_ACCESS_KEY=unused S3_SECRET_KEY=unused
   DB_APP_PASSWORD=$(secret) DB_OWNER_PASSWORD=$(secret) DB_MONITOR_PASSWORD=$(secret)
   {

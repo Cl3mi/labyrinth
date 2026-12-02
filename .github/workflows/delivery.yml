@@ -1,0 +1,197 @@
+name: Delivery
+
+# Build the game image once, deploy it by digest to staging, check staging, then
+# (after a required reviewer approves the production environment) to prod.
+# Deploy and verify jobs run on the team's self-hosted runner on the ops VM, only
+# for pushes to cloud-project and manual runs on cloud-project, never for pull
+# requests, and only once the repository variable DELIVERY_ENABLED is "true" (set
+# after the runner is registered and no Stage 2 instance can be mistaken for the
+# Stage 1 servers). They check out the pushed commit of cloud-project, never PR
+# code. Secrets: GitHub environment secrets of staging / production (see
+# deploy/README.md).
+
+on:
+  push:
+    branches:
+      - cloud-project
+    paths:
+      - 'Labyrinth.Server/**'
+      - 'Labyrinth.Contracts/**'
+      - 'Labyrinth.ManagementClient/**'
+      - 'deploy/app/**'
+      - 'deploy/db/**'
+      - 'deploy/agents/**'
+      - 'deploy/lib/**'
+      - 'deploy/scripts/**'
+      - 'deploy/envs/**'
+      - 'tests/security/host_audit.sh'
+      - 'tests/levels/remote.sh'
+      - '.github/workflows/delivery.yml'
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: 'Deploy this image digest (sha256:...) instead of building one (rollback)'
+        required: false
+        default: ''
+        type: string
+      no_drain:
+        description: 'Replace running games two at a time without waiting for them to end'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_REPO: ghcr.io/cl3mi/labyrinth-server
+
+jobs:
+  build:
+    name: Build, check and push the image
+    if: github.ref == 'refs/heads/cloud-project'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.result.outputs.digest }}
+    steps:
+      - name: Checkout
+        if: inputs.digest == ''
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      # the image that is pushed is the one the image level built and checked:
+      # smoke and a full game against fake lobby + Postgres, Trivy CRITICAL gate
+      - name: tests/check.sh image --only
+        if: inputs.digest == ''
+        run: |
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'PyYAML==6.0.2'
+          tests/check.sh image --only
+
+      - name: Log in to ghcr.io
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push and resolve the digest
+        id: result
+        env:
+          INPUT_DIGEST: ${{ inputs.digest }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_DIGEST" ]; then
+            [[ $INPUT_DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "digest must be sha256:<64 hex>" >&2; exit 1; }
+            docker manifest inspect "$IMAGE_REPO@$INPUT_DIGEST" >/dev/null
+            digest=$INPUT_DIGEST
+          else
+            docker tag labyrinth-server:dev "$IMAGE_REPO:$SHA"
+            docker push --quiet "$IMAGE_REPO:$SHA"
+            digest=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_REPO:$SHA" \
+              | sed -n "s|^$IMAGE_REPO@||p" | head -1)
+          fi
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest resolved" >&2; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+          echo "Image: \`$IMAGE_REPO@$digest\`" >>"$GITHUB_STEP_SUMMARY"
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    runs-on: [self-hosted, team02, ops]
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: deploy.sh staging
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          NO_DRAIN: ${{ inputs.no_drain && '--no-drain' || '' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+          DB_OWNER_PASSWORD: ${{ secrets.DB_OWNER_PASSWORD }}
+          DB_APP_PASSWORD: ${{ secrets.DB_APP_PASSWORD }}
+          DB_MONITOR_PASSWORD: ${{ secrets.DB_MONITOR_PASSWORD }}
+          S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
+          S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+        # deploy.sh ends with tests/security/host_audit.sh app-staging (D-03 included)
+        run: deploy/scripts/with_deploy_key.sh deploy/scripts/deploy.sh staging "$DIGEST" ${NO_DRAIN:+"$NO_DRAIN"}
+
+  verify-staging:
+    name: Verify staging
+    needs: [build, deploy-staging]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    runs-on: [self-hosted, team02, ops]
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      # smoke and a full game against 10.1.2.30:9182, WebSocket probe, lobby lists
+      # "Team02 Staging #1" with ws://<public ip>:9182
+      - name: tests/check.sh remote staging
+        run: tests/check.sh remote staging
+
+  deploy-prod:
+    name: Deploy to production
+    needs: [build, verify-staging]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    runs-on: [self-hosted, team02, ops]
+    # required reviewers on this environment (repository settings)
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: deploy.sh prod
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          NO_DRAIN: ${{ inputs.no_drain && '--no-drain' || '' }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+          DB_OWNER_PASSWORD: ${{ secrets.DB_OWNER_PASSWORD }}
+          DB_APP_PASSWORD: ${{ secrets.DB_APP_PASSWORD }}
+          DB_MONITOR_PASSWORD: ${{ secrets.DB_MONITOR_PASSWORD }}
+          S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
+          S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+        # deploy.sh ends with tests/security/host_audit.sh db-prod and app-prod
+        run: deploy/scripts/with_deploy_key.sh deploy/scripts/deploy.sh prod "$DIGEST" ${NO_DRAIN:+"$NO_DRAIN"}
+
+  verify-prod:
+    name: Verify production
+    needs: [build, deploy-prod]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    runs-on: [self-hosted, team02, ops]
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      # smoke (no game: real players may be on prod), probe, lobby entries
+      - name: tests/check.sh remote prod
+        run: tests/check.sh remote prod

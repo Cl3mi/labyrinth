@@ -86,6 +86,49 @@ unit_stage1_ids() {
   expect_eq "files under infra/ and deploy/ with a Stage 1 identifier" "" "$hits"
 }
 
+# Compose: each VM's files with the env file deploy.sh renders for it (secrets
+# replaced by placeholders, the test public address), `docker compose config`,
+# then compose_audit.py on the same file sets. No container is started.
+unit_compose() {
+  local dir d vm roles e v files f args
+  d="sha256:$(printf '%064d' 0)"
+  dir=$(mktemp -d)
+  # shellcheck disable=SC2064 # expand now
+  trap "rm -rf '$dir'" RETURN
+  test_envs_dir "$dir/envs"
+  export DEPLOY_ENVS_DIR="$dir/envs"
+  export DB_OWNER_PASSWORD=x DB_APP_PASSWORD=x DB_MONITOR_PASSWORD=x S3_ACCESS_KEY=x S3_SECRET_KEY=x
+  export NTFY_TOPIC=x GRAFANA_ADMIN_USER=u GRAFANA_ADMIN_PASSWORD=x
+  cd "$REPO_ROOT/deploy" || return
+  for vm in app-staging:staging:app,db,agents:app:"app/compose.yml db/compose.yml db/compose.staging.yml" \
+            app-prod:prod:app,agents:app:"app/compose.yml" \
+            db-prod:prod:db,agents:db:"db/compose.yml" \
+            ops:ops:ops,agents:ops:"ops/compose.yml"; do
+    IFS=: read -r vm e roles v files <<<"$vm"
+    python3 scripts/render_env.py "$e" "$roles" --vm "$v" --digest "$d" >"$dir/$vm.env"
+    args=()
+    for f in $files; do args+=(-f "$f"); done
+    docker compose -p "s2t-cfg-$vm" --env-file "$dir/$vm.env" "${args[@]}" config -q
+    docker compose -p "s2t-cfg-$vm" --env-file "$dir/$vm.env" -f agents/compose.yml config -q
+    # shellcheck disable=SC2086 # a list of files
+    python3 "$REPO_ROOT/tests/security/compose_audit.py" $files
+    echo "compose $vm ok ($files + agents/compose.yml)"
+  done
+  python3 "$REPO_ROOT/tests/security/compose_audit.py" agents/compose.yml
+}
+
+unit_deploy_dry_run() {
+  "$REPO_ROOT/deploy/scripts/test_deploy.sh"
+}
+
+# GitHub workflows and Dependabot: actionlint (runner labels in
+# .github/actionlint.yaml) and yamllint (.github/yamllint.yml).
+unit_workflows() {
+  cd "$REPO_ROOT" || return
+  actionlint -color=false
+  yamllint -c .github/yamllint.yml .github
+}
+
 level_unit() {
   check maven-contracts unit_maven_contracts
   check maven-management-client unit_maven_management_client
@@ -103,4 +146,7 @@ level_unit() {
   check prepare-data unit_prepare_data
   check stage1-snapshot unit_stage1_snapshot
   check stage1-id-check unit_stage1_ids
+  check compose unit_compose
+  check deploy-dry-run unit_deploy_dry_run
+  check workflows unit_workflows
 }

@@ -91,6 +91,8 @@ config_json() {
 
 stack_config() {
   local e d="sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  test_envs_dir "$STACK_ENV_DIR/envs"
+  export DEPLOY_ENVS_DIR="$STACK_ENV_DIR/envs"
   for e in local staging prod; do
     DB_APP_PASSWORD=x python3 "$REPO_ROOT/deploy/scripts/render_env.py" "$e" app --digest "$d" >"$STACK_ENV_DIR/$e.cfg.env"
     DB_APP_PASSWORD=x DB_OWNER_PASSWORD=y DB_MONITOR_PASSWORD=z S3_ACCESS_KEY=a S3_SECRET_KEY=b \

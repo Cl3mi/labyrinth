@@ -9,6 +9,11 @@
 #        instead of a volume: nothing formatted, Docker down, disks unchanged
 #   B-04 app-staging in 1024 MB: staging stacks + one protocol_smoke game,
 #        MemAvailable >= 100 MB, no OOM kill (tests/boot/staging_game.sh)
+#   D-03 app-staging: deploy/scripts/deploy.sh twice (two digests, drain rollout)
+#        through a local registry and the fake lobby, host_audit.sh after each,
+#        its negative controls (extra listener, .env 0644, a stopped game
+#        container on another image) and the trap on SIGTERM
+#        (tests/boot/deploy_local.sh)
 # One VM at a time (laptop memory); each check removes its VM and disks. Every
 # check appends its run to cloud-project/stufe2/evidence/<date>_<id>.txt.
 # B-04 needs the game image labyrinth-server:dev (tests/check.sh image builds it).
@@ -177,6 +182,19 @@ boot_b04() {
     "tests/boot/boot_local.sh app-staging --memory 1024 && tests/boot/assert_host.sh app-staging && tests/boot/staging_game.sh" _b04
 }
 
+_d03() {
+  local rc=0
+  "$BOOT_DIR/boot_local.sh" app-staging || rc=$?
+  [ "$rc" -ne 0 ] || RUN_ID=$RUN_ID "$BOOT_DIR/deploy_local.sh" || rc=$?
+  "$BOOT_DIR/boot_local.sh" --stop app-staging
+  return "$rc"
+}
+boot_d03() {
+  _boot_evidence D-03 "deploy by digest with drain rollout and host audit (local VM)" \
+    "both deploys pass host_audit.sh (every game container, stopped ones included, on the deployed digest); the audit finds each negative control (extra listener, .env 0644, a stopped game-1 on another image than the deployed one); after SIGTERM no pause file and no rendered file is left" \
+    "tests/boot/boot_local.sh app-staging && tests/boot/deploy_local.sh" _d03
+}
+
 level_boot() {
   check boot-b01-ops boot_b01
   check boot-b02-app boot_b02
@@ -184,4 +202,5 @@ level_boot() {
   check boot-f10-no-data-disk boot_f10
   check boot-f10-foreign-disks boot_f10_foreign
   check boot-b04-staging-1g boot_b04
+  check boot-d03-deploy-staging boot_d03
 }

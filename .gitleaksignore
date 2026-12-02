@@ -1,0 +1,7 @@
+# Accepted gitleaks findings (fingerprint = commit:file:rule:line). Each is a
+# public example value, not a secret.
+# The WebSocket sample key from RFC 6455 ("the sample nonce", base64):
+71833f35b17bfdc1d3613840b4aeef9cc3ec1c9d:deploy/ops/blackbox/blackbox.yml:generic-api-key:20
+a5b5b1e005f1a5b825be8b537c0a5375bf0d8b2f:loadtest/smoke/test_protocol_smoke.py:generic-api-key:36
+# A made-up token in the log redaction test's fixtures (it must be redacted):
+b27023a49b910a58eaa5f046116ed00c346214a6:deploy/agents/alloy/test_redaction.sh:generic-api-key:29

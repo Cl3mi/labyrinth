@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/check.sh [unit|image|stack|full|faults|boot|remote <env>] [--only]
+# tests/check.sh [unit|image|stack|full|faults|boot|remote <env> [--public]] [--only]
 #
 # Runs LEVEL and every chained level below it (unit, image, stack, full, faults),
 # skipping levels without a file in tests/levels/. --only runs just LEVEL. Without
@@ -12,6 +12,8 @@
 # On Ctrl-C or SIGTERM the same happens (collector only if a check had failed),
 # then exit 130/143, so an interrupted run leaves no containers or env files.
 # CHECK_LEVELS_DIR replaces tests/levels (used by the check.sh self-test).
+# CHECK_FILTER=<extended regex> runs only the checks whose name matches (the CI
+# jobs run named parts of a level, e.g. CHECK_FILTER='^python-').
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -22,11 +24,12 @@ source "$HERE/lib/tools.sh"
 CHAIN=(unit image stack full faults)
 only=0
 level=""
-export REMOTE_ENV=""
+export REMOTE_ENV="" REMOTE_PUBLIC=0
 
 while [ $# -gt 0 ]; do
   case $1 in
     --only) only=1 ;;
+    --public) REMOTE_PUBLIC=1 ;;
     remote)
       REMOTE_ENV=${2:?usage: check.sh remote <env> [--only]}
       level=remote

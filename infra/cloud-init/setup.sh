@@ -30,7 +30,7 @@ if ! visudo -cqf /etc/sudoers.d/team02-deploy; then
   exit 1
 fi
 
-# 2. directories on the root disk
+# 3. directories on the root disk
 while read -r path owner mode; do
   case $path in '' | '#'*) continue ;; esac
   install -d -o "${owner%%:*}" -g "${owner##*:}" -m "$mode" "$path"
@@ -38,11 +38,11 @@ done </etc/team02/host-dirs
 # write_files created the parent directories of deploy's files as root
 chown -R deploy:deploy /home/deploy/labyrinth
 
-# 3. SSH policy from sshd_config.d (checked before the restart)
+# 4. SSH policy from sshd_config.d (checked before the restart)
 sshd -t
 systemctl restart ssh.service
 
-# 4. timers and services
+# 5. timers and services
 systemctl daemon-reload
 systemctl enable --now labyrinth-rootfs-metrics.timer
 if [ -f /etc/systemd/system/team02-data.service ]; then

@@ -469,6 +469,17 @@ then counts the stop as manual and the restart policy does not apply.
 - **Evidence:** `2026-12-02_F-07.txt`
 - **Result (Task 10):** PASS (4 of 4 level runs): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` at the sink (seen at the end of the window, ≈ 600 s after the injection; the alert needs 5 min). Negative control: N1 (connections check off, same spoofed lobby): game-1 not stopped because the busiest matching entry is the real `IN_GAME` one; game-2 (one open connection, lobby idle) was stopped in N1, which shows the connection check is what protects it; N2 (lobby also reports game-1 idle): game-1 stopped → detected. `rollout.py --dry-run`: with the rollout script.
 - **Result (fix round 1):** PASS (one run): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` received by the sink **342 s** after the injection (the time is now the sink's own log timestamp, not the time of the check after the 600 s window). Negative control: N1 game-1 not stopped (real `IN_GAME` entry), game-2 stopped; N2 game-1 stopped → detected.
+- **Rollout part (Task 13):** `deploy/scripts/test_rollout.py`
+  (`test_dry_run_ignores_spoofed_idle_duplicate`, level unit): `rollout.py --dry-run`
+  with game-1 in a game (2 open connections, real `IN_GAME` entry) plus an idle
+  duplicate (same name and URI, `LOBBY`, 0 players) and a foreign-URI entry with its
+  name: game-1 stays pending, nothing is recreated. A lobby entry alone never makes
+  an instance drainable (the connection count must be 0 too), the busiest matching
+  entry counts, and an unreachable lobby makes every instance wait for `max_wait`
+  (`test_lobby_idle_but_connected_not_drained`). On the boot VM
+  (`tests/boot/deploy_local.sh`, D-03 run) the same decision with real Traefik
+  metrics: with a connected client game-1 is not picked, without it it is.
+  **Result:** PASS (unit level; D-03 run below).
 
 ## F-08: hung container
 
@@ -680,3 +691,65 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   as a second blank disk and the script refused to choose (fail-closed, but it
   would never have formatted the real volume); removable disks and disks under
   1 GiB are now ignored.
+
+## Task 13: delivery pipeline
+
+The pipeline (`.github/workflows/delivery.yml`, `ops.yml`) deploys from the
+self-hosted runner on ops with `deploy/scripts/deploy.sh`. Locally it is proven
+against the boot VM (D-03 below); on staging and prod by C-02/C-03 (Tasks 17, 18).
+
+## D-03: every game container on the deployed digest
+
+- **Goal:** containers
+- **Check (local, Task 13):** `tests/boot/deploy_local.sh` on a fresh
+  `boot_local.sh app-staging` VM (level boot, `boot-d03-deploy-staging`): the real
+  cloud-init, deploy user, deploy key (from the ops address) and host-key check; the
+  game image comes from a throwaway registry on the laptop (reverse SSH forward of
+  the test user), the lobby is the fake lobby, the secrets are throwaways. Two
+  deploys, digest A then digest B (A plus a label): `deploy.sh staging <digest>`,
+  which ends with `tests/security/host_audit.sh app-staging`; between them
+  `rollout.py --dry-run` with and without a connected client; then the negative
+  controls and a SIGTERM during a third deploy.
+- **Pass:** both deploys exit 0 with the audit passing (listeners, `.env` 0600,
+  sshd, ufw, containers non-root with `cap_drop ALL`, no published port outside
+  127.0.0.1, every game container including stopped ones on the deployed digest,
+  data volume marker); after deploy A the fake lobby lists `Team02 Staging #1` with
+  `ws://127.0.0.1:9182` and `tests/check.sh remote staging` passes against the
+  forwarded port; after deploy B game-1 is a new container on B; the autoscaler
+  timer runs with the deployed configuration; after the SIGTERM neither the pause
+  file nor a rendered env file is left.
+- **Negative control:** each found by the audit: (N1) an extra listener on
+  `0.0.0.0:9999`; (N2) `.env` mode 0644; (N3) game-1 stopped and left on digest B
+  while A is the deployed digest (what a deploy without the recreate step would
+  leave).
+- **On staging (Task 17):** stop one game container, deploy without recreate:
+  found.
+- **Task:** 13, 17
+- **Evidence:** `2026-12-02_D-03.txt`
+- **Result (Task 13, local, RUN_ID 20261202T145519Z):** PASS: deploy A in 93 s
+  including the audit, fake lobby entry `Team02 Staging #1|ws://127.0.0.1:9182`,
+  `tests/check.sh remote staging` (probe, smoke, game, lobby) green, the autoscaler
+  pass wrote its metrics with the deployed configuration; `rollout.py --dry-run`
+  left game-1 pending with a connected client (2 connections) and picked it without;
+  deploy B recreated game-1 on B; negative controls N1 (0.0.0.0:9999), N2 (.env 644)
+  and N3 (stopped game-1 on B while A is deployed) each found; SIGTERM: exit 143, no
+  pause file, no rendered file. Earlier attempts on the same day (not in the file,
+  they ran before the check was wired into level boot) found two deploy bugs, fixed
+  before this run: the bundle kept the runner's umask 077 (Postgres could not read
+  `db/init`), and the audit's own parser dropped the host facts. They also found that
+  Traefik listens on all ten entry points (CHANGELOG).
+- **Boot level with this check:** B-01, B-02, B-03, F-10 (both cases), B-04 PASS in
+  the same run (cloud-init with `team02-host-facts` and the hardened installer).
+
+## C-01: CI green
+
+- **Goal:** 7
+- **Check:** the CI run of the pull request `stufe2` → `cloud-project`
+  (`.github/workflows/ci.yml`: unit, lint, python-tests, tofu, promtool, compose,
+  image) and CodeQL.
+- **Pass:** every job green.
+- **Negative control:** a failing test blocks the run (shown locally by the
+  check.sh self-test; on GitHub with a deliberately failing commit on a branch).
+- **Task:** 13 (after the push, which needs the team's agreement)
+- **Evidence:** the CI run URL, `<date>_C-01.txt`
+- **Result:** open: not pushed yet.
