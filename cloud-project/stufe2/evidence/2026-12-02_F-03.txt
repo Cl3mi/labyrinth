@@ -110,3 +110,77 @@ OK game players=2 game_over=6.1s winner=smoke-20261202T031123Z-f03b-2 scripted_t
 End:     2026-12-02T03:33:15Z
 Verdict: PASS
 [03:33:33] container set changed: Alloy gets the new log directories
+
+------------------------------------------------------------------------
+Run 2026-12-02T04:29:46Z (F-03, RUN_ID 20261202T042848Z)
+Command:   tests/faults/db_down_at_start.sh
+Criterion: healthy < 15 s after the start, restart count unchanged for 60s, game playable; next game recorded once Postgres is back; negative control Flyway on: crash loop
+Git:       14e5a27 + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 9629 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+[04:29:46] Postgres stopped
+[04:30:02] game-1 healthy 15.44s after its start
+  FAIL  healthy < 15 s after the start with the DB down (15.44s)
+[04:31:02] after 60s: health healthy, restarts 0 -> 0
+  ok    no restart loop (restart count unchanged, still healthy)
+OK game players=2 game_over=9.6s winner=smoke-20261202T042848Z-f03-2 scripted_turns=5 ai_turns=3 total=9.6s
+  ok    game with the DB down: GAME_OVER
+  game-1 log:       8 ERROR 1 --- [Labyrinth.Server] [  game-recorder] l.server.persistence.JdbcGameRecorder    : Could not record snapshot b4205284-0143-4bd9-8e82-430e6c522ee1: Data
+  game-1 log:       1 WARN 1 --- [Labyrinth.Server] [   scheduling-1] l.s.messaging.ServerRegistrationService  : Server not registered yet, retrying...
+  game-1 log:       1 ERROR 1 --- [Labyrinth.Server] [onPool-worker-1] l.s.m.e.l.NextTreasureCardListener       : Error while sending NextTreasureCardEvent
+  game-1 log:       1 ERROR 1 --- [Labyrinth.Server] [           main] l.server.persistence.JdbcGameRecorder    : Could not look for running games of instance 'local-1': org.springfr
+  game-1 log:       1 ERROR 1 --- [Labyrinth.Server] [  game-recorder] l.server.persistence.JdbcGameRecorder    : Could not record game started b4205284-0143-4bd9-8e82-430e6c522ee1: 
+[04:31:13] Postgres back; game-1 not restarted (start time 2026-12-02T04:29:46.953265897Z)
+OK game players=2 game_over=6.1s winner=smoke-20261202T042848Z-f03b-2 scripted_turns=4 ai_turns=2 total=6.2s
+  ok    persistence resumes: next game GAME_OVER
+[04:31:35] next game recorded 1s after its GAME_OVER
+  ok    persistence resumes: next game FINISHED with 2 result rows
+
+[04:31:35] negative control: SPRING_FLYWAY_ENABLED=true with the DB down
+[04:32:36] after 60s: state running, health starting, restarts 4
+  ok    negative control detected: crash loop (restarts > 0 or not healthy)
+
+End:     2026-12-02T04:32:36Z
+Verdict: FAIL (failed: healthy < 15 s after the start with the DB down (15.44s))
+[04:32:51] container set changed: Alloy gets the new log directories
+stack kept: export STACK_ENV_DIR=/tmp/tmp.AgA0iOUQ8e
+
+------------------------------------------------------------------------
+Run 2026-12-02T04:46:43Z (F-03, RUN_ID 20261202T042848Z)
+Command:   tests/faults/db_down_at_start.sh
+Criterion: healthy < 15 s after the start, restart count unchanged for 60s, game playable; next game recorded once Postgres is back; negative control Flyway on: crash loop
+Git:       14e5a27 + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 9496 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+[04:46:43] Postgres stopped
+[04:46:58] informational, idle host: game-1 healthy 13.93s after its start (DB down)
+[04:47:38] game-1 healthy 6.97s after its start (DB down, k6 game on game-2)
+  ok    healthy < 15 s after the start with the DB down (6.97s)
+[04:48:38] after 60s: health healthy, restarts 0 -> 0
+  ok    no restart loop (restart count unchanged, still healthy)
+OK game players=2 game_over=6.3s winner=smoke-20261202T042848Z-f03-2 scripted_turns=4 ai_turns=2 total=6.4s
+  ok    game with the DB down: GAME_OVER
+  game-1 log:       5 ERROR 1 --- [Labyrinth.Server] [  game-recorder] l.server.persistence.JdbcGameRecorder    : Could not record snapshot 8c3bc461-6189-4479-b0a3-2da63fce034f: Data
+  game-1 log:       1 WARN 1 --- [Labyrinth.Server] [   scheduling-1] l.s.messaging.ServerRegistrationService  : Server not registered yet, retrying...
+  game-1 log:       1 ERROR 1 --- [Labyrinth.Server] [onPool-worker-1] l.s.m.e.l.NextTreasureCardListener       : Error while sending NextTreasureCardEvent
+  game-1 log:       1 ERROR 1 --- [Labyrinth.Server] [           main] l.server.persistence.JdbcGameRecorder    : Could not look for running games of instance 'local-1': org.springfr
+  game-1 log:       1 ERROR 1 --- [Labyrinth.Server] [  game-recorder] l.server.persistence.JdbcGameRecorder    : Could not record game started 8c3bc461-6189-4479-b0a3-2da63fce034f: 
+[04:48:46] Postgres back; game-1 not restarted (start time 2026-12-02T04:47:03.473390304Z)
+OK game players=2 game_over=9.1s winner=smoke-20261202T042848Z-f03b-2 scripted_turns=5 ai_turns=3 total=9.1s
+  ok    persistence resumes: next game GAME_OVER
+[04:49:11] next game recorded 0s after its GAME_OVER
+  ok    persistence resumes: next game FINISHED with 2 result rows
+
+[04:49:11] negative control: SPRING_FLYWAY_ENABLED=true with the DB down
+[04:50:12] after 60s: state running, health starting, restarts 4
+  ok    negative control detected: crash loop (restarts > 0 or not healthy)
+
+End:     2026-12-02T04:50:12Z
+Verdict: PASS
+[04:50:33] container set changed: Alloy gets the new log directories

@@ -16,7 +16,7 @@ service must have:
     host;
   - network_mode host only for the services that must be reachable from the
     network (they then sit behind ufw): traefik, node-exporter, cadvisor,
-    postgres (db host), postgres-exporter, loki, grafana; never
+    alloy, postgres (db host), postgres-exporter, loki, grafana; never
     service:<x> or container:<x> (another container's network, maybe the host's).
 Prints one line per problem; exit 0 = clean, 1 = problems, 2 = usage error.
 Variables (${...}) are not interpolated, so an address must be literal.
@@ -25,7 +25,7 @@ import sys
 
 import yaml
 
-HOST_NETWORK_ALLOWED = {"traefik", "node-exporter", "cadvisor", "postgres", "postgres-exporter", "loki", "grafana"}
+HOST_NETWORK_ALLOWED = {"traefik", "node-exporter", "cadvisor", "alloy", "postgres", "postgres-exporter", "loki", "grafana"}
 SOCKET_ALLOWED = {"cadvisor"}
 
 

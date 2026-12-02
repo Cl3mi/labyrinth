@@ -14,6 +14,12 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
+  # A critical alert (a game instance down) goes out 5 s after it fires instead
+  # of 30 s: with the rule's `for: 1m`, scrape and evaluation intervals it reaches
+  # the phone within 2 minutes. Same receiver, grouping and other timings.
+  routes:
+    - matchers: [severity = "critical"]
+      group_wait: 5s
 
 # a page for an environment suppresses the warnings it causes there
 inhibit_rules:

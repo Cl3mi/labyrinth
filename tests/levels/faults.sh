@@ -8,8 +8,9 @@
 # containers later, the ten-container memory check last (heaviest on the host).
 #
 # Durations as the fault catalogue fixes them (F-05 300 s flood, F-07 600 s
-# observation); shorter runs for a quick local loop: F05_SECONDS, F07_SECONDS,
-# F01_RUNS, F03_OBSERVE, M01_SECONDS (see each script).
+# observation); the level takes about 50 min, its budget is 60 min (it runs
+# before releases, not on every change). Shorter runs for a quick local loop:
+# F05_SECONDS, F07_SECONDS, F01_RUNS, F03_OBSERVE, M01_SECONDS (see each script).
 # Without level full before it (--only), it brings the stack up itself.
 # shellcheck source-path=SCRIPTDIR
 

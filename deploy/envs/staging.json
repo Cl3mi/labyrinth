@@ -9,5 +9,6 @@
   "db_host": "postgres",
   "management_api_url": "https://mgmt.dvl.spalx.dev",
   "backup_env": "staging",
-  "cadvisor": false
+  "cadvisor": false,
+  "alloy": false
 }

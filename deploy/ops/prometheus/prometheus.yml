@@ -75,5 +75,13 @@ scrape_configs:
         action: drop
   - job_name: traefik
     file_sd_configs: [{files: [/etc/prometheus-targets/traefik.json]}]
+  # alloy: only its drop counters. Its per-container rate limit drops a log flood
+  # on the VM, before Loki, so LogsDropped needs Alloy's own count.
+  - job_name: alloy
+    file_sd_configs: [{files: [/etc/prometheus-targets/alloy.json]}]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'loki_process_dropped_lines_total|loki_write_dropped_entries_total'
+        action: keep
   - job_name: postgres
     file_sd_configs: [{files: [/etc/prometheus-targets/postgres.json]}]

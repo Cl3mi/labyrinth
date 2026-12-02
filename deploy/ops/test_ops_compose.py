@@ -78,5 +78,26 @@ class OpsConfig(unittest.TestCase):
                 self.assertTrue(str(p).startswith("127.0.0.1:"), f"{name}: {p}")
 
 
+
+class AlertmanagerRouting(unittest.TestCase):
+    """amtool check-config (level unit) checks the syntax; this the timings."""
+
+    with open(os.path.join(HERE, "alertmanager", "alertmanager.yml")) as f:
+        CFG = yaml.safe_load(f)
+
+    def test_critical_alerts_go_out_after_5s_to_the_same_receiver(self):
+        route = self.CFG["route"]
+        crit = [r for r in route.get("routes", []) if r.get("matchers") == ['severity = "critical"']]
+        self.assertEqual(len(crit), 1, route.get("routes"))
+        self.assertEqual(crit[0]["group_wait"], "5s")
+        # inherits receiver, grouping, group_interval and repeat_interval
+        self.assertEqual(set(crit[0]), {"matchers", "group_wait"})
+
+    def test_default_timings_unchanged(self):
+        route = self.CFG["route"]
+        self.assertEqual((route["receiver"], route["group_wait"], route["group_interval"], route["repeat_interval"]),
+                         ("ntfy", "30s", "5m", "4h"))
+        self.assertEqual(route["group_by"], ["alertname", "env", "instance"])
+
 if __name__ == "__main__":
     unittest.main()

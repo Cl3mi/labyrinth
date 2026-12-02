@@ -181,3 +181,33 @@ tests:
       - {series: 'loki_discarded_samples_total{env="ops",instance="10.1.2.10:3100",reason="rate_limited"}', values: '0 50 50x20'}
     alert_rule_test:
       - {eval_time: 20m, alertname: LogsDropped, exp_alerts: []}
+  - name: LogsDropped fires when Alloy's rate limit drops lines on a VM
+    interval: 1m
+    input_series:
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",job="alloy",component_id="loki.process.docker",reason="ratelimit_drop_stage"}', values: '0 0 0 3000 9000 9000'}
+      # another drop reason (e.g. a drop stage on purpose) is not an incomplete log
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",job="alloy",component_id="loki.process.docker",reason="drop_stage"}', values: '0 10 20 30 40 50'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: LogsDropped, exp_alerts: []}
+      - eval_time: 5m
+        alertname: LogsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: LogsDropped prod}
+  - name: LogsDropped fires on Alloy's first burst, when Alloy creates the counter
+    interval: 1m
+    input_series:
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",job="alloy",reason="ratelimit_drop_stage"}', values: '_ _ _ 5000 5000 5000'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: LogsDropped, exp_alerts: []}
+      - eval_time: 4m
+        alertname: LogsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: LogsDropped prod}
+  - name: LogsDropped silent 10m after Alloy's last drop
+    interval: 1m
+    input_series:
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",reason="ratelimit_drop_stage"}', values: '0 5000 5000x20'}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: LogsDropped, exp_alerts: []}

@@ -37,7 +37,7 @@ class Config:
     min_running: int = 2
     max_instances: int = 10
     idle_before_stop: int = 300
-    unhealthy_before_restart: int = 60
+    unhealthy_before_restart: int = 30
 
 
 @dataclass
@@ -54,6 +54,12 @@ def is_free(i: Instance) -> bool:
     return i.lobby is None or i.lobby.status is None or (i.lobby.status == "LOBBY" and i.lobby.players == 0)
 
 
+# The timer fires every 30 s with up to 1 s jitter; a tick that comes a fraction
+# of a second early must not postpone a restart by a whole tick (30 s since the
+# first unhealthy sighting = the second tick after it).
+TICK_JITTER = 1.0
+
+
 def decide(instances, lobby_ok: bool, idle_since: dict, unhealthy_since: dict, now: float, cfg: Config) -> Actions:
     acts = Actions()
     insts = sorted((i for i in instances if i.n <= cfg.max_instances), key=lambda i: i.n)
@@ -65,7 +71,7 @@ def decide(instances, lobby_ok: bool, idle_since: dict, unhealthy_since: dict, n
     for i in insts:
         if i.running and i.health == "unhealthy":
             since = unhealthy_since.get(i.n)
-            if since is not None and now - since >= cfg.unhealthy_before_restart:
+            if since is not None and now - since >= cfg.unhealthy_before_restart - TICK_JITTER:
                 acts.restart.append(i.n)
 
     if not lobby_ok:
@@ -124,8 +130,17 @@ def parse_compose_ps(text: str) -> dict[int, tuple[bool, str | None]] | None:
         if not isinstance(row, dict):
             continue
         m = _SERVICE.match(str(row.get("Service", "")))
-        if m:
-            result[int(m.group(1))] = (row.get("State") == "running", row.get("Health") or None)
+        if not m:
+            continue
+        state = row.get("State")
+        if state == "paused":
+            # A paused container (`docker pause`, a frozen cgroup) serves nobody and
+            # its healthcheck cannot run, so Compose reports no health. It counts as
+            # running and unhealthy: the restart path heals it (`compose restart`
+            # works on a paused container), while `up -d` would fail on it.
+            result[int(m.group(1))] = (True, "unhealthy")
+        else:
+            result[int(m.group(1))] = (state == "running", row.get("Health") or None)
     return result
 
 
@@ -228,7 +243,7 @@ def main(argv=None, env=None, runner=None) -> int:
         min_free=int(env.get("MIN_FREE", 2)), min_running=int(env.get("MIN_RUNNING", 2)),
         max_instances=int(env.get("MAX_INSTANCES", 10)),
         idle_before_stop=int(env.get("IDLE_BEFORE_STOP", 300)),
-        unhealthy_before_restart=int(env.get("UNHEALTHY_BEFORE_RESTART", 60)))
+        unhealthy_before_restart=int(env.get("UNHEALTHY_BEFORE_RESTART", 30)))
     project = env.get("COMPOSE_PROJECT", "app")
     compose_dir = env.get("COMPOSE_DIR")
     base = ["-p", project] + (["--project-directory", compose_dir] if compose_dir else [])

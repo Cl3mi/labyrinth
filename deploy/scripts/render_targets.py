@@ -15,6 +15,9 @@ on change, so a new environment or instance count needs no restart.
   node      node-exporter :9100 on every VM (app, db if it has its own, ops)
   cadvisor  cAdvisor :8080 where it runs ("cadvisor": true) and on ops
   traefik   Traefik metrics :8899 on the app VM
+  alloy     Alloy's own metrics :12345 on the app VM where it runs ("alloy":
+            true): its per-container rate limit drops a log flood before Loki,
+            so only Alloy's counter shows those drops (LogsDropped)
   postgres  postgres-exporter :9187 on a database VM of its own (db-prod)
   loki      Loki :3100 on ops
 Exporter targets carry env and vm. The laptop runs everything in one Compose
@@ -28,8 +31,8 @@ import sys
 
 ENVS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "envs")
 OPS_IP = "10.1.2.10"
-JOBS = ("probes", "node", "cadvisor", "traefik", "postgres", "loki")
-PORTS = {"node": 9100, "cadvisor": 8080, "traefik": 8899, "postgres": 9187, "loki": 3100}
+JOBS = ("probes", "node", "cadvisor", "traefik", "alloy", "postgres", "loki")
+PORTS = {"node": 9100, "cadvisor": 8080, "traefik": 8899, "alloy": 12345, "postgres": 9187, "loki": 3100}
 
 
 def load_values(env: str) -> dict:
@@ -58,6 +61,8 @@ def _env_targets(env: str, v: dict) -> dict[str, list]:
     out["traefik"].append(_group(f"{app}:{PORTS['traefik']}", env=env, vm=app_vm))
     if v.get("cadvisor"):
         out["cadvisor"].append(_group(f"{app}:{PORTS['cadvisor']}", env=env, vm=app_vm))
+    if v.get("alloy"):
+        out["alloy"].append(_group(f"{app}:{PORTS['alloy']}", env=env, vm=app_vm))
     if db != app:
         # the database has a VM of its own: its node-exporter and postgres-exporter
         out["node"].append(_group(f"{db}:{PORTS['node']}", env=env, vm=db_vm))

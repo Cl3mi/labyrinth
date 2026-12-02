@@ -40,8 +40,6 @@ groups:
         annotations:
           summary: 'TargetDown {{ $labels.env }} {{ $labels.instance }}'
 
-      # cAdvisor has no restart counter; a restart changes the container's start
-      # time. instance = the container name.
       # postgres-exporter keeps answering while Postgres itself is down (up stays
       # 1, so TargetDown is silent); pg_up is the exporter's own login test. Games
       # go on without it, but no result is recorded and a crashed game cannot be
@@ -53,6 +51,8 @@ groups:
         annotations:
           summary: 'PostgresDown {{ $labels.env }} {{ $labels.instance }}'
 
+      # cAdvisor has no restart counter; a restart changes the container's start
+      # time. instance = the container name.
       - alert: ContainerRestarting
         expr: |
           max by (env, instance) (
@@ -82,15 +82,24 @@ groups:
         annotations:
           summary: 'LobbySpoofing {{ $labels.env }}'
 
-      # Loki refused log lines (rate limits): logs of that time are incomplete.
-      # Loki creates the counter on the first discard, so increase() misses that
-      # first burst; the second term fires on a series that appeared within the
-      # last 10 minutes with a value above 0.
+      # Log lines were dropped, so logs of that time are incomplete: Loki refused
+      # them (its rate limits), or Alloy's per-container rate limit dropped them on
+      # the VM before they reached Loki (a log flood; Loki then sees nothing). Loki
+      # and Alloy create their counters on the first drop, so increase() misses
+      # that first burst; the "unless ... offset 10m" terms fire on a series that
+      # appeared within the last 10 minutes with a value above 0.
       - alert: LogsDropped
         expr: |
           sum by (env) (increase(loki_discarded_samples_total[10m])) > 0
           or
           sum by (env) (loki_discarded_samples_total unless loki_discarded_samples_total offset 10m) > 0
+          or
+          sum by (env) (increase(loki_process_dropped_lines_total{reason="ratelimit_drop_stage"}[10m])) > 0
+          or
+          sum by (env) (
+            loki_process_dropped_lines_total{reason="ratelimit_drop_stage"}
+            unless loki_process_dropped_lines_total{reason="ratelimit_drop_stage"} offset 10m
+          ) > 0
         labels: {severity: warning}
         annotations:
           summary: 'LogsDropped {{ $labels.env }}'

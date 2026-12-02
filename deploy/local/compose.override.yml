@@ -118,10 +118,18 @@ services:
       - --store_container_labels=false
       - --disable_metrics=percpu,sched,tcp,udp,advtcp,process,hugetlb,referenced_memory,cpu_topology,resctrl,disk,diskIO,network
 
+  # Prometheus scrapes alloy:12345 (its drop counters) on the stack network
   alloy:
-    networks: !override [labyrinth]
+    network_mode: !reset null
+    networks: [labyrinth]
     environment:
       LOKI_URL: http://loki:3100/loki/api/v1/push
+    command: !override
+      - run
+      - --storage.path=/alloy-data
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --disable-reporting
+      - /etc/alloy/config.alloy
 
   postgres-exporter:
     network_mode: !reset null

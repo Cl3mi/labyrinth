@@ -17,7 +17,7 @@ MIN_AVAIL=${M01_MIN_AVAIL_MIB:-600}
 SAMPLER=""
 fault_cleanup() {
   [ -z "$SAMPLER" ] || kill "$SAMPLER" 2>/dev/null || true
-  jobs -p | xargs -r kill 2>/dev/null || true
+  k6_cleanup
 }
 avail_mib() { awk '/MemAvailable/ {printf "%d", $2 / 1024}' /proc/meminfo; }
 

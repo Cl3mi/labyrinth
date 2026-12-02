@@ -104,7 +104,7 @@ for t in json.load(sys.stdin)["data"]["activeTargets"]:
   [ -n "$FULL_TARGETS" ] && ! grep -qv ' up ' <<<"$FULL_TARGETS"
 }
 full_targets() {
-  local want="alertmanager blackbox cadvisor game_probe lobby loki node postgres prometheus traefik"
+  local want="alertmanager alloy blackbox cadvisor game_probe lobby loki node postgres prometheus traefik"
   wait_for 90 "every target up" _full_targets_up || { echo "$FULL_TARGETS" >&2; return 1; }
   echo "$FULL_TARGETS"
   expect_eq "scrape jobs" "$want" "$(awk '{print $1}' <<<"$FULL_TARGETS" | sort -u | xargs)"

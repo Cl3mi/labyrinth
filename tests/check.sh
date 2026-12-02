@@ -4,7 +4,8 @@
 # Runs LEVEL and every chained level below it (unit, image, stack, full, faults),
 # skipping levels without a file in tests/levels/. --only runs just LEVEL. Without
 # LEVEL it runs up to the highest chained level that exists. boot and remote <env>
-# are outside the chain and run only when named.
+# are outside the chain and run only when named. Budgets: unit 4, image 5, stack 8,
+# full 10, faults 60, boot 20, remote 3 minutes (over budget is a finding).
 # Output: PASS|FAIL <name> <seconds>s per check; full log in tests/out/<RUN_ID>/check.log.
 # On a failure tests/debug/collect.sh gathers debugging data and the folder is printed.
 # Then the functions levels added to TEARDOWN run (e.g. removing test containers).

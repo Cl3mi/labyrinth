@@ -122,14 +122,14 @@ healthy, Postgres and the fake lobby up).
 | `lobby_unreachable.sh down\|hang` | F-04, F-04b | lobby stopped; lobby that never answers |
 | `log_flood.sh` | F-05 | 1000 invalid frames/s for 300 s next to a k6 game |
 | `lobby_spoof.sh` | F-07 | spoofed lobby entries, autoscaler every 30 s for 600 s |
-| `hung_container.sh [game-2]` | F-08 | `docker pause`, autoscaler heals |
+| `hung_container.sh [game-2]` | F-08 | `docker pause` and SIGSTOP, autoscaler heals < 90 s |
 | `lobby_restart.sh` | F-12 | restart while two players wait in the lobby |
 | `instance_down.sh [game-2]` | O-01, O-02 | game stopped behind a running Traefik |
 | `log_privacy.sh` | G-01 | game of Alice and Bob, Loki search |
 | `ten_instances.sh` | M-01 | ten game containers, two in a game |
 
 ```bash
-tests/check.sh faults --only        # brings the stack up, runs all, removes it (about 50 min)
+tests/check.sh faults --only        # brings the stack up, runs all, removes it (about 50 min, budget 60 min)
 tests/check.sh faults               # the whole chain unit ... full, then faults
 
 # one script against a stack that stays up between runs

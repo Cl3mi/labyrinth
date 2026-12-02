@@ -18,8 +18,8 @@
 #   the game ports through the host's NAT, i.e. from 10.1.2.10. The exporters on
 #   ops itself (node-exporter, cAdvisor, Loki) listen on the host and are reached
 #   from this network, so ufw on ops allows 172.30.84.0/24 to 9100, 8080 and 3100;
-# - loki: host network, :3100 for Alloy on every VM (ufw: 10.1.2.0/24 and the
-#   agents network 172.30.83.0/24 of the local Alloy);
+# - loki: host network, :3100 for Alloy on every VM (ufw: 10.1.2.0/24; Alloy on
+#   ops itself uses the host network and arrives over loopback);
 # - grafana: host network, :3000 (reached through the public port forward, from
 #   the VPN only). Anonymous access and sign-up are off, brute-force protection
 #   (account lockout after failed logins) is on, the admin user comes from the

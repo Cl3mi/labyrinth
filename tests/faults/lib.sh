@@ -72,26 +72,57 @@ wait_health() {
   return 1
 }
 
-# wait_routable <url> <timeout s>: first WebSocket 101 through Traefik (handshake
-# only, no CONNECT, closed right away); polls every 0.5 s and prints the epoch.
+# wait_routable <url> <timeout s> [<container> <restart count before the crash>]:
+# first WebSocket 101 through Traefik (handshake only, no CONNECT, closed right
+# away); polls every 0.5 s and prints the epoch. With a container, it first waits
+# until the crash has taken effect: the container's restart count has risen above
+# the given value, or a handshake fails. A handshake that still reaches the dying
+# JVM in the first moments after the signal would otherwise count as "routable".
 wait_routable() {
-  python3 - "$1" "$2" <<'PY'
-import os, sys, time
+  python3 - "$@" <<'PY'
+import os, subprocess, sys, time
 sys.path.insert(0, os.path.join(os.environ["REPO_ROOT"], "loadtest", "smoke"))
 import protocol_smoke as ps
-url, end = sys.argv[1], time.time() + float(sys.argv[2])
-while time.time() < end:
+url, timeout = sys.argv[1], float(sys.argv[2])
+end = time.time() + timeout
+
+def handshake(t):
     try:
-        c = ps.WSConnection(url, timeout=2)
-        t = time.time()
-        c.close(wait=0.2)
-        print(f"{t:.3f}")
-        sys.exit(0)
+        c = ps.WSConnection(url, timeout=t)
     except (OSError, ps.SmokeFailure):
-        time.sleep(0.5)
-print(f"not routable within {sys.argv[2]}s: {url}", file=sys.stderr)
+        return None
+    at = time.time()
+    c.close(wait=0.2)
+    return at
+
+if len(sys.argv) > 4:
+    ct, before = sys.argv[3], int(sys.argv[4])
+    while True:
+        r = subprocess.run(["docker", "inspect", "-f", "{{.RestartCount}}", ct], capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout.strip().isdigit() and int(r.stdout) > before:
+            break
+        if handshake(1) is None:
+            break
+        if time.time() >= end:
+            print(f"the crash of {ct} never took effect within {timeout:.0f}s (restart count {r.stdout.strip()}, handshakes ok)", file=sys.stderr)
+            sys.exit(1)
+        time.sleep(0.1)
+while time.time() < end:
+    at = handshake(2)
+    if at is not None:
+        print(f"{at:.3f}")
+        sys.exit(0)
+    time.sleep(0.5)
+print(f"not routable within {timeout:.0f}s: {url}", file=sys.stderr)
 sys.exit(1)
 PY
+}
+
+# k6_cleanup: kills the script's background jobs and removes k6 containers that
+# outlived them (the image-based k6 runs in a container named s2t-k6-*).
+k6_cleanup() {
+  jobs -p | xargs -r kill 2>/dev/null || true
+  docker ps -q -f name=s2t-k6- | xargs -r docker rm -f >/dev/null 2>&1 || true
 }
 export REPO_ROOT
 
@@ -121,30 +152,40 @@ wait_alert() {
 }
 
 # sink_alert <alertname> <since epoch> [label regex]: the first firing
-# notification for it that the webhook sink received after <since>, or nothing.
+# notification for it that the webhook sink received after <since>, as
+# "<epoch received> <labels>" (the receive time is Docker's timestamp of the
+# sink's log line), or nothing.
 sink_alert() {
-  docker logs --since "${2%.*}" "$(ct webhook-sink)" 2>/dev/null | python3 -c '
+  docker logs --timestamps --since "${2%.*}" "$(ct webhook-sink)" 2>/dev/null | python3 -c '
 import json, re, sys
-name, rx = sys.argv[1], re.compile(sys.argv[2] if len(sys.argv) > 2 else "")
+from datetime import datetime
+name, since, rx = sys.argv[1], float(sys.argv[2]), re.compile(sys.argv[3] if len(sys.argv) > 3 else "")
 for line in sys.stdin:
+    ts, _, rest = line.partition(" ")
     try:
-        body = json.loads(line)["body"]
-    except (ValueError, KeyError, TypeError):
+        body = json.loads(rest)["body"]
+        # RFC 3339 with nanoseconds: keep microseconds for fromisoformat
+        m = re.match(r"(.*T\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)$", ts)
+        at = datetime.fromisoformat(m.group(1) + (m.group(2) or "")[:7] + m.group(3).replace("Z", "+00:00")).timestamp()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        continue
+    if at < since:
         continue
     for a in body.get("alerts", []):
         labels = ",".join(f"{k}={v}" for k, v in sorted(a["labels"].items()))
         if a["labels"].get("alertname") == name and a.get("status") == "firing" and rx.search(labels):
-            print(labels)
-            sys.exit(0)' "$1" "${3:-}"
+            print(f"{at:.3f} {labels}")
+            sys.exit(0)' "$1" "$2" "${3:-}"
 }
 
-# wait_sink <alertname> <since epoch> <timeout s> [label regex]: prints the epoch
-# of the first check that saw the notification.
+# wait_sink <alertname> <since epoch> <timeout s> [label regex]: polls every 2 s;
+# prints the epoch at which the sink received the notification (not the time of
+# the poll that found it).
 wait_sink() {
   local end=$((SECONDS + $3)) got
   while [ "$SECONDS" -lt "$end" ]; do
     got=$(sink_alert "$1" "$2" "${4:-}")
-    if [ -n "$got" ]; then say "webhook sink: $1 $got" >&2; now; return 0; fi
+    if [ -n "$got" ]; then say "webhook sink: $1 ${got#* }" >&2; echo "${got%% *}"; return 0; fi
     sleep 2
   done
   echo "expected a $1 notification at the webhook sink within $3s, got none" >&2
@@ -172,7 +213,7 @@ autoscaler() {
     LOBBY_URL=${LOBBY_URL:-http://127.0.0.1:8080/servers} \
     METRICS_URL=${METRICS_URL:-http://127.0.0.1:8899/metrics} \
     MIN_FREE=${MIN_FREE:-2} MIN_RUNNING=${MIN_RUNNING:-2} MAX_INSTANCES=${MAX_INSTANCES:-2} \
-    IDLE_BEFORE_STOP=${IDLE_BEFORE_STOP:-300} UNHEALTHY_BEFORE_RESTART=${UNHEALTHY_BEFORE_RESTART:-60} \
+    IDLE_BEFORE_STOP=${IDLE_BEFORE_STOP:-300} UNHEALTHY_BEFORE_RESTART=${UNHEALTHY_BEFORE_RESTART:-30} \
     python3 "$REPO_ROOT/deploy/app/autoscaler/autoscaler.py" "$@"
 }
 

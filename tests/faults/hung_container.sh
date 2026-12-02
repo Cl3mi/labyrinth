@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # F-08: a hung game container. The autoscaler runs every 30 s from the hang
 # (production values, MAX_INSTANCES=2) and restarts a container that has been
-# unhealthy for UNHEALTHY_BEFORE_RESTART (60 s); ContainerUnhealthy must fire.
-#   (a1) `docker pause`: recorded as it behaves. Compose reports the container as
-#        "paused", which the autoscaler counts as not running: it plans
-#        `up -d --no-deps`, which fails on a paused container, so it never heals.
+# unhealthy for UNHEALTHY_BEFORE_RESTART (30 s); ContainerUnhealthy must fire.
+#   (a1) `docker pause`: Compose reports the container as "paused"; the
+#        autoscaler counts it as running and unhealthy and restarts it
+#        (`compose restart` works on a paused container).
 #   (a2) SIGSTOP to the JVM (`docker kill --signal=STOP`): the container stays
-#        "running" and turns unhealthy, like a hung JVM; the autoscaler restarts
-#        it. Measured: seconds from the hang to the restart and to healthy.
-#   (b)  ContainerUnhealthy has `for: 2m`, longer than the heal in (a2), so it is
+#        "running" and its healthcheck turns it unhealthy (~15-20 s), like a hung
+#        JVM; the autoscaler restarts it.
+#   Pass for both: the restart is decided < 90 s after the hang (worst case:
+#   unhealthy after ~20 s, first tick that sees it up to 30 s later, the restart
+#   30 s after that), and the container is healthy again afterwards (the stop
+#   of a stopped JVM takes the 30 s grace period).
+#   (b)  ContainerUnhealthy has `for: 2m`, longer than the heal in (a), so it is
 #        checked with a container that stays hung: the autoscaler keeps reporting
 #        but does not heal (UNHEALTHY_BEFORE_RESTART=3600).
 #
@@ -31,12 +35,15 @@ fault_cleanup() {
 # tick_until <label> <timeout s> <stop condition fn>: autoscaler every 30 s, health
 # polled every second in between; sets T_UNHEALTHY, T_RESTART, T_HEALTHY.
 tick_until() {
-  local label=$1 end=$((SECONDS + $2)) next=$SECONDS out h tick
+  local label=$1 end=$((SECONDS + $2)) next out h tick
+  next=$(now)
   while [ "$SECONDS" -lt "$end" ]; do
-    if [ "$SECONDS" -ge "$next" ]; then
-      next=$((SECONDS + 30))
-      # the decision time: `restart` itself waits up to the 30 s stop grace period
+    if ! lt "$(now)" "$next"; then
+      # every 30.0 s from the first tick, like the systemd timer (bash's SECONDS
+      # has whole-second steps); the decision time is the tick: `restart` itself
+      # waits up to the 30 s stop grace period
       tick=$(now)
+      next=$(awk -v n="$next" 'BEGIN { printf "%.3f", n + 30 }')
       out=$(autoscaler 2>&1 || true)
       printf '  [%s] %s tick: %s; %s %s/%s; ContainerUnhealthy %s\n' "$(date -u +%H:%M:%S)" "$label" \
         "$(tr '\n' ';' <<<"${out:-no action}" | cut -c1-200)" "$SVC" "$(state "$SVC")" "$(health "$SVC")" \
@@ -57,40 +64,36 @@ never() { false; }
 ago() { if [ -n "$2" ]; then echo "$(secs "$1" "$2")s"; else echo never; fi; }
 
 faults_begin F-08 "hung container" \
-  "(a) the autoscaler restarts $SVC < 90 s after the hang and it is healthy again; (b) ContainerUnhealthy fires and reaches the webhook sink while it stays hung"
+  "(a1) docker pause and (a2) SIGSTOP: the autoscaler restarts $SVC < 90 s after the hang and it is healthy again; (b) ContainerUnhealthy fires and reaches the webhook sink while it stays hung"
+
+# heal_case <label> <hang command...>: hang, autoscaler ticks until healthy again
+# (240 s at most); prints and records the times; sets RT_<label>.
+heal_case() {
+  local label=$1 rt=999
+  shift
+  rm -rf "$STACK_ENV_DIR/autoscaler-state"
+  T_UNHEALTHY="" T_RESTART="" T_HEALTHY=""
+  t0=$(now)
+  "$@"
+  tick_until "$label" 240 healed || true
+  say "($label) unhealthy $(ago "$t0" "$T_UNHEALTHY"), restart decided $(ago "$t0" "$T_RESTART"), healthy again $(ago "$t0" "$T_HEALTHY") after the hang"
+  [ -z "$T_RESTART" ] || rt=$(secs "$t0" "$T_RESTART")
+  criterion "($label) the autoscaler restarted the hung $SVC < 90 s after the hang (${rt}s)" lt "$rt" 90
+  criterion "($label) healthy again after the restart" [ -n "$T_HEALTHY" ]
+  printf -v "RT_$label" '%s' "$rt"
+  # a paused or stopped container left over (heal failed) would block the next case
+  [ "$(state "$SVC")" != paused ] || docker unpause "$(ct "$SVC")" >/dev/null
+  docker kill --signal=CONT "$(ct "$SVC")" >/dev/null 2>&1 || true
+  wait_health "$SVC" healthy 90 >/dev/null || docker restart "$(ct "$SVC")" >/dev/null
+  wait_health "$SVC" healthy 90 >/dev/null || true
+  faults_autoscaler_file
+}
 
 echo "(a1) docker pause"
-rm -rf "$STACK_ENV_DIR/autoscaler-state"
-T_UNHEALTHY="" T_RESTART="" T_HEALTHY=""
-t0=$(now)
-docker pause "$(ct "$SVC")" >/dev/null
-tick_until a1 65 never || true
-say "(a1) unhealthy $(ago "$t0" "$T_UNHEALTHY"), restart planned: $(ago "$t0" "$T_RESTART")"
-echo "  NOT MET (catalogue, docker pause): the autoscaler sees the paused container as stopped and its 'up -d' fails, so it never restarts it"
-docker unpause "$(ct "$SVC")" >/dev/null
-wait_health "$SVC" healthy 90 >/dev/null
-faults_autoscaler_file
-
+heal_case a1 docker pause "$(ct "$SVC")"
 echo
 echo "(a2) SIGSTOP to the JVM (the container stays running, like a hung JVM)"
-rm -rf "$STACK_ENV_DIR/autoscaler-state"
-T_UNHEALTHY="" T_RESTART="" T_HEALTHY=""
-t0=$(now)
-docker kill --signal=STOP "$(ct "$SVC")" >/dev/null
-tick_until a2 240 healed || true
-say "(a2) unhealthy $(ago "$t0" "$T_UNHEALTHY"), restart $(ago "$t0" "$T_RESTART"), healthy again $(ago "$t0" "$T_HEALTHY") after the hang"
-rt=999
-[ -z "$T_RESTART" ] || rt=$(secs "$t0" "$T_RESTART")
-if lt "$rt" 90; then
-  echo "  met (catalogue): restarted < 90 s (${rt}s)"
-else
-  echo "  NOT MET (catalogue): restart decided ${rt}s after the hang. The configuration bounds it: healthcheck ~15-20 s,"
-  echo "  then the first tick that sees it unhealthy (up to 30 s), then UNHEALTHY_BEFORE_RESTART 60 s, which two 30 s ticks"
-  echo "  later can miss by a fraction of a second, so the restart often comes one tick later still"
-fi
-criterion "(a2) the autoscaler restarted the hung $SVC" [ -n "$T_RESTART" ]
-criterion "(a2) healthy again after the restart" [ -n "$T_HEALTHY" ]
-faults_autoscaler_file
+heal_case a2 docker kill --signal=STOP "$(ct "$SVC")"
 # (b) must see its own alert, not the one of (a2) that is about to resolve
 wait_alert ContainerUnhealthy none 120 "instance=$INST" >/dev/null || true
 
@@ -115,4 +118,5 @@ else
   criterion "(b) ContainerUnhealthy reached the webhook sink" false
 fi
 docker kill --signal=CONT "$(ct "$SVC")" >/dev/null
-faults_verdict "restart after the hang: ${rt}s"
+# shellcheck disable=SC2154 # RT_a1, RT_a2: set by heal_case (printf -v)
+faults_verdict "restart decided after the hang: docker pause ${RT_a1}s, SIGSTOP ${RT_a2}s"

@@ -74,8 +74,10 @@ x-game-env: &game-env
   SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "2"
   # CONNECTIONTIMEOUT, not CONNECTION_TIMEOUT: Spring maps the latter to
   # hikari.connection.timeout and, binding "connection", calls the pool's
-  # getConnection(), so the app could not start while the database is down
-  SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT: "5000"
+  # getConnection(), so the app could not start while the database is down.
+  # 3 s: with the database down, the restore lookup at start gives up after 3 s,
+  # so a container still turns healthy well within 15 s (F-03)
+  SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT: "3000"
   # migrations run as a separate job with the owner role, never in the app
   SPRING_FLYWAY_ENABLED: "false"
   # Metaspace cap sized for the class data archive + C1 only; the two sun.net

@@ -2,9 +2,10 @@
 # F-05: one connection sends 1000 invalid JSON frames/s to game-1 for 300 s (each
 # is answered with ACTION_ERROR and logged as an ERROR with a stack trace, about
 # 44 lines); k6 plays one game on game-2 at the same time. Checks: game-2's move
-# p95 < 200 ms, growth of the ops volumes < 200 MB, no scrape gap, and how the
-# drop shows: LogsDropped (lines Loki refused) and Alloy's own drop counter
-# (Alloy's 50 lines/s per container limit drops the excess before Loki).
+# p95 < 200 ms, growth of the ops volumes < 200 MB, no scrape gap, and
+# LogsDropped fires: Alloy's 50 lines/s per container limit drops the excess
+# before Loki, Prometheus scrapes Alloy's drop counter (job alloy) and the alert
+# includes it.
 # Negative control: Alloy without its rate limit, F05_NEG_SECONDS (60) of the
 # same flood: Loki's ingestion and the volume growth per minute must be far
 # higher (>= 5x).
@@ -24,7 +25,7 @@ OPS_VOLUMES=(loki-data prometheus-data alertmanager-data grafana-data)
 ALLOY_CHANGED=0
 
 fault_cleanup() {
-  jobs -p | xargs -r kill 2>/dev/null || true
+  k6_cleanup
   [ "$ALLOY_CHANGED" -eq 0 ] || stack_compose up -d --no-deps --force-recreate --wait alloy >/dev/null 2>&1 || true
 }
 
@@ -40,14 +41,27 @@ alloy_dropped() {
     | awk -v r="reason=\"$1\"" 'index($0, "loki_process_dropped_lines_total{") == 1 && index($0, r) {s += $NF} END {printf "%d", s}'
 }
 prom_val() { prom_query "$1" | awk 'NR == 1 {print $NF}'; }
+# alert_active_at <alertname>: "since <activeAt>" of the alert, or nothing.
+alert_active_at() {
+  curl -fsS "$FULL_PROM/api/v1/alerts" | python3 -c '
+import json, sys
+for a in json.load(sys.stdin)["data"]["alerts"]:
+    if a["labels"].get("alertname") == sys.argv[1]:
+        print("since " + a["activeAt"][:19] + "Z")
+        break' "$1"
+}
 loki_bytes() { prom_val 'sum(loki_distributor_bytes_received_total)'; }
 loki_discarded() { v=$(prom_val 'sum(loki_discarded_samples_total)'); echo "${v:-0}"; }
 
 faults_begin F-05 "log flood" \
-  "game-2 p95 < 200 ms; ops volumes grow < 200 MB; no scrape gap; drop visible (LogsDropped, Alloy counter); negative control Alloy limit off: >= 5x ingestion and growth"
+  "game-2 p95 < 200 ms; ops volumes grow < 200 MB; no scrape gap; LogsDropped fires (Alloy's drop counter scraped by Prometheus); negative control Alloy limit off: >= 5x ingestion and growth"
 
 kib0=$(ops_kib) lb0=$(loki_bytes) ld0=$(loki_discarded) ad0=$(alloy_dropped ratelimit_drop_stage)
 say "before: ops volumes ${kib0} KiB, Loki received ${lb0} B, Loki discarded ${ld0}, Alloy rate-limit drops ${ad0}"
+# a script before this one may have left LogsDropped firing (stack traces of a
+# restart, Alloy reading a new container's log): noted, and the flood's own
+# drops are checked in Prometheus over the flood window
+say "LogsDropped before the flood: $(alert_state LogsDropped) $(alert_active_at LogsDropped)"
 t0=$(now)
 (cd "$REPO_ROOT" && k6 run --quiet --summary-export "$FAULTS_TMP/k6.json" -e TARGET=127.0.0.1 \
   -e PORTS="$STACK_PORT_2" -e GAMES=1 -e DURATION="$SECS" loadtest/k6/game.js >"$FAULTS_TMP/k6.out" 2>&1) &
@@ -76,11 +90,15 @@ echo "  targets: $(prom_query "count_over_time(up[${w}s])" | wc -l), samples per
 [ -z "$gaps" ] || awk '{print "  gap: " $0}' <<<"$gaps"
 criterion "no scrape gap (every target up, >= $((w / 15 - 1)) samples in ${w}s)" [ -z "$gaps" ]
 
-sleep 20
-ldstate=$(alert_state LogsDropped)
-say "LogsDropped: $ldstate (known gap: it counts lines Loki refuses, and Loki refused $(awk -v a="$ld0" -v b="$ld1" 'BEGIN { print b - a }'))"
-echo "  NOT MET (catalogue): LogsDropped fires -> $ldstate; Alloy drops the excess silently for Prometheus"
 criterion "the drop is visible in Alloy's own counter (+$((ad1 - ad0)) lines, reason ratelimit_drop_stage)" [ $((ad1 - ad0)) -gt 0 ]
+pd=$(prom_val "sum(increase(loki_process_dropped_lines_total{job=\"alloy\",reason=\"ratelimit_drop_stage\"}[${SECS%.*}s]))")
+pd=${pd%.*}
+say "Prometheus (job alloy): +${pd:-0} rate-limit drops over the ${SECS%.*}s of the flood"
+criterion "Prometheus scraped Alloy's drops during the flood (+${pd:-0})" [ "${pd:-0}" -gt 0 ]
+ldstate=$(alert_state LogsDropped)
+if [ "$ldstate" != firing ] && tl=$(wait_alert LogsDropped firing 60); then ldstate=firing; say "LogsDropped firing $(secs "$t1" "$tl")s after the flood"; fi
+say "LogsDropped: $ldstate $(alert_active_at LogsDropped) (Loki refused $(awk -v a="$ld0" -v b="$ld1" 'BEGIN { print b - a }') lines itself)"
+criterion "LogsDropped fires ($ldstate)" [ "$ldstate" = firing ]
 
 echo
 say "negative control: Alloy without its rate limit, ${NEG_SECS}s"
@@ -109,4 +127,4 @@ say "negative control: Loki ingestion ${neg_ingest} B/s (main run ${ingest} B/s)
   "(main run ${main_per_min} MiB/min), Loki discarded +$(awk -v a="$ld2" -v b="$ld3" 'BEGIN { print b - a }'), LogsDropped: $(alert_state LogsDropped)"
 criterion "negative control detected: ingestion >= 5x the main run" \
   awk -v n="$neg_ingest" -v m="$ingest" 'BEGIN { exit !(n >= 5 * (m > 0 ? m : 1)) }'
-faults_verdict "LogsDropped in the main run: $ldstate (open gap)"
+faults_verdict "LogsDropped in the main run: $ldstate"

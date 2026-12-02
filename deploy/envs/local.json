@@ -14,6 +14,7 @@
     "node": "node-exporter:9100",
     "cadvisor": "cadvisor:8080",
     "traefik": "traefik:8899",
+    "alloy": "alloy:12345",
     "postgres": "postgres-exporter:9187",
     "loki": "loki:3100"
   }

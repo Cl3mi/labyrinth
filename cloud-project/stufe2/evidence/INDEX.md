@@ -306,9 +306,21 @@ then counts the stop as manual and the restart policy does not apply.
   a health check, so the health status may not gate routing; the run records what
   happens. Extra control that must be detected: `restart: "no"` → the container
   stays down and the client gives up after its 5 attempts.
+- **Amendment (fix round 1, before its runs):** the pass criterion is routable
+  < 12 s after the crash plus a reconnect without the dialog, i.e. both players
+  get `CONNECT_ACK` within the client's 5 attempts (with its backoff of 0.5, 1, 2,
+  4, 8 s that is attempt 4 or 5, up to about 16 s after the crash). The asserted
+  negative control is `restart: "no"`: not routable within 30 s and the client
+  gives up after 5 attempts. The default-healthcheck run is dropped from the
+  criteria (informational only, `F01_HC_INFO=1`): Traefik's file provider does
+  not gate routing on container health. The routable time still counts from the
+  crash, but the routability poll starts only once the crash has taken effect
+  (restart count risen or a handshake failed), so a handshake that reaches the
+  dying JVM no longer reads as "routable 0.10 s".
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-01.txt`, `2026-12-02_F-01.txt`
 - **Result (Task 10):** PASS in all 4 level runs (12 crash runs, 0 failed). Final run: routable 6.68 / 8.49 / 7.62 s, median 7.62 s (earlier runs: medians 6.62, 6.51, 6.46 s; a trial on a busier host 11.16 s); healthy about 1 s later; both players back with `CONNECT_ACK` for the same game after 7.6–8.8 s (4th attempt) or 15.6–15.7 s (5th and last attempt, when routable only after 7.5 s); same game `FINISHED`. **cpus 0.5 confirmed.** Negative control Docker default healthcheck timing: not detected in 3 of 4 runs (reconnect works; Traefik routes without a health check, so the health status does not gate routing; the one "detected" run was start-time variance: routable 12.3 s). Extra control `restart: "no"`: detected every time (client gives up after 5 attempts).
+- **Result (fix round 1):** PASS in 2 runs of 3 crashes + negative control each (2026-12-02 04:51Z and 05:43Z). Second run, with the k6 load on game-2 now in the evidence (move p95 6–7 ms): routable 6.31 / 7.71 / 6.04 s, median 6.31 s; healthy 7.1–9.0 s; both players `CONNECT_ACK` at attempt 4 after 7.7–7.9 s; same game `FINISHED`; restart count +1. First run: routable 7.78 / 8.23 / 6.26 s, median 7.78 s, attempt 4 after 7.7–8.6 s (the k6 load ran, but a quoting bug in the script printed "no k6 summary"; fixed before the second run, and also the case in all earlier runs). Negative control `restart: "no"`: detected both times (container exited, not routable in 30 s, `GAVE_UP` after 5 attempts). **cpus 0.5 confirmed.**
 
 ## F-02: database down mid-game
 
@@ -318,7 +330,7 @@ then counts the stop as manual and the restart policy does not apply.
   is stopped; then started again and a second game is played.
 - **Pass:** the game goes on to `GAME_OVER`; an alert about the database reaches
   the webhook sink; after the restart the next game is recorded (`FINISHED`, 2
-  result rows). The plan named `TargetDown` of postgres-exporter as the alert; a
+  result rows). The catalogue named `TargetDown` of postgres-exporter as the alert; a
   check before this entry showed that the exporter keeps answering while Postgres
   is down (`up` 1, `pg_up` 0), so `TargetDown` cannot fire. The alert checked is
   the new `PostgresDown` (`pg_up == 0` for 1 m); the run also records that
@@ -340,9 +352,20 @@ then counts the stop as manual and the restart policy does not apply.
   result rows) without restarting game-1.
 - **Negative control:** `SPRING_FLYWAY_ENABLED=true` with the DB down → crash loop
   (restart count rises or never healthy within 60 s).
+- **Amendment (fix round 1):** `SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT` is
+  3000 (was 5000). The measured start runs while k6 plays one game on game-2 (as
+  F-01 does: other games run on the VM); a start on the otherwise idle laptop is
+  measured first and recorded for information. Reason, found in the first fix-round
+  run (15.44 s, FAIL): on an idle host the CPU governor keeps the clock low, and a
+  container limited to 0.5 CPU then needs about 7 CPU-seconds instead of 3 to start
+  (a standalone start of the image without DB: 12.6–13.8 s at `cpus 0.5` on the idle
+  host, 5.2 s with one other core busy, 3.4 s at `cpus 1.0`, 2.3 s at `cpus 2`). The
+  database timeout plays no part: with the database container stopped, the lookup
+  fails after about 1 s.
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-03.txt`, `2026-12-02_F-03.txt`
 - **Result (Task 10):** PASS in the final run: healthy 13.42 s after the start with Postgres down (runs: 14.31, 6.14, 13.32, 14.85, 13.42 s: inside 15 s, little margin), restart count unchanged after 60 s, game playable, next game recorded after Postgres is back. Negative control Flyway on: detected (4–11 restarts in 60 s). Found on the way: `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT` made Spring call the pool's `getConnection()` while binding, so the app could not start without the database (crash loop even with Flyway off); renamed to `SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT` in `deploy/app/compose.yml`. Locally a game that starts within about 10 s after Postgres returns can lose its record (the JVM caches the failed DNS lookup of the service name; production uses an IP address); two level runs failed on that before the check waited 15 s, kept in the evidence files.
+- **Result (fix round 1):** first run (04:29Z, before the amendment, idle host): healthy 15.44 s → FAIL, kept. Second run (04:46Z): healthy **6.97 s** after the start with Postgres down and k6 on game-2 (informational, idle host: 13.93 s); restart count unchanged after 60 s; game with the DB down to `GAME_OVER`; next game recorded once Postgres was back; negative control Flyway on: crash loop (4 restarts in 60 s) → PASS.
 
 ## F-04: lobby unreachable
 
@@ -398,9 +421,18 @@ then counts the stop as manual and the restart policy does not apply.
   ingestion rate and volume growth per minute far above the main run (at least 5×),
   i.e. growth bounded only by Loki's own limits; whether `LogsDropped` fires then is
   recorded.
+- **Amendment (fix round 1):** Prometheus now scrapes Alloy's own metrics (job
+  `alloy`, the app VM's address `:12345`; locally `alloy:12345`), keeping only
+  `loki_process_dropped_lines_total` and `loki_write_dropped_entries_total`, and
+  `LogsDropped` also fires on
+  `increase(loki_process_dropped_lines_total{reason="ratelimit_drop_stage"}[10m]) > 0`
+  (plus a first-burst term, as for Loki's counter). The run asserts `LogsDropped`
+  firing and that Prometheus saw Alloy's drops over the flood window; the state of
+  `LogsDropped` before the flood is recorded (an earlier script can leave it firing).
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-05.txt`, `2026-12-02_F-05.txt`
 - **Result (Task 10):** PASS on the level criteria (4 of 4), **catalogue row not fully met**: 1000 frames/s for 300 s answered 1:1, game-1 stayed healthy; game-2 p95 4 ms; ops volumes +3.4 to +4.8 MiB; no scrape gap (≥ 19 samples per target); Alloy dropped about 710 000 lines (`ratelimit_drop_stage`). `LogsDropped`: **silent** (Loki refused 0 lines) – open gap: Alloy's drops are not visible in Prometheus. Negative control (Alloy limit off, 60 s): Loki ingestion 80 KB/s vs 9 KB/s, growth 6.5 vs 0.9 MiB/min (detected); Loki still discarded nothing (below its 256 KB/s per-stream limit), so `LogsDropped` stayed silent there too.
+- **Result (fix round 1):** PASS, catalogue row met: `LogsDropped` none before the flood, **firing** from 05:16:48Z, 17 s after the flood started; Alloy dropped 715 562 lines (`ratelimit_drop_stage`), Prometheus saw +715 521 over the 300 s; Loki refused 0; game-2 p95 4.0 ms; ops volumes +4.0 MiB; no scrape gap (12 targets including `alloy`, 20 samples each). Negative control (Alloy limit off, 60 s): ingestion 80.5 KB/s vs 8.8 KB/s, growth 5.3 vs 0.8 MiB/min → detected.
 
 ## F-06: snapshot older than the maximum age
 
@@ -436,6 +468,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Task:** 10 (rollout part: 13)
 - **Evidence:** `2026-12-02_F-07.txt`
 - **Result (Task 10):** PASS (4 of 4 level runs): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` at the sink (seen at the end of the window, ≈ 600 s after the injection; the alert needs 5 min). Negative control: N1 (connections check off, same spoofed lobby): game-1 not stopped because the busiest matching entry is the real `IN_GAME` one; game-2 (one open connection, lobby idle) was stopped in N1, which shows the connection check is what protects it; N2 (lobby also reports game-1 idle): game-1 stopped → detected. `rollout.py --dry-run`: with the rollout script.
+- **Result (fix round 1):** PASS (one run): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` received by the sink **342 s** after the injection (the time is now the sink's own log timestamp, not the time of the check after the 600 s window). Negative control: N1 game-1 not stopped (real `IN_GAME` entry), game-2 stopped; N2 game-1 stopped → detected.
 
 ## F-08: hung container
 
@@ -458,10 +491,19 @@ then counts the stop as manual and the restart policy does not apply.
   the 90 s limit is reported as met or not met (the configuration bounds it:
   healthcheck about 15–20 s + up to one 30 s tick + 60 s); (b) as above, with
   SIGSTOP.
+- **Amendment (fix round 1):** the autoscaler counts a `paused` container as
+  running and unhealthy and heals it with `compose restart` (which works on a
+  paused container), `UNHEALTHY_BEFORE_RESTART` is 30 s (was 60 s), and a tick up
+  to 1 s early still counts (timer jitter). Both (a1) `docker pause` and (a2)
+  SIGSTOP must now meet (a): restart decided < 90 s after the hang and healthy
+  again. Expected worst case for (a2): unhealthy after about 20 s, first tick that
+  sees it up to 30 s later, restart 30 s after that (≈ 80 s). The script's ticks
+  now run every 30.0 s of wall time like the timer.
 - **Negative control:** none.
 - **Task:** 10
 - **Evidence:** `2026-12-02_F-08.txt`
 - **Result (Task 10):** PASS on the level criteria in the final run, **catalogue row not fully met**: (a1) `docker pause`: never restarted (autoscaler gap, see amendment). (a2) SIGSTOP: unhealthy after 18 s, restart decided after 91.3 s (other runs 89.8 s, 120.0 s, 150.7 s), healthy after 134 s; the 90 s limit is not reliably met: with a 30 s tick and `UNHEALTHY_BEFORE_RESTART=60`, the restart comes 78–108 s after the hang, often one tick later. (b) `ContainerUnhealthy` firing after 165 s, at the sink after 195 s. Two failed level runs (alert-state race between (a2) and (b) in the script) are kept.
+- **Result (fix round 1):** PASS, catalogue row met: (a1) `docker pause`: restart decided **30.6 s** after the pause (second tick), healthy again after 45.3 s; (a2) SIGSTOP: unhealthy after 18.1 s, restart decided **60.3 s** after the hang, healthy again after 101.1 s (the stop of a stopped JVM waits the 30 s grace period); (b) `ContainerUnhealthy` firing after 179.9 s, at the sink after 209.3 s.
 
 ## F-12: server restart during the lobby
 
@@ -506,6 +548,10 @@ then counts the stop as manual and the restart policy does not apply.
 - **Task:** 10, 17
 - **Evidence:** `2026-12-02_O-01.txt`
 - **Result (Task 10):** O-02 PASS, O-01 automated part PASS in the final run: TCP to Traefik:9083 green while the probe fails (30.4 s after the stop: Traefik waits its 30 s dial timeout before answering 504 for a stopped container); `GameInstanceDown` at the sink 107.9–112.2 s after the stop (< 120 s, small margin). One failed run: an earlier `GameInstanceDown` for local-2 held the notification back (group_interval 5 m); the level now runs O-01 before the faults that hang game-2. With the autoscaler running, its next tick reports the stopped container (`running` 0) and starts it again, so on a host the alert is for a container that runs but does not answer. Phone: open (manual, staging).
+- **Amendment (fix round 1):** Alertmanager sends `severity="critical"` alerts
+  (`GameInstanceDown`) after `group_wait` 5 s instead of 30 s (sub-route, same
+  receiver, other timings unchanged).
+- **Result (fix round 1):** PASS at 05:26Z: TCP to Traefik:9083 green, probe failed 30.5 s after the stop, `GameInstanceDown` received by the sink **90.3 s** after the stop (< 120 s; before: 107.9–112.2 s). One failed run at 05:11Z is kept: it ran right after F-08, whose hang of game-2 had already sent `GameInstanceDown` for local-2, so the new notification waited for the group's 5 min `group_interval` (the order in level `faults` avoids that; run by hand it needs a 5 min gap).
 
 ## G-01: no player names or VPN addresses in Loki (local)
 

@@ -90,9 +90,9 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(acts.restart, [5])
         self.assertEqual(decide([stopped(1), stopped(2)], lobby_ok=False).start, [])
 
-    def test_restarts_unhealthy_after_60s(self):
+    def test_restarts_unhealthy_after_30s(self):
         ins = [inst(1, health="unhealthy"), inst(2, health="unhealthy"), inst(3)]
-        acts = decide(ins, unhealthy={1: NOW - 61, 2: NOW - 30})
+        acts = decide(ins, unhealthy={1: NOW - 31, 2: NOW - 15})
         self.assertEqual(acts.restart, [1])
         self.assertEqual(decide(ins, unhealthy={}).restart, [])
 
@@ -139,6 +139,48 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(a.parse_compose_ps(arr), want)
         self.assertEqual(a.parse_compose_ps(""), {})
         self.assertIsNone(a.parse_compose_ps("garbage{"))
+
+    def test_paused_counts_as_running_and_unhealthy(self):
+        row = '{"Service":"game-2","State":"paused","Health":""}'
+        self.assertEqual(a.parse_compose_ps(row), {2: (True, "unhealthy")})
+        # also when Compose still shows the last health result
+        row = '{"Service":"game-2","State":"paused","Health":"healthy"}'
+        self.assertEqual(a.parse_compose_ps(row), {2: (True, "unhealthy")})
+
+    def test_paused_container_is_restarted_not_started(self):
+        with tempfile.TemporaryDirectory() as d:
+            env = self._main_env(d, None)
+            paused = '{"Service":"game-1","State":"paused","Health":""}'
+            calls = []
+            orig = a.update_unhealthy
+            a.update_unhealthy = lambda i, prev, now: {1: now - 31}
+            try:
+                rc = a.main([], env=env, runner=lambda *x: calls.append(x) or paused)
+            finally:
+                a.update_unhealthy = orig
+            self.assertEqual(rc, 0)
+            self.assertIn(("-p", "app", "restart", "game-1"), calls)
+            self.assertFalse(any("up" in c and "game-1" in c for c in calls), calls)
+
+    def test_default_unhealthy_before_restart_is_30s(self):
+        self.assertEqual(Config().unhealthy_before_restart, 30)
+        ins = [inst(1, health="unhealthy"), inst(2)]
+        self.assertEqual(decide(ins, unhealthy={1: NOW - 30}).restart, [1])
+        # a tick a fraction of a second early still restarts (timer jitter)
+        self.assertEqual(decide(ins, unhealthy={1: NOW - 29.6}).restart, [1])
+        self.assertEqual(decide(ins, unhealthy={1: NOW - 28.5}).restart, [])
+        with tempfile.TemporaryDirectory() as d:
+            env = self._main_env(d, None)  # no UNHEALTHY_BEFORE_RESTART: the default applies
+            row = '{"Service":"game-1","State":"running","Health":"unhealthy"}'
+            for age, want in ((31, True), (28, False)):
+                calls = []
+                orig = a.update_unhealthy
+                a.update_unhealthy = lambda i, prev, now, age=age: {1: now - age}
+                try:
+                    a.main([], env=env, runner=lambda *x: calls.append(x) or row)
+                finally:
+                    a.update_unhealthy = orig
+                self.assertEqual(("-p", "app", "restart", "game-1") in calls, want, age)
 
     def test_parse_open_connections(self):
         text = ('# TYPE traefik_open_connections gauge\n'

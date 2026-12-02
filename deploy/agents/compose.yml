@@ -13,11 +13,15 @@
 #   capabilities;
 # - cadvisor is the only container with the Docker socket, read-only, to name the
 #   containers it measures;
-# - alloy (network `agents`, 172.30.83.0/24) reads the json-file logs of all containers read-only and pushes them to
+# - alloy reads the json-file logs of all containers read-only and pushes them to
 #   Loki on ops. The log files belong to root (mode 0640 in a 0710 directory), so
 #   Alloy runs as root without any capability: the owner's permission bits are
-#   enough. It has no published port; its own UI listens on loopback in the
-#   container. config.alloy removes names and addresses before anything leaves the VM.
+#   enough. config.alloy removes names and addresses before anything leaves the VM.
+#   Host network: its HTTP server listens on the VM's internal address :12345,
+#   where Prometheus on ops scrapes Alloy's own metrics (its per-container rate
+#   limit drops a log flood before Loki, so only Alloy's counter shows the drop;
+#   ufw on the VM allows ops to 12345). On ops, its pushes to Loki on the same
+#   host arrive over loopback.
 
 x-logging: &logging
   driver: json-file
@@ -90,7 +94,7 @@ services:
     memswap_limit: 192m
     pids_limit: 64
     logging: *logging
-    networks: [agents]
+    network_mode: host
     environment:
       LOKI_URL: ${LOKI_URL:-http://10.1.2.10:3100/loki/api/v1/push}
       ALLOY_ENV: ${ALLOY_ENV:?ALLOY_ENV is not set}
@@ -100,7 +104,7 @@ services:
       # not under /var/lib/alloy: that directory belongs to the image's alloy user
       # (alloy:alloy, mode 0770), and root without capabilities cannot enter it
       - --storage.path=/alloy-data
-      - --server.http.listen-addr=127.0.0.1:12345
+      - --server.http.listen-addr=${VM_IP:?VM_IP is not set}:12345
       - --disable-reporting
       - /etc/alloy/config.alloy
     volumes:
@@ -113,12 +117,3 @@ services:
 
 volumes:
   alloy-data:
-
-# A fixed subnet, so that ufw on ops can allow exactly the traffic Alloy sends to
-# Loki (:3100) and nothing else from Docker bridges. Different from the app stack's
-# 172.30.82.0/24, which runs on the same VM on app-prod.
-networks:
-  agents:
-    ipam:
-      config:
-        - subnet: 172.30.83.0/24

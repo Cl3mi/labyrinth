@@ -64,6 +64,8 @@ class Exporters(unittest.TestCase):
             "10.1.2.10:9100": {"env": "ops", "vm": "ops"}})
         self.assertEqual(addresses(t["cadvisor"]), ["10.1.2.10:8080", "10.1.2.20:8080"])
         self.assertEqual(addresses(t["traefik"]), ["10.1.2.20:8899"])
+        # Alloy on the app VM only (its rate-limit drops); ufw on app-prod allows ops to 12345
+        self.assertEqual(by_target(t["alloy"]), {"10.1.2.20:12345": {"env": "prod", "vm": "app-prod"}})
         self.assertEqual(addresses(t["postgres"]), ["10.1.2.21:9187"])
         self.assertEqual(addresses(t["loki"]), ["10.1.2.10:3100"])
 
@@ -71,8 +73,13 @@ class Exporters(unittest.TestCase):
         t = render("staging", ops_ip=None)
         self.assertEqual(by_target(t["node"]), {"10.1.2.30:9100": {"env": "staging", "vm": "app-staging"}})
         self.assertEqual(t["cadvisor"], [])
+        self.assertEqual(t["alloy"], [])  # no Alloy on staging
         self.assertEqual(t["postgres"], [])
         self.assertEqual(addresses(t["traefik"]), ["10.1.2.30:8899"])
+
+    def test_no_alloy_target_on_ops(self):
+        # Alloy on ops is not scraped: ops' own logs are not flooded by players
+        self.assertNotIn("10.1.2.10:12345", addresses(render("prod", "staging")["alloy"]))
 
     def test_ops_only_once_for_two_envs(self):
         self.assertEqual(addresses(render("prod", "staging")["node"]).count("10.1.2.10:9100"), 1)
@@ -82,6 +89,7 @@ class Exporters(unittest.TestCase):
         self.assertEqual(addresses(t["node"]), ["node-exporter:9100"])
         self.assertEqual(addresses(t["postgres"]), ["postgres-exporter:9187"])
         self.assertEqual(addresses(t["loki"]), ["loki:3100"])
+        self.assertEqual(addresses(t["alloy"]), ["alloy:12345"])
         self.assertEqual(by_target(t["traefik"])["traefik:8899"], {"env": "local", "vm": "laptop"})
 
     def test_every_job_file_is_rendered(self):
