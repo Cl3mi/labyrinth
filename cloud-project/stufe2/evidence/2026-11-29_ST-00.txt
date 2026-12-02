@@ -1,4 +1,4 @@
-ST-00: container start time (Task 4, without a proxy)
+ST-00: container start time (image gates, without a proxy)
 =====================================================
 
 Criterion (fixed in INDEX.md before the runs): median < 12 s over 3 runs at the
@@ -6,7 +6,7 @@ planned CPU limit, measured from `docker run` until protocol_smoke.py (lobby
 scenario) has passed. Negative control: cpus 0.25 must fail. Decision rules: CPU
 limit = the lowest of 1.0 / 0.5 that passes; the class data archive (CDS) is kept
 only if it improves the median by >= 30 %; C1-only JIT is kept only if start time
-improves and an AI turn (and P-00 p95, Task 11) is not more than 20 % slower.
+improves and an AI turn (and P-00 p95 in the load tests) is not more than 20 % slower.
 
 Commands
   GAME_IMAGE=<variant> tests/gates/start_time.sh <cpus> [--c1] [--runs N]
@@ -17,7 +17,7 @@ Commands
 Environment
   Laptop, 6 cores, Linux 7.3, Docker 29.10.1; other projects' containers running
   (session 1 under heavy load and memory pressure, session 2 right after a reboot).
-  git 3935f55 (Spring Boot 3.5.16 / Tomcat 10.1.62) + the uncommitted Task 4 files.
+  git 3935f55 (Spring Boot 3.5.16 / Tomcat 10.1.62) + the uncommitted image gate files.
   Images (same Dockerfile and build, differing only in the class archive step):
     labyrinth-server:dev (no archive)       sha256:2fba0c5616b264d3655614347ed7d2a089debfffac736f7b452ebeb9ae6fb002
     labyrinth-server:dev-cds (CDS, final)   sha256:bc22df4fe3336ba47c750e27d9001b5413118c63ef5797a38bb01c49a6417486
@@ -51,11 +51,11 @@ Results (medians, seconds; raw output below)
   AI turn (Step 3b, CDS, 0.5 CPU, session 2, client with rotating pushes)
     C1:  compute median 2 ms, p90 6 ms, max 85 ms (n=52); total median 3009 ms
     C2:  compute median 2 ms, p90 66 ms, max 106 ms (n=19); total median 3012 ms
-    -> C1 is not slower. P-00 p95 with and without C1: open, needs game.js (Task 11).
+    -> C1 is not slower. P-00 p95 with and without C1: open, needs game.js (load and abuse tests).
 
 Decision
   cpus 0.5: the lowest limit that passes (CDS + C1: 5.44 s). Provisional until P-00
-    (Task 11) and F-01 confirm it under load; under host load (session 1) all 0.5
+    (load and abuse tests) and F-01 confirm it under load; under host load (session 1) all 0.5
     variants without C1 failed, so 0.5 depends on C1 + CDS.
   CDS: kept, -50 % at 0.5 CPU with C1 (10.85 -> 5.44 s); at 1.0 CPU without C1 -42 %.
     The JDK AOT cache was measured as an alternative and is not better at 0.5 CPU.
@@ -406,7 +406,7 @@ exit 0
 UTC end 2026-11-29T10:41:43Z; load 2.78 1.00 0.71
 
 
-ST-00 through Traefik (Task 6)
+ST-00 through Traefik (Traefik app stack)
 ==============================
 
 Result: PASS, median 9.70 s (9.70 / 10.28 / 9.48) < 12 s at cpus 0.5, measured
@@ -426,14 +426,14 @@ container, the JVM aborts, Docker's restart policy brings it back
 
 Environment
 - laptop, Linux 7.3.6, 6 CPUs, Docker 29.10.1, load average about 0.3
-- git be228d7 + uncommitted Task 6 files; game image labyrinth-server:dev,
+- git be228d7 + uncommitted Traefik app stack files; game image labyrinth-server:dev,
   image ID sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72
 - traefik v3.7.20 (file provider, readTimeout 10s), local stack s2t-stack:
   Traefik + game-1 + game-2 + fake lobby; game containers cpus 0.5, mem 300m,
   healthcheck interval 5s / start_interval 1s
 - local difference to production: in-memory H2 database with Flyway in the app
   (until the database stack exists). Spring starts in 7.5-8.8 s here against
-  4.1 s with Flyway off (Task 4 runs above), so production should be faster.
+  4.1 s with Flyway off (image gates runs above), so production should be faster.
 
 Command (scratch script, per run):
   docker compose ... up -d --wait game-1; sleep 5
@@ -455,4 +455,4 @@ JVM start per kill run (server log): Started Application in 8.685 / 7.503 / 8.82
 
 Verdict: PASS (median 9.70 s < 12 s); crash with restart policy 10.41 s;
 negative control fails as required (23.77 s). Margin to 12 s is about 2 s
-locally; F-01 (Task 10) repeats it under load with the real client.
+locally; F-01 (local end-to-end and fault tests) repeats it under load with the real client.

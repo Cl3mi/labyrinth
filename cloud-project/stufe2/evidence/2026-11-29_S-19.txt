@@ -1,4 +1,4 @@
-S-19: per-IP limits across entry points (Task 6 spike)
+S-19: per-IP limits across entry points (Traefik app stack spike)
 =====================================================
 
 Result: documented. Both per-IP middlewares count PER ROUTER (= per game port),
@@ -6,7 +6,7 @@ not globally: one source address can hold 5 connections on game1 AND 5 on
 game2 at the same time, and its handshake rate is limited per port as well.
 
 Environment: as F-09 (same laptop, same stack, readTimeout 10s), git be228d7 +
-uncommitted Task 6 files, game image ID sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72, traefik v3.7.20.
+uncommitted Traefik app stack files, game image ID sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72, traefik v3.7.20.
 Conditions: one source address (every local client reaches Traefik from the
 Docker bridge gateway), entry points game1 (127.0.0.1:9082) and game2 (:9083),
 middlewares from deploy/app/traefik/dynamic.yml: per-ip = inFlightReq amount 5,

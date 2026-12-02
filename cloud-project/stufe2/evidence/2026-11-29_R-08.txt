@@ -11,8 +11,8 @@ game_snapshot is there -> detected.
 
 Run: tests/check.sh stack (RUN_ID 20261129T153415Z), all 30 checks PASS
 UTC start 2026-11-29T15:34:15Z  end 2026-11-29T15:38:10Z (whole chain unit -> image -> stack)
-Environment: laptop (Linux, Docker), git 981febf + the Task 7 files (committed as the
-Task 7 commit right after this run), game image ID
+Environment: laptop (Linux, Docker), git 981febf + the DB stack and backup files (committed
+right after this run), game image ID
 sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72 (labyrinth-server:dev, built by level image).
 Images: postgres:17.12-alpine@sha256:f9cf3e1f..., flyway/flyway:11.7.2-alpine@sha256:a493a5ef...,
 amazon/aws-cli:2.42.0@sha256:a731f68f..., rustfs/rustfs:1.0.7@sha256:69bd3c4d...,

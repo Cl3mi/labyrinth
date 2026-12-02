@@ -1,4 +1,4 @@
-P-00: move-response latency under local load (Task 11)
+P-00: move-response latency under local load (load and abuse tests)
 =====================================================
 
 Criterion (fixed in INDEX.md before the runs): 3 runs of `game.js GAMES=2`, each
@@ -21,7 +21,7 @@ Environment
   k6: grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
   Laptop i5-9400F 6 cores, Linux 7.3, Docker 29.10.1; other projects' containers
   (rag-lab-*, recall-*) running on the same host, about 5.5 GB available.
-  git a3591e7 + the uncommitted Task 11 files; game image
+  git a3591e7 + the uncommitted load test files; game image
   labyrinth-server:dev sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72
   Local stack as level stack (Traefik with per-IP limits, game-1, game-2 at cpus 0.5,
   mem_limit 300m, fake lobby, Postgres), JAVA_TOOL_OPTIONS as deploy/app/compose.yml

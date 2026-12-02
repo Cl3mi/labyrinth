@@ -1,4 +1,4 @@
-F-09: idle client through Traefik (Task 6 spike)
+F-09: idle client through Traefik (Traefik app stack spike)
 ================================================
 
 Result: PASS. With Traefik's default entry-point readTimeout (60s) and with
@@ -8,7 +8,7 @@ in a running game, and still worked both ways afterwards. Chosen value: 10s
 
 Environment
 - laptop, Linux 7.3.6, 6 CPUs, Docker 29.10.1, Compose 5.8.1
-- git: be228d7 + the uncommitted Task 6 files (deploy/app/compose.yml,
+- git: be228d7 + the uncommitted Traefik app stack files (deploy/app/compose.yml,
   deploy/app/traefik/dynamic.yml, deploy/local/compose.override.yml)
 - game image labyrinth-server:dev, image ID sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72
 - traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28

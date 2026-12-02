@@ -1,4 +1,4 @@
-S-01: connection flood from one source address (Task 11)
+S-01: connection flood from one source address (load and abuse tests)
 ========================================================
 
 Criterion (fixed in INDEX.md before the runs): of 200 connections to game port 1 at
@@ -21,7 +21,7 @@ Commands
 
 Environment
   k6: grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 ($K6_IMAGE in tests/lib/tools.sh)
-  as P-00 (C1 variant, fresh stack), git a3591e7 + Task 11 files, Traefik per-ip
+  as P-00 (C1 variant, fresh stack), git a3591e7 + the load test files, Traefik per-ip
   inFlightReq 5, handshake-rate 5/s burst 10 per source address and router
   (deploy/app/traefik/dynamic.yml). All clients come from the Docker bridge address.
   UTC 2026-11-29T21:23:35Z (flood), 21:25:01Z (negative control).

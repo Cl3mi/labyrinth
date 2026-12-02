@@ -1,4 +1,4 @@
-M-00: memory per game container (Task 4)
+M-00: memory per game container (image gates)
 ========================================
 
 Criterion (fixed in INDEX.md before the run): 10 x peak + 600 <= 3600 (MiB), peak =
@@ -16,7 +16,7 @@ Commands
 
 Environment
   Laptop, 6 cores, Linux 7.3, Docker 29.10.1, cgroup v2. git 3935f55 + the
-  uncommitted Task 4 files. Image labyrinth-server:dev
+  uncommitted image gate files. Image labyrinth-server:dev
   sha256:bc22df4fe3336ba47c750e27d9001b5413118c63ef5797a38bb01c49a6417486
   (CDS archive in the entrypoint).
 

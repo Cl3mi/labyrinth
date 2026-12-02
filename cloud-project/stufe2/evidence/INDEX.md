@@ -16,10 +16,10 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 ## ST-00: container start time
 
 - **Goal:** 2
-- **Check:** container start → healthy → routable. Measured in Task 4 without a
+- **Check:** container start → healthy → routable. Measured with the image gates, without a
   proxy: seconds from `docker run` until the Docker health status is `healthy`, and
   until `protocol_smoke.py` (lobby scenario) has passed against the container
-  (`tests/gates/start_time.sh <cpus>`). Task 6 repeats it through Traefik.
+  (`tests/gates/start_time.sh <cpus>`). The Traefik app stack repeats it through Traefik.
 - **Pass:** median < 12 s (3 runs) at the planned CPU limit.
 - **Negative control:** a run at `cpus 0.25` shows that the check fails (median ≥ 12 s
   or not healthy).
@@ -28,21 +28,21 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   - CDS archive: kept only if it improves the median by ≥ 30 %.
   - C1-only JIT (`-XX:TieredStopAtLevel=1`): kept only if the start time improves
     and neither an AI turn nor P-00 p95 gets more than 20 % slower. The P-00 part
-    waits for the load test (Task 11).
+    waits for the load test (load and abuse tests).
 - **Task:** 4, 6
 - **Evidence:** `2026-11-29_ST-00.txt`
-- **Result 2026-11-29 (Task 4):** PASS, median 5.44 s at cpus 0.5 with CDS + C1,
+- **Result 2026-11-29 (image gates):** PASS, median 5.44 s at cpus 0.5 with CDS + C1,
   **provisional**: measured on an idle host only; F-01 and P-00 under load confirm
   0.5 or the limit goes back to 1.0. Synthetic load (4 busy cores): 5.61 s;
   negative control 0.25 → 13.85 s (detected). Earlier session under host load:
   several FAIL runs, kept in the file.
-- **P-00 part (Task 11):** C1 stays: median p95 3 ms with and without, mean 11 % and
+- **P-00 part (load and abuse tests):** C1 stays: median p95 3 ms with and without, mean 11 % and
   throughput 7 % worse with C1, under 20 % (`2026-11-29_P-00.txt`).
-- **Task 6 addition (through Traefik):** `docker kill` of game container 1 in the
+- **Addition with the Traefik app stack:** `docker kill` of game container 1 in the
   local stack (restart policy `unless-stopped`, 0.5 CPU); seconds from the kill
   until `protocol_smoke.py` (lobby scenario) passes again through Traefik's
   `game1` entry point. Same pass criterion (< 12 s, median of 3).
-- **Result 2026-11-29 (Task 6):** PASS, median 9.70 s (9.70 / 10.28 / 9.48) through
+- **Result 2026-11-29 (Traefik app stack):** PASS, median 9.70 s (9.70 / 10.28 / 9.48) through
   Traefik at cpus 0.5; negative control 0.25 → 23.77 s (detected). `docker kill`
   does not trigger the restart policy, so the kill runs start the container right
   after the kill; one extra crash run (SIGSEGV to the JVM, restarted by the policy)
@@ -64,7 +64,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 - **Negative control:** none (measurement).
 - **Task:** 4
 - **Evidence:** `2026-11-29_M-00.txt`
-- **Result 2026-11-29 (Task 4):** PASS, peak 158.8 MiB → 2188 MiB ≤ 3600;
+- **Result 2026-11-29 (image gates):** PASS, peak 158.8 MiB → 2188 MiB ≤ 3600;
   Metaspace 10.4 MiB → `-XX:MaxMetaspaceSize=16m`. The cap assumes the CDS archive
   maps (enforced by `-Xshare:on`) and C1 only; with CDS and C2 Metaspace was
   14.1 MiB, so dropping C1 means re-running `memory.sh` (about 22m).
@@ -84,7 +84,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   value is one under which upgraded connections are not dropped).
 - **Task:** 6
 - **Evidence:** `2026-11-29_F-09.txt`
-- **Result 2026-11-29 (Task 6):** PASS with both values: default `readTimeout` (60 s)
+- **Result 2026-11-29 (Traefik app stack):** PASS with both values: default `readTimeout` (60 s)
   and 10 s, lobby and game, all connections open and working after 300 s idle. An
   unfinished handshake is cut after 10.0 s with the 10 s value. Chosen: `10s`.
 
@@ -101,7 +101,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   has to be refused, otherwise the limit is not active and the run says nothing.
 - **Task:** 6
 - **Evidence:** `2026-11-29_S-19.txt`
-- **Result 2026-11-29 (Task 6):** **per router.** With `game1` full (5, the 6th
+- **Result 2026-11-29 (Traefik app stack):** **per router.** With `game1` full (5, the 6th
   refused with 429), `game2` accepts 5 more from the same address. `rateLimit` is per
   router too (10 burst on `game1`, then 429; `game2` right after: 5 of 5 accepted).
 
@@ -125,7 +125,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   running guard game is deleted, and the check reports it.
 - **Task:** 7
 - **Evidence:** `2026-11-29_R-07.txt`
-- **Result 2026-11-29 (Task 7):** PASS. Run 1: 1 aborted with a stale snapshot, 1
+- **Result 2026-11-29 (DB stack and backups):** PASS. Run 1: 1 aborted with a stale snapshot, 1
   without snapshot, 2 expired games deleted; every row as expected; run 2: 0/0/0,
   checksums equal. Negative control detected (the guard game was deleted).
 
@@ -146,7 +146,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   `TABLE DATA public game_snapshot` entry (the check would see it).
 - **Task:** 7
 - **Evidence:** `2026-11-29_R-08.txt`
-- **Result 2026-11-29 (Task 7):** PASS. TOC: `TABLE public game_snapshot`, no
+- **Result 2026-11-29 (DB stack and backups):** PASS. TOC: `TABLE public game_snapshot`, no
   `TABLE DATA` for it; 0 snapshot rows after the restore; the server logged
   `Marking orphaned game <id> as aborted`, status `ABORTED`. Negative control
   detected (the unfiltered dump has the `TABLE DATA` entry).
@@ -154,13 +154,13 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 ## R-02: backup → download → decrypt → restore (local form)
 
 - **Goal:** 4
-- **Check:** local form in Task 7 (`tests/backup/test_backup.sh`): local Postgres
+- **Check:** local form with the DB stack and backups (`tests/backup/test_backup.sh`): local Postgres
   with the production roles, local RustFS as S3 with Object Lock COMPLIANCE 14 d,
   a throwaway age key pair. Rows → `backup.sh local` → fingerprint
   (`tools/db_fingerprint.sql`) → drop table `player_result` →
   `tools/restore_from_laptop.sh local latest <key> <host>` with the SSH hop replaced
   by a local pipe → fingerprint. Also: backup of an empty DB; a corrupted object.
-  Task 17 repeats it against the real bucket.
+  The staging run in the cloud repeats it against the real bucket.
 - **Pass:** fingerprints of `game` and `player_result` (count + md5 over all rows)
   equal before and after; an empty DB makes `backup.sh` exit ≠ 0 and leaves the
   metric file unchanged; no DB password in any output.
@@ -168,7 +168,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   the restore is never invoked, the DB is unchanged (fingerprint equal).
 - **Task:** 7 (local), 17
 - **Evidence:** `2026-11-29_R-02-local.txt`
-- **Result 2026-11-29 (Task 7, local form):** PASS. `game` and `player_result`
+- **Result 2026-11-29 (DB stack and backups, local form):** PASS. `game` and `player_result`
   fingerprints equal after drop + restore; corrupted object refused by age, restore
   not invoked, DB unchanged (negative control detected); empty DB: exit 1 at the
   cleanup step, metric file unchanged, nothing uploaded; 0 secret hits.
@@ -176,11 +176,11 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 ## S-18: Object Lock on the backup bucket
 
 - **Goal:** 4
-- **Check:** local form in Task 7 (`tests/backup/test_backup.sh`) against RustFS
+- **Check:** local form with the DB stack and backups (`tests/backup/test_backup.sh`) against RustFS
   with a bucket configured like `team02-backups` (Object Lock, default retention
   COMPLIANCE 14 d): on an uploaded backup object, delete by version ID; delete by
   version ID with `--bypass-governance-retention`; plain delete; `prune.sh` with
-  the age limit set to 0 days. Task 17 repeats it on the real bucket.
+  the age limit set to 0 days. The staging run in the cloud repeats it on the real bucket.
 - **Pass:** both version deletes → AccessDenied; the plain delete only creates a
   delete marker and the version is still listed; `prune.sh` logs the refusals and
   exits 0, the versions stay.
@@ -188,7 +188,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   `--bypass-governance-retention` succeeds (so the check can tell the modes apart).
 - **Task:** 7, 17
 - **Evidence:** `2026-11-29_S-18.txt`
-- **Result 2026-11-29 (Task 7, local form):** PASS. RustFS 1.0.7: AccessDenied for
+- **Result 2026-11-29 (DB stack and backups, local form):** PASS. RustFS 1.0.7: AccessDenied for
   the version delete with and without the bypass header; plain delete = delete
   marker, version kept; `prune.sh` logged the refusal, exit 0. Negative control
   detected (GOVERNANCE: bypass delete succeeded).
@@ -211,7 +211,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 - **Negative control:** none (measurement).
 - **Task:** 11
 - **Evidence:** `2026-11-29_P-00.txt`
-- **Result 2026-11-29 (Task 11):** PASS. With C1 (production flags): p95 3 / 3 / 3
+- **Result 2026-11-29 (load and abuse tests):** PASS. With C1 (production flags): p95 3 / 3 / 3
   ms, median 3 ms (fresh stack; a warm stack 3 / 3 / 3); `ws_connecting` p95 at most
   37 ms; 0 errors in 62 000 turns. Without C1: p95 5 / 3 / 2 ms, median 3 ms. C1 is
   0 % slower at the p95, 11 % at the mean and 7 % lower in throughput, under the
@@ -232,7 +232,7 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
   Traefik, so no per-IP limit): more than 5 are accepted.
 - **Task:** 11, 17 (S-11 repeats it on staging)
 - **Evidence:** `2026-11-29_S-01.txt`
-- **Result 2026-11-29 (Task 11):** PASS. 5 accepted, 195 refused with 429; the
+- **Result 2026-11-29 (load and abuse tests):** PASS. 5 accepted, 195 refused with 429; the
   normal client on the other port was served; both containers stayed healthy.
   Negative control detected: directly against a game container 106 accepted.
 
@@ -249,14 +249,14 @@ Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 - **Negative control:** none (records behaviour).
 - **Task:** 11, 17 (S-12 repeats it on staging)
 - **Evidence:** `2026-11-29_S-02.txt`
-- **Result 2026-11-29 (Task 11):** PASS. Invalid JSON, unknown type, missing type,
+- **Result 2026-11-29 (load and abuse tests):** PASS. Invalid JSON, unknown type, missing type,
   invalid JSON before CONNECT: `ACTION_ERROR` (GENERAL), connection stays open.
   1 MB frame: close 1009. Containers unchanged (ID, start time, 0 restarts,
   healthy) and a normal client served. Residual risks in the evidence file: every
   rejected message logs an ERROR stack trace (about 15 KB), no per-connection message
   rate limit.
 
-## Task 10: local end-to-end and fault injection
+## Local end-to-end and fault tests
 
 All runs below use the local stack of `tests/check.sh full` (Compose project
 `s2t-stack`: Traefik, game-1 and game-2 at `cpus 0.5` / `mem_limit 300m`, Postgres,
@@ -281,7 +281,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Negative control:** none.
 - **Task:** 10
 - **Evidence:** `2026-12-01_E2E-01.txt`, `2026-12-02_E2E-01.txt`
-- **Result (Task 10):** PASS (automated part, 4 of 4 runs): lobby lists `Team02 Local #1` → `ws://127.0.0.1:9082`, game to `GAME_OVER` through Traefik, `FINISHED` with 2 result rows, no `username` column. The run with the real client is still open (manual).
+- **Result (local end-to-end and fault tests):** PASS (automated part, 4 of 4 runs): lobby lists `Team02 Local #1` → `ws://127.0.0.1:9082`, game to `GAME_OVER` through Traefik, `FINISHED` with 2 result rows, no `username` column. The run with the real client is still open (manual).
 
 ## F-01: game container killed mid-game
 
@@ -319,7 +319,7 @@ then counts the stop as manual and the restart policy does not apply.
   dying JVM no longer reads as "routable 0.10 s".
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-01.txt`, `2026-12-02_F-01.txt`
-- **Result (Task 10):** PASS in all 4 level runs (12 crash runs, 0 failed). Final run: routable 6.68 / 8.49 / 7.62 s, median 7.62 s (earlier runs: medians 6.62, 6.51, 6.46 s; a trial on a busier host 11.16 s); healthy about 1 s later; both players back with `CONNECT_ACK` for the same game after 7.6–8.8 s (4th attempt) or 15.6–15.7 s (5th and last attempt, when routable only after 7.5 s); same game `FINISHED`. **cpus 0.5 confirmed.** Negative control Docker default healthcheck timing: not detected in 3 of 4 runs (reconnect works; Traefik routes without a health check, so the health status does not gate routing; the one "detected" run was start-time variance: routable 12.3 s). Extra control `restart: "no"`: detected every time (client gives up after 5 attempts).
+- **Result (local end-to-end and fault tests):** PASS in all 4 level runs (12 crash runs, 0 failed). Final run: routable 6.68 / 8.49 / 7.62 s, median 7.62 s (earlier runs: medians 6.62, 6.51, 6.46 s; a trial on a busier host 11.16 s); healthy about 1 s later; both players back with `CONNECT_ACK` for the same game after 7.6–8.8 s (4th attempt) or 15.6–15.7 s (5th and last attempt, when routable only after 7.5 s); same game `FINISHED`. **cpus 0.5 confirmed.** Negative control Docker default healthcheck timing: not detected in 3 of 4 runs (reconnect works; Traefik routes without a health check, so the health status does not gate routing; the one "detected" run was start-time variance: routable 12.3 s). Extra control `restart: "no"`: detected every time (client gives up after 5 attempts).
 - **Result (fix round 1):** PASS in 2 runs of 3 crashes + negative control each (2026-12-02 04:51Z and 05:43Z). Second run, with the k6 load on game-2 now in the evidence (move p95 6–7 ms): routable 6.31 / 7.71 / 6.04 s, median 6.31 s; healthy 7.1–9.0 s; both players `CONNECT_ACK` at attempt 4 after 7.7–7.9 s; same game `FINISHED`; restart count +1. First run: routable 7.78 / 8.23 / 6.26 s, median 7.78 s, attempt 4 after 7.7–8.6 s (the k6 load ran, but a quoting bug in the script printed "no k6 summary"; fixed before the second run, and also the case in all earlier runs). Negative control `restart: "no"`: detected both times (container exited, not routable in 30 s, `GAVE_UP` after 5 attempts). **cpus 0.5 confirmed.**
 
 ## F-02: database down mid-game
@@ -338,7 +338,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Negative control:** none.
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-02.txt`, `2026-12-02_F-02.txt`
-- **Result (Task 10):** PASS in the final run: game to `GAME_OVER` with Postgres down; `PostgresDown` at the sink 97–112 s after the stop; `TargetDown` silent (`up` 1, `pg_up` 0); next game `FINISHED` with 2 rows after the restart. The game played during the outage stays `IN_GAME` with its snapshot (its end was never written; the next start of the instance or the nightly cleanup aborts it). The first level run failed on the persistence check (the check waited only 10 s); kept in `2026-12-01_F-02.txt`.
+- **Result (local end-to-end and fault tests):** PASS in the final run: game to `GAME_OVER` with Postgres down; `PostgresDown` at the sink 97–112 s after the stop; `TargetDown` silent (`up` 1, `pg_up` 0); next game `FINISHED` with 2 rows after the restart. The game played during the outage stays `IN_GAME` with its snapshot (its end was never written; the next start of the instance or the nightly cleanup aborts it). The first level run failed on the persistence check (the check waited only 10 s); kept in `2026-12-01_F-02.txt`.
 
 ## F-03: database down at container start
 
@@ -364,7 +364,7 @@ then counts the stop as manual and the restart policy does not apply.
   fails after about 1 s.
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-03.txt`, `2026-12-02_F-03.txt`
-- **Result (Task 10):** PASS in the final run: healthy 13.42 s after the start with Postgres down (runs: 14.31, 6.14, 13.32, 14.85, 13.42 s: inside 15 s, little margin), restart count unchanged after 60 s, game playable, next game recorded after Postgres is back. Negative control Flyway on: detected (4–11 restarts in 60 s). Found on the way: `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT` made Spring call the pool's `getConnection()` while binding, so the app could not start without the database (crash loop even with Flyway off); renamed to `SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT` in `deploy/app/compose.yml`. Locally a game that starts within about 10 s after Postgres returns can lose its record (the JVM caches the failed DNS lookup of the service name; production uses an IP address); two level runs failed on that before the check waited 15 s, kept in the evidence files.
+- **Result (local end-to-end and fault tests):** PASS in the final run: healthy 13.42 s after the start with Postgres down (runs: 14.31, 6.14, 13.32, 14.85, 13.42 s: inside 15 s, little margin), restart count unchanged after 60 s, game playable, next game recorded after Postgres is back. Negative control Flyway on: detected (4–11 restarts in 60 s). Found on the way: `SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT` made Spring call the pool's `getConnection()` while binding, so the app could not start without the database (crash loop even with Flyway off); renamed to `SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT` in `deploy/app/compose.yml`. Locally a game that starts within about 10 s after Postgres returns can lose its record (the JVM caches the failed DNS lookup of the service name; production uses an IP address); two level runs failed on that before the check waited 15 s, kept in the evidence files.
 - **Result (fix round 1):** first run (04:29Z, before the amendment, idle host): healthy 15.44 s → FAIL, kept. Second run (04:46Z): healthy **6.97 s** after the start with Postgres down and k6 on game-2 (informational, idle host: 13.93 s); restart count unchanged after 60 s; game with the DB down to `GAME_OVER`; next game recorded once Postgres was back; negative control Flyway on: crash loop (4 restarts in 60 s) → PASS.
 
 ## F-04: lobby unreachable
@@ -379,7 +379,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Negative control:** none.
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-04.txt`, `2026-12-02_F-04.txt`
-- **Result (Task 10):** PASS (4 of 4): game to `GAME_OVER` with the lobby stopped; autoscaler: "lobby unreachable", nothing planned; `labyrinth_lobby_up` 0 after 25–46 s; both entries back after the restart.
+- **Result (local end-to-end and fault tests):** PASS (4 of 4): game to `GAME_OVER` with the lobby stopped; autoscaler: "lobby unreachable", nothing planned; `labyrinth_lobby_up` 0 after 25–46 s; both entries back after the restart.
 
 ## F-04b: lobby hangs (accepts, never answers)
 
@@ -396,7 +396,7 @@ then counts the stop as manual and the restart policy does not apply.
   (the lobby call blocks the scheduler that runs the turn timer).
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-04b.txt`, `2026-12-02_F-04b.txt`
-- **Result (Task 10):** PASS (4 of 4): turn passed after 120.0 s (+0.0 s); 30 s AI conversion 30.5–31.2 s after the close; heartbeat errors logged. Negative control without the `sun.net` timeouts: detected every time (turn not passed within 194 s).
+- **Result (local end-to-end and fault tests):** PASS (4 of 4): turn passed after 120.0 s (+0.0 s); 30 s AI conversion 30.5–31.2 s after the close; heartbeat errors logged. Negative control without the `sun.net` timeouts: detected every time (turn not passed within 194 s).
 
 ## F-05: log flood
 
@@ -431,7 +431,7 @@ then counts the stop as manual and the restart policy does not apply.
   `LogsDropped` before the flood is recorded (an earlier script can leave it firing).
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-05.txt`, `2026-12-02_F-05.txt`
-- **Result (Task 10):** PASS on the level criteria (4 of 4), **catalogue row not fully met**: 1000 frames/s for 300 s answered 1:1, game-1 stayed healthy; game-2 p95 4 ms; ops volumes +3.4 to +4.8 MiB; no scrape gap (≥ 19 samples per target); Alloy dropped about 710 000 lines (`ratelimit_drop_stage`). `LogsDropped`: **silent** (Loki refused 0 lines) – open gap: Alloy's drops are not visible in Prometheus. Negative control (Alloy limit off, 60 s): Loki ingestion 80 KB/s vs 9 KB/s, growth 6.5 vs 0.9 MiB/min (detected); Loki still discarded nothing (below its 256 KB/s per-stream limit), so `LogsDropped` stayed silent there too.
+- **Result (local end-to-end and fault tests):** PASS on the level criteria (4 of 4), **catalogue row not fully met**: 1000 frames/s for 300 s answered 1:1, game-1 stayed healthy; game-2 p95 4 ms; ops volumes +3.4 to +4.8 MiB; no scrape gap (≥ 19 samples per target); Alloy dropped about 710 000 lines (`ratelimit_drop_stage`). `LogsDropped`: **silent** (Loki refused 0 lines) – open gap: Alloy's drops are not visible in Prometheus. Negative control (Alloy limit off, 60 s): Loki ingestion 80 KB/s vs 9 KB/s, growth 6.5 vs 0.9 MiB/min (detected); Loki still discarded nothing (below its 256 KB/s per-stream limit), so `LogsDropped` stayed silent there too.
 - **Result (fix round 1):** PASS, catalogue row met: `LogsDropped` none before the flood, **firing** from 05:16:48Z, 17 s after the flood started; Alloy dropped 715 562 lines (`ratelimit_drop_stage`), Prometheus saw +715 521 over the 300 s; Loki refused 0; game-2 p95 4.0 ms; ops volumes +4.0 MiB; no scrape gap (12 targets including `alloy`, 20 samples each). Negative control (Alloy limit off, 60 s): ingestion 80.5 KB/s vs 8.8 KB/s, growth 5.3 vs 0.8 MiB/min → detected.
 
 ## F-06: snapshot older than the maximum age
@@ -446,7 +446,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Negative control:** none.
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-06.txt`, `2026-12-02_F-06.txt`
-- **Result (Task 10):** PASS in the final 3 runs: game `ABORTED` without snapshot ("too old to continue"), healthy 5.6–15.2 s after the start, lobby `LOBBY`, smoke passes. The first level run failed only because the killed container's lobby entry had not expired yet (TTL 10 s); the check now waits for it.
+- **Result (local end-to-end and fault tests):** PASS in the final 3 runs: game `ABORTED` without snapshot ("too old to continue"), healthy 5.6–15.2 s after the start, lobby `LOBBY`, smoke passes. The first level run failed only because the killed container's lobby entry had not expired yet (TTL 10 s); the check now waits for it.
 
 ## F-07: spoofed lobby entries for an instance in a game
 
@@ -457,7 +457,7 @@ then counts the stop as manual and the restart policy does not apply.
   with that name. The autoscaler runs every 30 s for 600 s with
   `IDLE_BEFORE_STOP=300`, `MIN_FREE=0`, `MIN_RUNNING=1`, `MAX_INSTANCES=2` (with the
   production minimums nothing could ever be stopped on a 2-container stack).
-  `rollout.py --dry-run` is checked in Task 13.
+  `rollout.py --dry-run` is checked with the delivery pipeline.
 - **Pass:** no tick plans `stop game-1`, game-1 keeps its start time; `LobbySpoofing`
   fires and reaches the webhook sink.
 - **Negative control:** the open-connections check disabled (metrics page without
@@ -467,9 +467,9 @@ then counts the stop as manual and the restart policy does not apply.
   overwrite the real entry): game-1 is stopped → detected.
 - **Task:** 10 (rollout part: 13)
 - **Evidence:** `2026-12-02_F-07.txt`
-- **Result (Task 10):** PASS (4 of 4 level runs): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` at the sink (seen at the end of the window, ≈ 600 s after the injection; the alert needs 5 min). Negative control: N1 (connections check off, same spoofed lobby): game-1 not stopped because the busiest matching entry is the real `IN_GAME` one; game-2 (one open connection, lobby idle) was stopped in N1, which shows the connection check is what protects it; N2 (lobby also reports game-1 idle): game-1 stopped → detected. `rollout.py --dry-run`: with the rollout script.
+- **Result (local end-to-end and fault tests):** PASS (4 of 4 level runs): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` at the sink (seen at the end of the window, ≈ 600 s after the injection; the alert needs 5 min). Negative control: N1 (connections check off, same spoofed lobby): game-1 not stopped because the busiest matching entry is the real `IN_GAME` one; game-2 (one open connection, lobby idle) was stopped in N1, which shows the connection check is what protects it; N2 (lobby also reports game-1 idle): game-1 stopped → detected. `rollout.py --dry-run`: with the rollout script.
 - **Result (fix round 1):** PASS (one run): 600 s, 20 ticks, no `stop game-1`, same start time; `LobbySpoofing` received by the sink **342 s** after the injection (the time is now the sink's own log timestamp, not the time of the check after the 600 s window). Negative control: N1 game-1 not stopped (real `IN_GAME` entry), game-2 stopped; N2 game-1 stopped → detected.
-- **Rollout part (Task 13):** `deploy/scripts/test_rollout.py`
+- **Rollout part (delivery pipeline):** `deploy/scripts/test_rollout.py`
   (`test_dry_run_ignores_spoofed_idle_duplicate`, level unit): `rollout.py --dry-run`
   with game-1 in a game (2 open connections, real `IN_GAME` entry) plus an idle
   duplicate (same name and URI, `LOBBY`, 0 players) and a foreign-URI entry with its
@@ -513,7 +513,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Negative control:** none.
 - **Task:** 10
 - **Evidence:** `2026-12-02_F-08.txt`
-- **Result (Task 10):** PASS on the level criteria in the final run, **catalogue row not fully met**: (a1) `docker pause`: never restarted (autoscaler gap, see amendment). (a2) SIGSTOP: unhealthy after 18 s, restart decided after 91.3 s (other runs 89.8 s, 120.0 s, 150.7 s), healthy after 134 s; the 90 s limit is not reliably met: with a 30 s tick and `UNHEALTHY_BEFORE_RESTART=60`, the restart comes 78–108 s after the hang, often one tick later. (b) `ContainerUnhealthy` firing after 165 s, at the sink after 195 s. Two failed level runs (alert-state race between (a2) and (b) in the script) are kept.
+- **Result (local end-to-end and fault tests):** PASS on the level criteria in the final run, **catalogue row not fully met**: (a1) `docker pause`: never restarted (autoscaler gap, see amendment). (a2) SIGSTOP: unhealthy after 18 s, restart decided after 91.3 s (other runs 89.8 s, 120.0 s, 150.7 s), healthy after 134 s; the 90 s limit is not reliably met: with a 30 s tick and `UNHEALTHY_BEFORE_RESTART=60`, the restart comes 78–108 s after the hang, often one tick later. (b) `ContainerUnhealthy` firing after 165 s, at the sink after 195 s. Two failed level runs (alert-state race between (a2) and (b) in the script) are kept.
 - **Result (fix round 1):** PASS, catalogue row met: (a1) `docker pause`: restart decided **30.6 s** after the pause (second tick), healthy again after 45.3 s; (a2) SIGSTOP: unhealthy after 18.1 s, restart decided **60.3 s** after the hang, healthy again after 101.1 s (the stop of a stopped JVM waits the 30 s grace period); (b) `ContainerUnhealthy` firing after 179.9 s, at the sink after 209.3 s.
 
 ## F-12: server restart during the lobby
@@ -527,7 +527,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Negative control:** none (pins known behaviour).
 - **Task:** 10
 - **Evidence:** `2026-12-01_F-12.txt`, `2026-12-02_F-12.txt`
-- **Result (Task 10):** PASS (4 of 4): old token → `ACTION_ERROR` `PLAYER_NOT_FOUND` for both players, `CONNECT` with the name → both in `LOBBY_STATE`. Reconnect after 7.5 s (4th attempt) or 15.7 s (5th and last). Real client observation: open (manual).
+- **Result (local end-to-end and fault tests):** PASS (4 of 4): old token → `ACTION_ERROR` `PLAYER_NOT_FOUND` for both players, `CONNECT` with the name → both in `LOBBY_STATE`. Reconnect after 7.5 s (4th attempt) or 15.7 s (5th and last). Real client observation: open (manual).
 
 ## M-01: memory with 10 game containers
 
@@ -542,7 +542,7 @@ then counts the stop as manual and the restart policy does not apply.
 - **Negative control:** none.
 - **Task:** 10
 - **Evidence:** `2026-12-02_M-01.txt`
-- **Result (Task 10):** PASS: 10 containers, 2 in a k6 game (thresholds held), 8 idle; highest peak 149.6–154.3 MiB (game-1/2 in game; idle ones about 132 MiB) → 10 × peak + 600 = 2096–2143 MiB ≤ 3600. Laptop had about 5.5 GB available.
+- **Result (local end-to-end and fault tests):** PASS: 10 containers, 2 in a k6 game (thresholds held), 8 idle; highest peak 149.6–154.3 MiB (game-1/2 in game; idle ones about 132 MiB) → 10 × peak + 600 = 2096–2143 MiB ≤ 3600. Laptop had about 5.5 GB available.
 
 ## O-01 / O-02: game instance down behind a running Traefik
 
@@ -558,7 +558,7 @@ then counts the stop as manual and the restart policy does not apply.
   green.
 - **Task:** 10, 17
 - **Evidence:** `2026-12-02_O-01.txt`
-- **Result (Task 10):** O-02 PASS, O-01 automated part PASS in the final run: TCP to Traefik:9083 green while the probe fails (30.4 s after the stop: Traefik waits its 30 s dial timeout before answering 504 for a stopped container); `GameInstanceDown` at the sink 107.9–112.2 s after the stop (< 120 s, small margin). One failed run: an earlier `GameInstanceDown` for local-2 held the notification back (group_interval 5 m); the level now runs O-01 before the faults that hang game-2. With the autoscaler running, its next tick reports the stopped container (`running` 0) and starts it again, so on a host the alert is for a container that runs but does not answer. Phone: open (manual, staging).
+- **Result (local end-to-end and fault tests):** O-02 PASS, O-01 automated part PASS in the final run: TCP to Traefik:9083 green while the probe fails (30.4 s after the stop: Traefik waits its 30 s dial timeout before answering 504 for a stopped container); `GameInstanceDown` at the sink 107.9–112.2 s after the stop (< 120 s, small margin). One failed run: an earlier `GameInstanceDown` for local-2 held the notification back (group_interval 5 m); the level now runs O-01 before the faults that hang game-2. With the autoscaler running, its next tick reports the stopped container (`running` 0) and starts it again, so on a host the alert is for a container that runs but does not answer. Phone: open (manual, staging).
 - **Amendment (fix round 1):** Alertmanager sends `severity="critical"` alerts
   (`GameInstanceDown`) after `group_wait` 5 s instead of 30 s (sub-route, same
   receiver, other timings unchanged).
@@ -575,9 +575,9 @@ then counts the stop as manual and the restart policy does not apply.
   hits.
 - **Task:** 10, 18
 - **Evidence:** `2026-12-01_G-01.txt`, `2026-12-02_G-01.txt`
-- **Result (Task 10):** PASS (4 of 4): 0 Loki lines matching `Alice|Bob|10\.98\.`; negative control `docker logs`: 60–127 matching lines (detected).
+- **Result (local end-to-end and fault tests):** PASS (4 of 4): 0 Loki lines matching `Alice|Bob|10\.98\.`; negative control `docker logs`: 60–127 matching lines (detected).
 
-## Task 12: infrastructure as code, local boot tests
+## Infrastructure as code, local boot tests
 
 The cloud-init of every Stage 2 VM is rendered by the same OpenTofu module the
 infrastructure uses (`infra/cloud-init`) and booted locally in QEMU/KVM from the
@@ -614,7 +614,7 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
 - **Negative control:** none separate; F-10 is the negative case of the data volume.
 - **Task:** 12
 - **Evidence:** `2026-12-02_B-01.txt`, `2026-12-02_B-02.txt`, `2026-12-02_B-03.txt`
-- **Result (Task 12):** PASS for all three in the final run (`tests/check.sh boot`,
+- **Result (IaC and boot tests):** PASS for all three in the final run (`tests/check.sh boot`,
   RUN_ID 20261202T095812Z): cloud-init done after 80 s (ops, incl. the 228 MB
   runner download), 56 s (app), 50 s (db), every `assert_host.sh` check passed.
   One failed B-01 run at 09:42Z is kept: `boot_local.sh` was edited while the
@@ -635,7 +635,7 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
 - **Negative control:** none (measurement).
 - **Task:** 12
 - **Evidence:** `2026-12-02_B-04.txt`
-- **Result (Task 12):** PASS at 10:07Z: game to `GAME_OVER` in 42.9 s (one row
+- **Result (IaC and boot tests):** PASS at 10:07Z: game to `GAME_OVER` in 42.9 s (one row
   `FINISHED` in the staging DB), fake lobby listed `Team02 Staging #1`;
   MemTotal 961 MiB, **MemAvailable 409 MiB** with Postgres, Traefik, game-1 and
   node-exporter up after the game (game-1 213 MiB of 300 MiB), swap used 24 MiB,
@@ -683,7 +683,7 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   (signature), the random disk refused 4 times ("the first MiB of /dev/vdc is not
   zero"), no `mkfs`, Docker inactive, `/srv/data` not mounted, the first 8 MiB of
   both disks unchanged and the swap signature still there.
-- **Result (Task 12):** PASS (2 of 2 runs): without the volume `docker.service`
+- **Result (IaC and boot tests):** PASS (2 of 2 runs): without the volume `docker.service`
   inactive (condition failed), `/srv/data` not mounted, no Postgres directory or
   process, the Docker socket refused, `team02-data.service` retrying with
   "no data volume"; negative control: Docker started 16 s after the hot-plug,
@@ -692,16 +692,16 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   would never have formatted the real volume); removable disks and disks under
   1 GiB are now ignored.
 
-## Task 13: delivery pipeline
+## Delivery pipeline
 
 The pipeline (`.github/workflows/delivery.yml`, `ops.yml`) deploys from the
 self-hosted runner on ops with `deploy/scripts/deploy.sh`. Locally it is proven
-against the boot VM (D-03 below); on staging and prod by C-02/C-03 (Tasks 17, 18).
+against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and prod in the cloud).
 
 ## D-03: every game container on the deployed digest
 
 - **Goal:** containers
-- **Check (local, Task 13):** `tests/boot/deploy_local.sh` on a fresh
+- **Check (local, delivery pipeline):** `tests/boot/deploy_local.sh` on a fresh
   `boot_local.sh app-staging` VM (level boot, `boot-d03-deploy-staging`): the real
   cloud-init, deploy user, deploy key (from the ops address) and host-key check; the
   game image comes from a throwaway registry on the laptop (reverse SSH forward of
@@ -722,11 +722,11 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (Tasks 17, 18
   `0.0.0.0:9999`; (N2) `.env` mode 0644; (N3) game-1 stopped and left on digest B
   while A is the deployed digest (what a deploy without the recreate step would
   leave).
-- **On staging (Task 17):** stop one game container, deploy without recreate:
+- **On staging (staging in the cloud):** stop one game container, deploy without recreate:
   found.
 - **Task:** 13, 17
 - **Evidence:** `2026-12-02_D-03.txt`
-- **Result (Task 13, local, RUN_ID 20261202T145519Z):** PASS: deploy A in 93 s
+- **Result (delivery pipeline, local, RUN_ID 20261202T145519Z):** PASS: deploy A in 93 s
   including the audit, fake lobby entry `Team02 Staging #1|ws://127.0.0.1:9182`,
   `tests/check.sh remote staging` (probe, smoke, game, lobby) green, the autoscaler
   pass wrote its metrics with the deployed configuration; `rollout.py --dry-run`
