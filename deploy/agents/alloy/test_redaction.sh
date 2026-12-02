@@ -38,7 +38,7 @@ IP=10.98.250.250
 TOKEN=tok-9f8e7d6c5b4a
 UUID=0b9d4c2e-51a7-4f36-8e0d-7a6c1f2b3d45
 
-# shellcheck disable=SC2317 # runs from the EXIT trap
+# shellcheck disable=SC2317,SC2329 # runs from the EXIT trap
 cleanup() {
   local rc=$?
   docker rm -f "$P-alloy" "$P-loki" >/dev/null 2>&1 || true

@@ -32,6 +32,7 @@ CALLS="$tmp/calls"
 
 # run_step <function> <args...>: in a subshell with the stubs, cwd = HOST_STEPS_DIR;
 # prints the exit code. Stub behaviour from STUB_* variables.
+# shellcheck disable=SC2329 # the stubs are called by host_steps.sh
 run_step() {
   (
     # shellcheck source-path=SCRIPTDIR source=host_steps.sh
