@@ -1,21 +1,32 @@
 #!/usr/bin/env bash
 # host_steps.sh <step> [args]: the deploy steps that run on a Stage 2 VM, as the
 # deploy user, in /home/deploy/labyrinth (where deploy.sh has unpacked deploy/ and
-# written .env). deploy.sh calls them over SSH, one step per call:
+# uploaded the new env file as .env.new). deploy.sh calls them over SSH, one step
+# per call:
 #
-#   pull <service>...           pull the images of these services (the game image
-#                               first, so a missing digest stops the deploy early)
+#   activate <agent>...         pull every image the new env file names (the stack
+#                               of this VM and these agents) with .env.new, and only
+#                               when all pulls succeeded make it .env; on a failed
+#                               pull .env.new is removed and the running .env, and
+#                               with it the autoscaler, stay as they were
 #   agents <service>...         monitoring agents (project agents)
 #   db <env> [--exporter]       Postgres up (healthy), migration job, monitor
 #                               password; --exporter: postgres-exporter (db-prod)
-#   pause                       autoscaler pause file, then wait for a running pass
+#   pause                       autoscaler pause file, then wait (at most 120 s,
+#                               else fail) for a pass that was already running
 #   app <env> <min_free> <min_running> <max_instances> [--no-drain]
 #                               Traefik, autoscaler files, stopped game containers
 #                               recreated on the new image (not started), the
 #                               minimum started, the running ones replaced by
-#                               rollout.py (drain, or --no-drain)
+#                               rollout.py (drain, or --no-drain). A drain deploy
+#                               refuses to recreate Traefik (changed image or
+#                               configuration) while a game runs: that would cut
+#                               every game's connection at once; such a change
+#                               needs --no-drain (a maintenance window)
 #   ops                         Prometheus targets, Alertmanager webhook file, the
-#                               ops stack
+#                               ops stack; then Prometheus and Alertmanager re-read
+#                               their configuration (SIGHUP), Loki is restarted
+#                               when its configuration file changed
 #   units <file>...             these unit files (paths below this directory) become
 #                               the content of /opt/labyrinth/units, then
 #                               `sudo team02-install-units` installs them
@@ -25,15 +36,12 @@
 # host's stack. Secrets stay in .env (0600); nothing here prints them.
 set -euo pipefail
 
-DIR=/home/deploy/labyrinth
-[ -n "${HOST_STEPS_DIR:-}" ] && DIR=$HOST_STEPS_DIR
-cd "$DIR"
-PAUSE=/etc/labyrinth/autoscaler.pause
+DIR=${HOST_STEPS_DIR:-/home/deploy/labyrinth}
+ETC=${HOST_STEPS_ETC:-/etc/labyrinth}
+PAUSE=${HOST_STEPS_PAUSE:-$ETC/autoscaler.pause}
+PAUSE_WAIT=${HOST_STEPS_PAUSE_WAIT:-120}
 log() { printf 'host %s: %s\n' "$(hostname)" "$*"; }
 die() { printf 'host %s: ERROR: %s\n' "$(hostname)" "$*" >&2; exit 1; }
-
-[ -f .env ] || die "$DIR/.env missing"
-chmod 0600 .env
 
 # env_value <KEY>: a value from .env (single-quoted lines as render_env.py writes them)
 env_value() {
@@ -46,8 +54,31 @@ env_value() {
 
 agents_compose() { docker compose -p agents --env-file .env -f agents/compose.yml "$@"; }
 
-step_pull() {
-  docker compose pull --quiet "$@"
+step_activate() {
+  [ -f .env.new ] || die "$DIR/.env.new missing"
+  chmod 0600 .env.new
+  if ! docker compose --env-file .env.new pull --quiet \
+     || { [ $# -eq 0 ] || ! docker compose -p agents --env-file .env.new -f agents/compose.yml pull --quiet "$@"; }; then
+    rm -f .env.new
+    die "pull failed: the new env file was discarded, .env is unchanged"
+  fi
+  mv .env.new .env
+  log "images pulled, new env file active"
+}
+
+# running_count <running list>: how many game-N services the list names
+# (0 when none: grep finding nothing is not an error here)
+running_count() { { grep -o 'game-[0-9]*' <<<"$1" || true; } | wc -l; }
+
+# traefik_changed: yes if a Traefik container exists whose configuration hash
+# differs from what `up` would create now (image or configuration changed), else no
+traefik_changed() {
+  local id have want
+  id=$(docker compose ps -aq traefik)
+  [ -n "$id" ] || { echo no; return; }
+  have=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$id")
+  want=$(docker compose config --hash traefik | awk '{print $2}')
+  [ "$have" = "$want" ] && echo no || echo yes
 }
 
 step_agents() {
@@ -72,7 +103,8 @@ step_pause() {
   : >"$PAUSE"
   # a pass that started before the pause file existed may still be acting
   local t=0
-  while [ "$(systemctl is-active labyrinth-autoscaler.service 2>/dev/null || true)" = activating ] && [ $t -lt 120 ]; do
+  while [ "$(systemctl is-active labyrinth-autoscaler.service 2>/dev/null || true)" = activating ]; do
+    [ "$t" -lt "$PAUSE_WAIT" ] || die "an autoscaler pass is still running after ${PAUSE_WAIT} s"
     sleep 2
     t=$((t + 2))
   done
@@ -90,12 +122,16 @@ step_app() {
   vm_ip=$(env_value VM_IP)
   lobby="$(env_value MANAGEMENT_API_URL)/servers"
 
+  running=" $(docker compose ps --status running --format '{{.Service}}' | tr '\n' ' ') "
+  if [ -z "$no_drain" ] && [ "$(running_count "$running")" -gt 0 ] && [ "$(traefik_changed)" = yes ]; then
+    die "Traefik would be recreated (image or configuration changed), which cuts every running game; deploy with --no-drain in a maintenance window"
+  fi
   docker compose up -d --quiet-pull --wait --wait-timeout 120 traefik
 
   # autoscaler: code (lobby.py next to it, Python finds it in the script's
   # directory) and its configuration; the units come with the units step
   install -m 0644 app/autoscaler/autoscaler.py lib/lobby.py /opt/labyrinth/autoscaler/
-  local tmp=/etc/labyrinth/autoscaler.env.tmp
+  local tmp=$ETC/autoscaler.env.tmp
   cat >"$tmp" <<EOF
 # written by the deploy (deploy/scripts/host_steps.sh); nothing secret
 AUTOSCALER_ENV="$env"
@@ -113,18 +149,17 @@ COMPOSE_PROJECT="app"
 COMPOSE_DIR="$DIR"
 EOF
   chmod 0644 "$tmp"
-  mv "$tmp" /etc/labyrinth/autoscaler.env
+  mv "$tmp" "$ETC/autoscaler.env"
 
   # stopped (or never created) game containers 1..count: recreated on the new
   # image, not started, so every container of this host is on the deployed digest
-  running=" $(docker compose ps --status running --format '{{.Service}}' | tr '\n' ' ') "
   for n in $(seq 1 "$count"); do
     case $running in *" game-$n "*) continue ;; esac
     docker compose up -d --no-start --no-deps --quiet-pull "game-$n"
   done
   # first deploy (or fewer running than the minimum): start the lowest ones now
   local nrun
-  nrun=$(grep -o ' game-[0-9]* ' <<<"$running" | wc -l || true)
+  nrun=$(running_count "$running")
   for n in $(seq 1 "$count"); do
     [ $((nrun + started)) -lt "$min_running" ] || break
     case $running in *" game-$n "*) continue ;; esac
@@ -146,7 +181,18 @@ step_ops() {
     ops/render_webhook_url.sh /srv/data/alertmanager-secret/webhook_url
   )
   docker compose up -d --quiet-pull --wait --wait-timeout 300
-  log "ops stack up"
+  # bind-mounted configuration files keep their inode (the deploy overwrites them
+  # in place), but these services read them only at start or on SIGHUP
+  docker compose kill -s HUP prometheus alertmanager
+  local state=.state/loki-config.sha256 sum
+  mkdir -p .state
+  sum=$(sha256sum ops/loki/config.yml | cut -d' ' -f1)
+  if [ -f "$state" ] && [ "$(cat "$state")" != "$sum" ]; then
+    docker compose restart loki
+    log "Loki restarted (configuration changed)"
+  fi
+  echo "$sum" >"$state"
+  log "ops stack up, Prometheus and Alertmanager reloaded"
 }
 
 step_units() {
@@ -157,10 +203,16 @@ step_units() {
   sudo -n /usr/local/sbin/team02-install-units
 }
 
-step=${1:?usage: host_steps.sh <pull|agents|db|pause|app|ops|units> [args]}
-shift
-case $step in
-  pull) step_pull "$@" ;;
+main() {
+  local step=${1:?usage: host_steps.sh <activate|agents|db|pause|app|ops|units> [args]}
+  shift
+  cd "$DIR"
+  if [ "$step" != activate ]; then
+    [ -f .env ] || die "$DIR/.env missing"
+    chmod 0600 .env
+  fi
+  case $step in
+  activate) step_activate "$@" ;;
   agents) step_agents "$@" ;;
   db) step_db "$@" ;;
   pause) step_pause ;;
@@ -168,4 +220,8 @@ case $step in
   ops) step_ops ;;
   units) step_units "$@" ;;
   *) die "unknown step $step" ;;
-esac
+  esac
+}
+
+# sourced by test_host_steps.sh: functions only
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

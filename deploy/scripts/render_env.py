@@ -8,7 +8,8 @@ secret), or ops (the ops VM: roles ops and agents only). <role> is app, db, ops 
 agents; several roles of one host are rendered into one file (a key two roles
 share, such as VM_IP, must have the same value in both). Secrets come from the
 environment variables of the same name (in CI: the GitHub environment's
-secrets); a missing one is an error that names it. The output holds exactly the
+secrets); a missing or empty one (GitHub expands an undefined secret to an empty
+string) is an error that names it. The output holds exactly the
 roles' keys, one KEY='value' per line, single-quoted so Compose takes `$` and
 spaces literally. --digest is required for the app role: the game image is always
 deployed by digest. For staging and prod the app role refuses a public_ip that is
@@ -70,6 +71,10 @@ def _app(env: str, digest: str, v: dict, s: dict) -> list[tuple[str, object]]:
     # image_repo: only in local test copies of the env files (a local registry)
     rows = [("IMAGE", f"{v.get('image_repo', IMAGE_REPO)}@{digest}"), ("INSTANCE_COUNT", v["instance_count"])]
     rows += [(f"GAME_PORT_{i}", v["base_port"] + i - 1) for i in range(1, MAX_GAMES + 1)]
+    # entry points beyond the instance count listen on loopback only (staging: 9183-
+    # 9191); locally all of them stay reachable (the laptop stack publishes them)
+    rows += [(f"GAME_BIND_{i}", "127.0.0.1" if env in ("staging", "prod") and i > v["instance_count"] else "")
+             for i in range(1, MAX_GAMES + 1)]
     rows += [
         ("SERVER_PUBLICHOST", v["public_ip"]),
         ("SERVER_NAME_PREFIX", v["name_prefix"]),
@@ -119,7 +124,8 @@ def _rows(env: str, role: str, digest: str, values: dict, secrets: dict[str, str
         raise ValueError(f"role: expected one of {sorted(SECRETS)}, got {role!r}")
     if env == "ops" and role not in ("ops", "agents"):
         raise ValueError(f"role {role!r}: the ops VM has the roles ops and agents only")
-    missing = [k for k in SECRETS[role] if k not in secrets]
+    # an empty value counts as missing: GitHub expands an undefined secret to ""
+    missing = [k for k in SECRETS[role] if not secrets.get(k)]
     if missing:
         raise KeyError(f"missing secret(s) for {env}/{role}: {', '.join(missing)}")
     if role == "app":
@@ -151,7 +157,7 @@ def main(argv=None) -> int:
     p.add_argument("--vm", choices=["app", "db", "ops"], help="the VM of the agents role")
     a = p.parse_args(argv)
     wanted = {k for r in a.role.split(",") for k in SECRETS.get(r, ())}
-    secrets = {k: os.environ[k] for k in wanted if k in os.environ}
+    secrets = {k: os.environ[k] for k in wanted if os.environ.get(k)}
     try:
         text = render_env(a.env, a.role, a.digest, load_values(a.env), secrets, a.vm)
     except (KeyError, ValueError) as exc:

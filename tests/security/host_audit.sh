@@ -52,19 +52,19 @@ trap '[ -z "$own_ctl" ] || { close_vm "$vm"; rm -rf "$own_ctl"; }' EXIT
 
 ops=10.1.2.10 vpn=10.98.0.0/16 bridge=172.30.84.0/24
 lo_common="127.0.0.53%lo:53 127.0.0.54:53"
-# Traefik defines all ten game entry points on every app VM (the static
-# configuration cannot leave some out); ufw opens only the environment's instance
-# ports (staging: 9182), and the rule set is audited exactly below.
-entrypoints() { local p; for p in $(seq "$1" $(($1 + 9))); do printf '*:%s ' "$p"; done; }
+# Traefik defines all ten game entry points on every app VM; the ones beyond the
+# instance count bind to 127.0.0.1 (staging: 9183-9191), prod uses all ten.
+# entrypoints <first port> <count> <address prefix>
+entrypoints() { local p; for p in $(seq "$1" $(($1 + $2 - 1))); do printf '%s:%s ' "$3" "$p"; done; }
 case $vm in
   app-staging)
     ip=10.1.2.30 data=1 app=1
-    listen="0.0.0.0:22 [::]:22 $(entrypoints 9182)$ip:9100 $ip:8899"
-    lo="127.0.0.1:8088"
+    listen="0.0.0.0:22 [::]:22 *:9182 $ip:9100 $ip:8899"
+    lo="127.0.0.1:8088 $(entrypoints 9183 9 127.0.0.1)"
     rules="22@$ops 9182@$vpn 9182@$ops 9100@$ops 8899@$ops" ;;
   app-prod)
     ip=10.1.2.20 data=0 app=1
-    listen="0.0.0.0:22 [::]:22 $(entrypoints 9082)$ip:9100 $ip:8899 $ip:8080 $ip:12345"
+    listen="0.0.0.0:22 [::]:22 $(entrypoints 9082 10 '*')$ip:9100 $ip:8899 $ip:8080 $ip:12345"
     lo="127.0.0.1:8088"
     rules="22@$ops 9082:9091@$vpn 9082:9091@$ops 9100@$ops 8899@$ops 8080@$ops 12345@$ops" ;;
   db-prod)

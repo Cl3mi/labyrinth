@@ -740,6 +740,21 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (Tasks 17, 18
   Traefik listens on all ten entry points (CHANGELOG).
 - **Boot level with this check:** B-01, B-02, B-03, F-10 (both cases), B-04 PASS in
   the same run (cloud-init with `team02-host-facts` and the hardened installer).
+- **Amendment (fix round 1), fixed before its run:** after deploy B a deploy of a
+  digest the registry does not have. **Pass:** it fails at the pull; `.env` is
+  byte-identical (sha256) before and after, `.env.new` is gone, no pause file; a
+  stopped game-1 is started again by an autoscaler pass (from the old `.env`, on
+  B). The audit's staging listeners are now `*:9182` only outside loopback, the
+  unused entry points 9183–9191 on 127.0.0.1 (N1 unchanged).
+- **Result (fix round 1):** boot level RUN_ID 20261202T152631Z: B-01…B-04 and both
+  F-10 cases PASS, **D-03 FAIL**: the first deploy stopped in the app step (the new
+  running-game count aborted under `set -e` when no game ran; the unit test had not
+  covered a first deploy). Fixed and covered by `test_host_steps.sh`; rerun
+  RUN_ID 20261202T154259Z (`CHECK_FILTER='^boot-d03'`, cloud-init unchanged) PASS:
+  deploy A in 82 s, deploy B (Traefik hash unchanged, drain), the unknown digest
+  failed at the pull with `.env` byte-identical and `.env.new` gone, the autoscaler
+  started the stopped game-1 again on B, N1–N3 found, SIGTERM clean. Only `*:9182`
+  listens outside loopback on app-staging.
 
 ## C-01: CI green
 

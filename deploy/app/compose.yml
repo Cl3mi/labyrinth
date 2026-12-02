@@ -89,7 +89,9 @@ x-game-env: &game-env
     -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=3000
 
 # Traefik static configuration. Per game entry point: address and readTimeout
-# 10s. The readTimeout bounds reading a request (a handshake that never
+# 10s. The static configuration always defines all ten entry points; the ones
+# beyond INSTANCE_COUNT bind to 127.0.0.1 on staging and prod (GAME_BIND_N from
+# render_env.py), so only the environment's game ports listen on the network. The readTimeout bounds reading a request (a handshake that never
 # finishes is cut after 10 s instead of Traefik's default 60 s); measured: it
 # does not apply to an upgraded WebSocket, which stayed open through 5 min idle
 # in the lobby and in a game with both 60 s and 10 s.
@@ -129,16 +131,16 @@ x-traefik-env: &traefik-env
   GAME_PORT_8: ${GAME_PORT_8:?}
   GAME_PORT_9: ${GAME_PORT_9:?}
   GAME_PORT_10: ${GAME_PORT_10:?}
-  TRAEFIK_ENTRYPOINTS_GAME1_ADDRESS: :${GAME_PORT_1}
-  TRAEFIK_ENTRYPOINTS_GAME2_ADDRESS: :${GAME_PORT_2}
-  TRAEFIK_ENTRYPOINTS_GAME3_ADDRESS: :${GAME_PORT_3}
-  TRAEFIK_ENTRYPOINTS_GAME4_ADDRESS: :${GAME_PORT_4}
-  TRAEFIK_ENTRYPOINTS_GAME5_ADDRESS: :${GAME_PORT_5}
-  TRAEFIK_ENTRYPOINTS_GAME6_ADDRESS: :${GAME_PORT_6}
-  TRAEFIK_ENTRYPOINTS_GAME7_ADDRESS: :${GAME_PORT_7}
-  TRAEFIK_ENTRYPOINTS_GAME8_ADDRESS: :${GAME_PORT_8}
-  TRAEFIK_ENTRYPOINTS_GAME9_ADDRESS: :${GAME_PORT_9}
-  TRAEFIK_ENTRYPOINTS_GAME10_ADDRESS: :${GAME_PORT_10}
+  TRAEFIK_ENTRYPOINTS_GAME1_ADDRESS: ${GAME_BIND_1:-}:${GAME_PORT_1}
+  TRAEFIK_ENTRYPOINTS_GAME2_ADDRESS: ${GAME_BIND_2:-}:${GAME_PORT_2}
+  TRAEFIK_ENTRYPOINTS_GAME3_ADDRESS: ${GAME_BIND_3:-}:${GAME_PORT_3}
+  TRAEFIK_ENTRYPOINTS_GAME4_ADDRESS: ${GAME_BIND_4:-}:${GAME_PORT_4}
+  TRAEFIK_ENTRYPOINTS_GAME5_ADDRESS: ${GAME_BIND_5:-}:${GAME_PORT_5}
+  TRAEFIK_ENTRYPOINTS_GAME6_ADDRESS: ${GAME_BIND_6:-}:${GAME_PORT_6}
+  TRAEFIK_ENTRYPOINTS_GAME7_ADDRESS: ${GAME_BIND_7:-}:${GAME_PORT_7}
+  TRAEFIK_ENTRYPOINTS_GAME8_ADDRESS: ${GAME_BIND_8:-}:${GAME_PORT_8}
+  TRAEFIK_ENTRYPOINTS_GAME9_ADDRESS: ${GAME_BIND_9:-}:${GAME_PORT_9}
+  TRAEFIK_ENTRYPOINTS_GAME10_ADDRESS: ${GAME_BIND_10:-}:${GAME_PORT_10}
   TRAEFIK_ENTRYPOINTS_GAME1_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
   TRAEFIK_ENTRYPOINTS_GAME2_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s
   TRAEFIK_ENTRYPOINTS_GAME3_TRANSPORT_RESPONDINGTIMEOUTS_READTIMEOUT: 10s

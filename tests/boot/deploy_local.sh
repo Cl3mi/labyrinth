@@ -16,6 +16,8 @@
 #   2. rollout.py --dry-run with a connected client: game-1 stays pending; without
 #      the client it would be recreated;
 #   3. deploy.sh staging <digest B>: game-1 drained and recreated on B, audit passes;
+#      then a deploy of a digest the registry does not have: it fails at the pull,
+#      .env stays as it was, and the autoscaler restarts a stopped game-1 from it;
 #   4. host_audit negative controls: an extra listener, .env 0644, and (D-03) a
 #      stopped game container on another image than the deployed one: each found;
 #   5. SIGTERM to deploy.sh while the autoscaler is paused: the trap removes the
@@ -148,6 +150,22 @@ if "$REPO/deploy/scripts/deploy.sh" staging "$B" >"$work/deployB.log" 2>&1; then
 grep -E 'recreate|rollout|host_audit|FAIL' "$work/deployB.log" || true
 after=$(as_deploy "docker inspect -f '{{.Id}} {{.Config.Image}}' app-game-1-1" || true)
 expect "game-1 recreated on B" "yes $(image_ref "$B")" "$([ "${after%% *}" != "$before" ] && echo yes || echo no) ${after#* }"
+
+echo "== 3b. deploy with a digest the registry does not have: old .env stays, the autoscaler still scales"
+envsum=$(as_deploy 'sha256sum labyrinth/.env' | cut -d' ' -f1)
+bogus="sha256:$(printf '%064d' 0)"
+if "$REPO/deploy/scripts/deploy.sh" staging "$bogus" >"$work/deployX.log" 2>&1; then
+  bad "deploy with an unknown digest failed"
+else ok "deploy with an unknown digest failed"; fi
+grep -E 'pull failed|ERROR' "$work/deployX.log" | head -3 || true
+expect ".env unchanged after the failed pull" "$envsum" "$(as_deploy 'sha256sum labyrinth/.env' | cut -d' ' -f1)"
+expect ".env.new removed" absent "$(as_deploy 'test -e labyrinth/.env.new && echo present || echo absent')"
+expect "pause file after the failed deploy" absent "$(as_deploy 'test -e /etc/labyrinth/autoscaler.pause && echo present || echo absent')"
+as_deploy 'cd labyrinth && docker compose stop game-1 >/dev/null 2>&1'
+as_tester 'sudo systemctl start labyrinth-autoscaler.service' || true
+expect "autoscaler started game-1 again (old .env, image B)" "running $(image_ref "$B")" \
+  "$(as_deploy "docker inspect -f '{{.State.Status}} {{.Config.Image}}' app-game-1-1" || true)"
+as_deploy 'cd labyrinth && docker compose up -d --wait --wait-timeout 120 game-1 >/dev/null 2>&1' || true
 
 echo "== 4. host_audit negative controls"
 audit() { "$REPO/tests/security/host_audit.sh" app-staging --image "$(image_ref "$B")" >"$work/audit.log" 2>&1; }

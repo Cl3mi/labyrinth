@@ -43,6 +43,13 @@ on:
 permissions:
   contents: read
 
+# One delivery at a time, never cancelled midway: a run's verify jobs always check
+# that run's deploy. (GitHub keeps at most one run waiting; a newer push replaces
+# a waiting one, never a running one.)
+concurrency:
+  group: delivery
+  cancel-in-progress: false
+
 env:
   IMAGE_REPO: ghcr.io/cl3mi/labyrinth-server
 
@@ -106,9 +113,6 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
     environment: staging
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -134,9 +138,6 @@ jobs:
     needs: [build, deploy-staging]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -155,9 +156,6 @@ jobs:
     runs-on: [self-hosted, team02, ops]
     # required reviewers on this environment (repository settings)
     environment: production
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -183,9 +181,6 @@ jobs:
     needs: [build, deploy-prod]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
     timeout-minutes: 15
     steps:
       - name: Checkout

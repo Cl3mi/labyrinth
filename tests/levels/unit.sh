@@ -121,6 +121,10 @@ unit_deploy_dry_run() {
   "$REPO_ROOT/deploy/scripts/test_deploy.sh"
 }
 
+unit_host_steps() {
+  "$REPO_ROOT/deploy/scripts/test_host_steps.sh"
+}
+
 # GitHub workflows and Dependabot: actionlint (runner labels in
 # .github/actionlint.yaml) and yamllint (.github/yamllint.yml).
 unit_workflows() {
@@ -148,5 +152,6 @@ level_unit() {
   check stage1-id-check unit_stage1_ids
   check compose unit_compose
   check deploy-dry-run unit_deploy_dry_run
+  check host-steps unit_host_steps
   check workflows unit_workflows
 }

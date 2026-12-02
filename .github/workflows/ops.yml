@@ -22,15 +22,17 @@ on:
 permissions:
   contents: read
 
+# one ops deploy at a time, never cancelled midway
+concurrency:
+  group: ops
+  cancel-in-progress: false
+
 jobs:
   deploy-ops:
     name: Deploy the ops stack
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
     environment: ops
-    concurrency:
-      group: deploy-ops
-      cancel-in-progress: false
     timeout-minutes: 30
     steps:
       - name: Checkout

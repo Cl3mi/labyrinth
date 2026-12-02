@@ -73,8 +73,37 @@ class AppRole(unittest.TestCase):
 
     def test_exactly_the_app_keys(self):
         expected = {"IMAGE", "INSTANCE_COUNT", "SERVER_PUBLICHOST", "SERVER_NAME_PREFIX", "INSTANCE_PREFIX",
-                    "DB_URL", "DB_APP_PASSWORD", "MANAGEMENT_API_URL", "VM_IP"} | {f"GAME_PORT_{i}" for i in range(1, 11)}
+                    "DB_URL", "DB_APP_PASSWORD", "MANAGEMENT_API_URL", "VM_IP"} | {f"GAME_PORT_{i}" for i in range(1, 11)} \
+            | {f"GAME_BIND_{i}" for i in range(1, 11)}
         self.assertEqual(set(render("prod", "app", APP_SECRETS)), expected)
+
+    def test_unused_entry_points_bind_to_loopback_on_staging(self):
+        env = render("staging", "app", APP_SECRETS)
+        self.assertEqual(env["GAME_BIND_1"], "")
+        self.assertEqual({env[f"GAME_BIND_{i}"] for i in range(2, 11)}, {"127.0.0.1"})
+
+    def test_prod_and_local_entry_points_unchanged(self):
+        prod = render("prod", "app", APP_SECRETS)
+        self.assertEqual({prod[f"GAME_BIND_{i}"] for i in range(1, 11)}, {""})
+        local = render("local", "app", APP_SECRETS)
+        self.assertEqual({local[f"GAME_BIND_{i}"] for i in range(1, 11)}, {""})
+
+    def test_empty_secret_counts_as_missing(self):
+        # GitHub expands an undefined secret to an empty string
+        with self.assertRaises(KeyError) as ctx:
+            render("prod", "app", {"DB_APP_PASSWORD": ""})
+        self.assertIn("DB_APP_PASSWORD", str(ctx.exception))
+        with self.assertRaises(KeyError) as ctx:
+            render("prod", "db", {**DB_SECRETS, "S3_SECRET_KEY": ""})
+        self.assertIn("S3_SECRET_KEY", str(ctx.exception))
+
+    def test_cli_empty_secret_fails(self):
+        env = {**os.environ, "DB_APP_PASSWORD": ""}
+        r = subprocess.run([sys.executable, os.path.join(HERE, "render_env.py"), "local", "app",
+                            "--digest", DIGEST], env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("DB_APP_PASSWORD", r.stderr)
+        self.assertEqual(r.stdout, "")
 
     def test_missing_db_app_password_raises_key_error(self):
         with self.assertRaises(KeyError) as ctx:

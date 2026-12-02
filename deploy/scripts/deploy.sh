@@ -16,14 +16,16 @@
 #      come from the environment: the GitHub environment's secrets);
 #   2. copy deploy/ and the server's migrations to /home/deploy/labyrinth (files
 #      overwritten in place, so bind-mounted configs keep their inode) and the
-#      env file to .env (0600);
+#      env file to .env.new (0600), which becomes .env only after every image it
+#      names was pulled (a failed pull leaves the running .env untouched);
 #   3. agents up -> db up -> migration job -> Traefik (host_steps.sh);
 #   4. app VMs: autoscaler paused, stopped game containers recreated on the new
 #      image without starting them (`up -d --no-start --no-deps`);
 #   5. running ones replaced by rollout.py (drain: idle ones first, a busy one
 #      after 600 s; --no-drain: two at a time without waiting);
 #   6. systemd units (autoscaler; backup and prune where the database runs, once
-#      deploy/db/backup/age.pub is committed) through team02-install-units;
+#      deploy/db/backup/age.pub is committed; prod refuses to deploy without it)
+#      through team02-install-units;
 #   7. tests/security/host_audit.sh per VM: any deviation fails the deploy.
 # A trap removes the autoscaler pause file, the local rendered files and the
 # master connections, also on failure or interrupt.
@@ -162,18 +164,21 @@ make_bundle() {
 copy_to() {
   local vm=$1
   if [ "$dry" = 1 ]; then
-    printf '[%s] copy deploy/ + migrations to %s, %s.env to %s/.env (0600)\n' "$vm" "$REMOTE_DIR" "$vm" "$REMOTE_DIR"
+    printf '[%s] copy deploy/ + migrations to %s, %s.env to %s/.env.new (0600)\n' "$vm" "$REMOTE_DIR" "$vm" "$REMOTE_DIR"
     return
   fi
   on_vm "$vm" "set -e; mkdir -p $REMOTE_DIR; rm -rf $REMOTE_DIR/db/migrations; tar --overwrite --no-same-owner -xpf - -C $REMOTE_DIR" \
     <"$work/bundle.tar"
-  on_vm "$vm" "set -e; umask 077; cat >$REMOTE_DIR/.env.new; chmod 0600 $REMOTE_DIR/.env.new; mv $REMOTE_DIR/.env.new $REMOTE_DIR/.env" \
+  # .env.new becomes .env only after every image it names was pulled (activate)
+  on_vm "$vm" "set -e; umask 077; cat >$REMOTE_DIR/.env.new; chmod 0600 $REMOTE_DIR/.env.new" \
     <"$work/$vm.env"
 }
 
 steps() { local vm=$1; shift; remote "$vm" "$REMOTE_DIR/scripts/host_steps.sh $*"; }
 
-# units of a VM: the autoscaler on app VMs, backup and prune where the database runs
+# units of a VM: the autoscaler on app VMs, backup and prune where the database
+# runs. Without deploy/db/backup/age.pub there is no backup: prod refuses to deploy
+# (checked before any VM is touched), staging deploys with a warning.
 units_for() {
   local vm=$1 u=()
   case $vm in app-*) u+=(app/autoscaler/labyrinth-autoscaler.service app/autoscaler/labyrinth-autoscaler.timer) ;; esac
@@ -201,6 +206,10 @@ audit() {
   HOST_AUDIT_IMAGE=$image "$REPO/tests/security/host_audit.sh" "$vm"
 }
 
+if [ "$env" = prod ] && [ ! -f "$REPO/deploy/db/backup/age.pub" ]; then
+  echo "deploy: deploy/db/backup/age.pub is not committed: prod is never deployed without encrypted backups" >&2
+  exit 1
+fi
 for vm in "${vms[@]}"; do render_vm_env "$vm"; done
 make_bundle
 log "env files rendered for ${vms[*]}; image ${digest:-(none)}"
@@ -209,8 +218,9 @@ for vm in "${vms[@]}"; do
   vm_config "$vm"
   log "== $vm"
   copy_to "$vm"
-  case $vm in app-*) steps "$vm" pull game-1 ;; esac
   # shellcheck disable=SC2086 # AGENTS is a list of services
+  steps "$vm" activate $AGENTS
+  # shellcheck disable=SC2086
   steps "$vm" agents $AGENTS
   case $vm in
     app-staging) steps "$vm" db staging ;;

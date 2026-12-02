@@ -29,8 +29,9 @@ self-hosted GitHub Actions runner on the ops VM, over SSH as the `deploy` user
   rollback): build and check the image once, push
   `ghcr.io/cl3mi/labyrinth-server:<sha>`, then by **digest**: deploy staging →
   verify staging (`tests/check.sh remote staging`) → deploy prod (environment
-  `production`, required reviewer) → verify prod. One deploy per environment at a
-  time (`concurrency`, never cancelled midway).
+  `production`, required reviewer) → verify prod. One delivery run at a time
+  (workflow-level `concurrency` group `delivery`, never cancelled midway), so a
+  verify job always checks its own run's deploy.
 - `.github/workflows/ops.yml` (push to `cloud-project` touching `deploy/ops/**` or
   `deploy/agents/**`, or manual): `deploy.sh ops`.
 - `.github/workflows/codeql.yml`, `.github/dependabot.yml`: code scanning and weekly
@@ -49,9 +50,16 @@ app-prod):
    prod refuse a `public_ip` that is not an IP address (the committed placeholder
    `s2-ip-unset` stays until the network exists);
 2. copy `deploy/` and the server's migrations to `/home/deploy/labyrinth` and the env
-   file to `.env` (0600; the database VMs also get `db/.env` for the backup units);
+   file to `.env.new` (0600); every image it names is pulled with it, and only then
+   it becomes `.env` (the database VMs also get `db/.env` for the backup units). A
+   failed pull (a wrong digest, a registry outage) removes `.env.new`: the running
+   `.env`, and the autoscaler working from it, stay as they were;
 3. agents up → Postgres up → migration job (`db/migrate.sh`) → monitor password
-   (`db/set_monitor_password.sh`) → Traefik;
+   (`db/set_monitor_password.sh`) → Traefik. **A drain deploy never recreates
+   Traefik while a game runs**: if its image or configuration changed (compose
+   configuration hash differs from the container's), the deploy stops, because
+   recreating it cuts every game's connection at once. Deploy such a change with
+   `--no-drain` in a maintenance window (or when no game runs);
 4. app VMs: the autoscaler pause file `/etc/labyrinth/autoscaler.pause` is set,
    stopped game containers are recreated on the new image without starting them
    (`up -d --no-start --no-deps`), so every container on the host is on the
@@ -60,9 +68,18 @@ app-prod):
    time without waiting);
 6. units through `sudo team02-install-units`: the autoscaler
    (`/opt/labyrinth/autoscaler/`, configuration `/etc/labyrinth/autoscaler.env`
-   with `COMPOSE_DIR`), and backup and prune where the database runs once
-   `db/backup/age.pub` is committed;
+   with `COMPOSE_DIR`), and backup and prune where the database runs. Without a
+   committed `db/backup/age.pub` prod is refused before any VM is touched;
+   staging deploys without backup units and a warning;
 7. `host_audit.sh` per VM.
+
+`deploy.sh ops` brings the ops stack up, then Prometheus and Alertmanager re-read
+their configuration (SIGHUP) and Loki is restarted when its configuration file
+changed (hash kept in `.state/` on the VM): the deploy overwrites bind-mounted
+files in place, which these services only read at start or on SIGHUP.
+
+On staging the Traefik entry points beyond the instance count (9183–9191) listen on
+127.0.0.1 only (`GAME_BIND_N` from `render_env.py`); prod uses all ten.
 
 A trap removes the pause file, the local rendered files and the SSH master
 connections, also on failure or interrupt. Services are always started by name:

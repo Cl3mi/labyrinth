@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2317,SC2031 # stubs called by the sourced steps; tmp is never changed in a subshell
+# test_host_steps.sh: host_steps.sh functions with docker, systemctl, python3 and
+# sleep replaced by stubs (no container, no VM):
+#   - running_count counts every game-N (three running games are three);
+#   - pause fails when an autoscaler pass is still running after the wait;
+#   - activate: a failed pull discards .env.new and leaves .env untouched; a good
+#     pull makes .env.new the .env;
+#   - app: a drain deploy refuses to recreate Traefik (config hash changed) while
+#     a game runs, goes ahead with --no-drain, with an unchanged hash, or when no
+#     game runs;
+#   - ops: Prometheus and Alertmanager get SIGHUP on every run, Loki is restarted
+#     only when its configuration file changed.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fails=$((fails + 1)); }
+expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected [$2], actual [$3]"; fi; }
+
+export HOST_STEPS_DIR="$tmp/dir" HOST_STEPS_ETC="$tmp/etc" HOST_STEPS_PAUSE="$tmp/etc/pause" HOST_STEPS_PAUSE_WAIT=2
+mkdir -p "$tmp/etc"
+mkdir -p "$HOST_STEPS_DIR/ops/loki"
+CALLS="$tmp/calls"
+
+# run_step <function> <args...>: in a subshell with the stubs, cwd = HOST_STEPS_DIR;
+# prints the exit code. Stub behaviour from STUB_* variables.
+run_step() {
+  (
+    # shellcheck source-path=SCRIPTDIR source=host_steps.sh
+    source "$HERE/host_steps.sh"
+    docker() {
+      echo "docker $*" >>"$CALLS"
+      case "$*" in
+        *" pull "*) [ "${STUB_PULL_FAIL:-0}" = 1 ] && return 1; return 0 ;;
+        *"ps --status running"*) tr ' ' '\n' <<<"${STUB_RUNNING:-}" ;;
+        *"ps -aq traefik"*) echo "${STUB_TRAEFIK_ID-abc123}" ;;
+        inspect*) echo "${STUB_HAVE_HASH:-h1}" ;;
+        *"config --hash traefik"*) echo "traefik ${STUB_WANT_HASH:-h1}" ;;
+      esac
+      return 0
+    }
+    systemctl() { echo activating; }
+    sleep() { :; }
+    python3() { echo "python3 $*" >>"$CALLS"; }
+    install() { echo "install $*" >>"$CALLS"; }
+    cd "$HOST_STEPS_DIR" || exit 1
+    "$@"
+  ) >"$tmp/out" 2>&1
+  echo $?
+}
+
+echo "== running_count"
+# shellcheck source-path=SCRIPTDIR source=host_steps.sh
+(source "$HERE/host_steps.sh"
+ expect "three running games" 3 "$(running_count " game-1 game-2 game-3 ")"
+ expect "game-10 and traefik" 1 "$(running_count " traefik game-10 ")"
+ expect "none" 0 "$(running_count "  ")"
+ exit "$fails") || fails=$((fails + $?))
+
+echo "== pause"
+expect "pause fails while a pass keeps running" 1 "$(run_step step_pause)"
+if grep -q 'still running' "$tmp/out"; then ok "pause names the reason"; else bad "pause message: $(cat "$tmp/out")"; fi
+
+echo "== activate"
+echo "IMAGE='old'" >"$HOST_STEPS_DIR/.env"
+echo "IMAGE='new'" >"$HOST_STEPS_DIR/.env.new"
+expect "activate with a failed pull fails" 1 "$(STUB_PULL_FAIL=1 run_step step_activate node-exporter)"
+expect ".env after a failed pull" "IMAGE='old'" "$(cat "$HOST_STEPS_DIR/.env")"
+expect ".env.new after a failed pull" absent "$([ -e "$HOST_STEPS_DIR/.env.new" ] && echo present || echo absent)"
+echo "IMAGE='new'" >"$HOST_STEPS_DIR/.env.new"
+: >"$CALLS"
+expect "activate with good pulls" 0 "$(run_step step_activate node-exporter)"
+expect ".env after good pulls" "IMAGE='new'" "$(cat "$HOST_STEPS_DIR/.env")"
+expect "pulls with the new env file (stack, agents)" 2 "$(grep -c -- '--env-file .env.new.* pull' "$CALLS")"
+
+echo "== app: Traefik recreation during a drain deploy"
+printf "%s='%s'\n" INSTANCE_COUNT 1 SERVER_NAME_PREFIX x SERVER_PUBLICHOST 192.0.2.7 GAME_PORT_1 9182 \
+  VM_IP 10.1.2.30 MANAGEMENT_API_URL http://lobby.invalid >"$HOST_STEPS_DIR/.env"
+: >"$HOST_STEPS_PAUSE"
+: >"$CALLS"
+rc=$(STUB_RUNNING="traefik game-1" STUB_WANT_HASH=h2 run_step step_app staging 1 1 1)
+expect "drain + changed Traefik + running game: refused" 1 "$rc"
+if grep -q 'Traefik would be recreated' "$tmp/out"; then ok "refusal names Traefik"; else bad "refusal message: $(cat "$tmp/out")"; fi
+expect "Traefik not touched after the refusal" 0 "$(grep -c 'up -d.*traefik' "$CALLS")"
+: >"$CALLS"
+STUB_RUNNING="traefik game-1" STUB_WANT_HASH=h2 run_step step_app staging 1 1 1 --no-drain >/dev/null
+expect "--no-drain: Traefik brought up" 1 "$(grep -c 'up -d.*traefik' "$CALLS")"
+: >"$CALLS"
+STUB_RUNNING="traefik game-1" STUB_WANT_HASH=h1 run_step step_app staging 1 1 1 >/dev/null
+expect "unchanged hash: Traefik brought up" 1 "$(grep -c 'up -d.*traefik' "$CALLS")"
+: >"$CALLS"
+expect "no game running (first deploy): app step completes" 0 \
+  "$(STUB_RUNNING="traefik" STUB_WANT_HASH=h2 run_step step_app staging 1 1 1)"
+expect "no game running: Traefik brought up" 1 "$(grep -c 'up -d.*traefik' "$CALLS")"
+expect "no game running: game-1 created, then started (minimum 1)" "1 1" \
+  "$(grep -c 'up -d --no-start --no-deps.*game-1' "$CALLS") $(grep -c 'up -d --no-deps --wait.*game-1' "$CALLS")"
+expect "then rollout.py" 1 "$(grep -c 'python3 scripts/rollout.py' "$CALLS")"
+expect "autoscaler.env written" 'COMPOSE_DIR="'"$HOST_STEPS_DIR"'"' "$(grep '^COMPOSE_DIR=' "$tmp/etc/autoscaler.env")"
+: >"$CALLS"
+sed -i "s/^INSTANCE_COUNT=.*/INSTANCE_COUNT='4'/" "$HOST_STEPS_DIR/.env"
+expect "three of four games running, minimum 3: app step completes" 0 \
+  "$(STUB_RUNNING="traefik game-1 game-2 game-3" run_step step_app prod 2 3 10)"
+expect "three games running: no game started by the minimum" 0 "$(grep -c 'up -d --no-deps --wait' "$CALLS")"
+
+echo "== ops: reload"
+printf '#!/bin/sh\nexit 0\n' >"$HOST_STEPS_DIR/ops/render_webhook_url.sh"
+chmod +x "$HOST_STEPS_DIR/ops/render_webhook_url.sh"
+echo "NTFY_TOPIC='t'" >"$HOST_STEPS_DIR/.env"
+echo "limits: 1" >"$HOST_STEPS_DIR/ops/loki/config.yml"
+: >"$CALLS"
+expect "ops first run" 0 "$(run_step step_ops)"
+expect "first run: SIGHUP to Prometheus and Alertmanager" 1 "$(grep -c 'kill -s HUP prometheus alertmanager' "$CALLS")"
+expect "first run: no Loki restart" 0 "$(grep -c 'restart loki' "$CALLS")"
+: >"$CALLS"
+run_step step_ops >/dev/null
+expect "unchanged Loki config: no restart" 0 "$(grep -c 'restart loki' "$CALLS")"
+echo "limits: 2" >"$HOST_STEPS_DIR/ops/loki/config.yml"
+: >"$CALLS"
+run_step step_ops >/dev/null
+expect "changed Loki config: restarted" 1 "$(grep -c 'restart loki' "$CALLS")"
+expect "SIGHUP again" 1 "$(grep -c 'kill -s HUP prometheus alertmanager' "$CALLS")"
+
+[ "$fails" -eq 0 ] || { echo "test_host_steps: $fails check(s) failed"; exit 1; }
+echo "test_host_steps: all checks passed"
