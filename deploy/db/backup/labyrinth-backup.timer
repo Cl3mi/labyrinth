@@ -1,0 +1,13 @@
+# Daily at 03:00 Vienna time (CET/CEST), before the 03:30 volume snapshots.
+# Persistent: a run missed while the VM was down starts at the next boot.
+[Unit]
+Description=Labyrinth: nightly DB cleanup and backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Europe/Vienna
+Persistent=true
+AccuracySec=1min
+Unit=labyrinth-backup.service
+
+[Install]
+WantedBy=timers.target

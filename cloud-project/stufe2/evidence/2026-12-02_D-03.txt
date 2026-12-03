@@ -1,0 +1,727 @@
+D-03: deploy by digest with drain rollout and host audit (local VM)
+===================================================================
+
+Criterion and negative control: evidence/INDEX.md, entry D-03.
+
+------------------------------------------------------------------------
+Run 2026-12-02T15:05:42Z .. 2026-12-02T15:09:53Z (D-03, RUN_ID 20261202T145519Z)
+Command:   tests/boot/boot_local.sh app-staging && tests/boot/deploy_local.sh
+Criterion: both deploys pass host_audit.sh (every game container, stopped ones included, on the deployed digest); the audit finds each negative control (extra listener, .env 0644, a stopped game-1 on another image than the deployed one); after SIGTERM no pause file and no rendered file is left
+Git:       d244ff3 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8956 MiB available at the start
+
+  boot_local: app-staging (app-staging) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22202
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 55 s: status: done 
+  == registry, two digests of the game image (B = A plus a label)
+  A=sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  B=sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119
+  == reverse forward of the registry into the VM (test user), fake lobby
+  == 1. deploy.sh staging A
+  deploy staging: env files rendered for app-staging; image sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  deploy staging: == app-staging
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulling 
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulled 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulling 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulled 
+   Container agents-node-exporter-1 Creating 
+   Container agents-node-exporter-1 Created 
+   Container agents-node-exporter-1 Starting 
+   Container agents-node-exporter-1 Started 
+   Container agents-node-exporter-1 Waiting 
+   Container agents-node-exporter-1 Healthy 
+  host team02-app-staging: agents up: node-exporter
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulling 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulled 
+   Network app_labyrinth Creating 
+   Network app_labyrinth Created 
+   Container labyrinth-postgres Creating 
+   Container labyrinth-postgres Created 
+   Container labyrinth-postgres Starting 
+   Container labyrinth-postgres Started 
+   Container labyrinth-postgres Waiting 
+   Container labyrinth-postgres Healthy 
+  migrate: staging: migrating with 3 migration file(s)
+  Unable to find image 'flyway/flyway:11.7.2-alpine@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656' locally
+  docker.io/flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656: Pulling from flyway/flyway
+  92e7660c91e3: Pulling fs layer
+  f18232174bc9: Pulling fs layer
+  c3f73af09931: Pulling fs layer
+  729fc64ae8c1: Pulling fs layer
+  115b0622c957: Pulling fs layer
+  28bd55152645: Pulling fs layer
+  2fa1f65d07a3: Pulling fs layer
+  613d2e7cccc6: Pulling fs layer
+  28bd55152645: Download complete
+  c3f73af09931: Download complete
+  115b0622c957: Download complete
+  f18232174bc9: Download complete
+  2fa1f65d07a3: Download complete
+  613d2e7cccc6: Download complete
+  f18232174bc9: Pull complete
+  4f788048ce7d: Download complete
+  c3f73af09931: Pull complete
+  729fc64ae8c1: Download complete
+  28bd55152645: Pull complete
+  2fa1f65d07a3: Pull complete
+  729fc64ae8c1: Pull complete
+  115b0622c957: Pull complete
+  613d2e7cccc6: Pull complete
+  92e7660c91e3: Download complete
+  92e7660c91e3: Pull complete
+  Digest: sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Status: Downloaded newer image for flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Flyway OSS Edition 11.7.2 by Redgate
+  
+  See release notes here: https://rd.gt/416ObMi
+  Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  Successfully validated 3 migrations (execution time 00:00.016s)
+  Creating Schema History table "public"."flyway_schema_history" ...
+  Current version of schema "public": << Empty Schema >>
+  Migrating schema "public" to version "1 - game results"
+  Migrating schema "public" to version "2 - game snapshot"
+  Migrating schema "public" to version "3 - drop player username"
+  Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.030s)
+  migrate: staging: done, schema version 3
+  monitor-password: staging: labyrinth_monitor password set
+  host team02-app-staging: database up and migrated (staging)
+  host team02-app-staging: autoscaler paused
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulling 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulled 
+   Container app-traefik-1 Creating 
+   Container app-traefik-1 Created 
+   Container app-traefik-1 Starting 
+   Container app-traefik-1 Started 
+   Container app-traefik-1 Waiting 
+   Container app-traefik-1 Healthy 
+   Container app-game-1-1 Creating 
+   Container app-game-1-1 Created 
+   Container app-game-1-1 Starting 
+   Container app-game-1-1 Started 
+   Container app-game-1-1 Waiting 
+   Container app-game-1-1 Healthy 
+  host team02-app-staging: started game-1 (minimum 1 running)
+  rollout: every running game container is on the new image
+  deploy: WARNING: deploy/db/backup/age.pub is not committed: no backup units on app-staging
+  team02-install-units: installed labyrinth-autoscaler.service
+  team02-install-units: installed labyrinth-autoscaler.timer
+  Created symlink /etc/systemd/system/timers.target.wants/labyrinth-autoscaler.timer → /etc/systemd/system/labyrinth-autoscaler.timer.
+  team02-install-units: enabled labyrinth-autoscaler.timer
+  host_audit app-staging
+  ok   listeners outside loopback
+  ok   unexpected loopback listeners
+  ok   .env mode and owner
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+       4 container(s)
+  ok   containers running as root
+  ok   containers without cap_drop ALL
+  ok   privileged containers
+  ok   ports published outside 127.0.0.1
+       game containers: game-1(running)
+  ok   game containers present
+  ok   game containers not on localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  ok   /srv/data mounted with marker
+  host_audit app-staging: all checks passed
+  deploy staging: app-staging done
+  deploy staging: done
+  ok   deploy A (incl. host_audit) in 93 s
+  ok   pause file after the deploy
+  ok   fake lobby entry
+  PASS remote-setup 0s
+  PASS remote-probe 0s
+  PASS remote-smoke 0s
+  PASS remote-game 13s
+  PASS remote-lobby 0s
+  ALL PASSED (20261202T145519Z-remote)
+  ok   tests/check.sh remote staging
+  ok   autoscaler timer
+  labyrinth-autoscaler.service: Deactivated successfully.
+  Finished labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass).
+  Starting labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass)...
+  labyrinth-autoscaler.service: Deactivated successfully.
+  Finished labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass).
+  ok   autoscaler pass with the deployed config (metrics file)
+  == 2. rollout.py --dry-run with a connected client (new image B)
+  pending: game-1 (connections 2, lobby LOBBY/2, waiting 0 s)
+  nothing eligible yet
+  ok   connected game-1 not picked
+  pending: game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  would recreate game-1
+  ok   idle game-1 picked
+  == 3. deploy.sh staging B (drain rollout)
+  ok   deploy B (incl. host_audit)
+  recreate game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  rollout: every running game container is on the new image
+  host_audit app-staging
+  host_audit app-staging: all checks passed
+  ok   game-1 recreated on B
+  == 4. host_audit negative controls
+  ok   audit clean before the controls
+  FAIL listeners outside loopback: expected [0.0.0.0:22 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182 *:9183 *:9184 *:9185 *:9186 *:9187 *:9188 *:9189 *:9190 *:9191], actual [0.0.0.0:22 0.0.0.0:9999 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182 *:9183 *:9184 *:9185 *:9186 *:9187 *:9188 *:9189 *:9190 *:9191]
+  ok   extra listener found
+  FAIL .env mode and owner: expected [600 deploy], actual [644 deploy]
+  ok   .env 0644 found
+  FAIL game containers not on localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2: expected [], actual [game-1(exited):localhost:15000/labyrinth-server@sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119]
+  ok   D-03: stopped game-1 on another image found
+  ok   audit clean after the controls
+  == 5. SIGTERM during the deploy: pause file and rendered files removed
+  recreate game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  rollout: every running game container is on the new image
+  deploy staging: FAILED (exit 143)
+  ok   deploy.sh exit after SIGTERM
+  ok   pause file after the interrupted deploy
+  ok   local rendered files after the interrupted deploy
+  deploy_local: all checks passed
+  boot_local: app-staging stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T15:36:50Z .. 2026-12-02T15:41:27Z (D-03, RUN_ID 20261202T152631Z)
+Command:   tests/boot/boot_local.sh app-staging && tests/boot/deploy_local.sh
+Criterion: both deploys pass host_audit.sh (every game container, stopped ones included, on the deployed digest); the audit finds each negative control (extra listener, .env 0644, a stopped game-1 on another image than the deployed one); after SIGTERM no pause file and no rendered file is left
+Git:       66c0c3a + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8876 MiB available at the start
+
+  boot_local: app-staging (app-staging) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22202
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 55 s: status: done 
+  == registry, two digests of the game image (B = A plus a label)
+  A=sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  B=sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119
+  == reverse forward of the registry into the VM (test user), fake lobby
+  == 1. deploy.sh staging A
+  deploy staging: env files rendered for app-staging; image sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  deploy staging: == app-staging
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulling 
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulling 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulling 
+   Image prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17 Pulling 
+   Image prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17 Pulled 
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulled 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulled 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulled 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulling 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulled 
+  host team02-app-staging: images pulled, new env file active
+   Container agents-node-exporter-1 Creating 
+   Container agents-node-exporter-1 Created 
+   Container agents-node-exporter-1 Starting 
+   Container agents-node-exporter-1 Started 
+   Container agents-node-exporter-1 Waiting 
+   Container agents-node-exporter-1 Healthy 
+  host team02-app-staging: agents up: node-exporter
+   Network app_labyrinth Creating 
+   Network app_labyrinth Created 
+   Container labyrinth-postgres Creating 
+   Container labyrinth-postgres Created 
+   Container labyrinth-postgres Starting 
+   Container labyrinth-postgres Started 
+   Container labyrinth-postgres Waiting 
+   Container labyrinth-postgres Healthy 
+  migrate: staging: migrating with 3 migration file(s)
+  Unable to find image 'flyway/flyway:11.7.2-alpine@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656' locally
+  docker.io/flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656: Pulling from flyway/flyway
+  92e7660c91e3: Pulling fs layer
+  f18232174bc9: Pulling fs layer
+  28bd55152645: Pulling fs layer
+  c3f73af09931: Pulling fs layer
+  729fc64ae8c1: Pulling fs layer
+  115b0622c957: Pulling fs layer
+  2fa1f65d07a3: Pulling fs layer
+  613d2e7cccc6: Pulling fs layer
+  28bd55152645: Download complete
+  613d2e7cccc6: Download complete
+  115b0622c957: Download complete
+  729fc64ae8c1: Download complete
+  f18232174bc9: Download complete
+  2fa1f65d07a3: Download complete
+  f18232174bc9: Pull complete
+  4f788048ce7d: Download complete
+  c3f73af09931: Download complete
+  c3f73af09931: Pull complete
+  28bd55152645: Pull complete
+  729fc64ae8c1: Pull complete
+  613d2e7cccc6: Pull complete
+  115b0622c957: Pull complete
+  2fa1f65d07a3: Pull complete
+  92e7660c91e3: Download complete
+  92e7660c91e3: Pull complete
+  Digest: sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Status: Downloaded newer image for flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Flyway OSS Edition 11.7.2 by Redgate
+  
+  See release notes here: https://rd.gt/416ObMi
+  Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  Successfully validated 3 migrations (execution time 00:00.028s)
+  Creating Schema History table "public"."flyway_schema_history" ...
+  Current version of schema "public": << Empty Schema >>
+  Migrating schema "public" to version "1 - game results"
+  Migrating schema "public" to version "2 - game snapshot"
+  Migrating schema "public" to version "3 - drop player username"
+  Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.032s)
+  migrate: staging: done, schema version 3
+  monitor-password: staging: labyrinth_monitor password set
+  host team02-app-staging: database up and migrated (staging)
+  host team02-app-staging: autoscaler paused
+   Container app-traefik-1 Creating 
+   Container app-traefik-1 Created 
+   Container app-traefik-1 Starting 
+   Container app-traefik-1 Started 
+   Container app-traefik-1 Waiting 
+   Container app-traefik-1 Healthy 
+   Container app-game-1-1 Creating 
+   Container app-game-1-1 Created 
+  deploy staging: FAILED (exit 1)
+  FAIL deploy A
+  ok   pause file after the deploy
+  FAIL fake lobby entry: expected [Team02 Staging #1|ws://127.0.0.1:9182], actual []
+  PASS remote-setup 0s
+  FAIL remote-probe 3s
+  FAIL remote-smoke 3s
+  FAIL remote-game 3s
+  FAIL remote-lobby 0s
+  FAILED: 4 check(s)
+  log:     tests/out/20261202T152631Z-remote/check.log
+  collect: tests/out/20261202T152631Z-remote/collect
+  FAIL tests/check.sh remote staging
+  FAIL autoscaler timer: expected [active], actual [inactive]
+  Failed to start labyrinth-autoscaler.service: Unit labyrinth-autoscaler.service not found.
+  grep: /var/lib/node_exporter/textfile/autoscaler.prom: No such file or directory
+  FAIL autoscaler pass with the deployed config (metrics file): expected [labyrinth_instance_running{env="staging",instance="1"} 1], actual []
+  == 2. rollout.py --dry-run with a connected client (new image B)
+  rollout: every running game container is on the new image
+  FAIL connected game-1 not picked
+  rollout: every running game container is on the new image
+  FAIL idle game-1 picked
+  == 3. deploy.sh staging B (drain rollout)
+  FAIL deploy B
+  deploy staging: FAILED (exit 1)
+  ok   game-1 recreated on B
+  == 3b. deploy with a digest the registry does not have: old .env stays, the autoscaler still scales
+  ok   deploy with an unknown digest failed
+  host team02-app-staging: ERROR: pull failed: the new env file was discarded, .env is unchanged
+  ok   .env unchanged after the failed pull
+  ok   .env.new removed
+  ok   pause file after the failed deploy
+  Failed to start labyrinth-autoscaler.service: Unit labyrinth-autoscaler.service not found.
+  FAIL autoscaler started game-1 again (old .env, image B): expected [running localhost:15000/labyrinth-server@sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119], actual [created localhost:15000/labyrinth-server@sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119]
+  == 4. host_audit negative controls
+  ok   audit clean before the controls
+  FAIL listeners outside loopback: expected [0.0.0.0:22 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182], actual [0.0.0.0:22 0.0.0.0:9999 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182]
+  ok   extra listener found
+  FAIL .env mode and owner: expected [600 deploy], actual [644 deploy]
+  ok   .env 0644 found
+  FAIL game containers not on localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2: expected [], actual [game-1(exited):localhost:15000/labyrinth-server@sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119]
+  ok   D-03: stopped game-1 on another image found
+  ok   audit clean after the controls
+  == 5. SIGTERM during the deploy: pause file and rendered files removed
+  recreate game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  rollout: every running game container is on the new image
+  deploy staging: FAILED (exit 143)
+  ok   deploy.sh exit after SIGTERM
+  ok   pause file after the interrupted deploy
+  ok   local rendered files after the interrupted deploy
+  deploy_local: 9 check(s) failed
+  boot_local: app-staging stopped, disks removed
+
+Result: FAIL (exit 1)
+
+------------------------------------------------------------------------
+Run 2026-12-02T15:42:59Z .. 2026-12-02T15:47:01Z (D-03, RUN_ID 20261202T154259Z)
+Command:   tests/boot/boot_local.sh app-staging && tests/boot/deploy_local.sh
+Criterion: both deploys pass host_audit.sh (every game container, stopped ones included, on the deployed digest); the audit finds each negative control (extra listener, .env 0644, a stopped game-1 on another image than the deployed one); after SIGTERM no pause file and no rendered file is left
+Git:       66c0c3a + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8914 MiB available at the start
+
+  boot_local: app-staging (app-staging) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22202
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 50 s: status: done 
+  == registry, two digests of the game image (B = A plus a label)
+  A=sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  B=sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119
+  == reverse forward of the registry into the VM (test user), fake lobby
+  == 1. deploy.sh staging A
+  deploy staging: env files rendered for app-staging; image sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  deploy staging: == app-staging
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulling 
+   Image prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17 Pulling 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulling 
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulling 
+   Image prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17 Pulled 
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulled 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulled 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulled 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulling 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulled 
+  host team02-app-staging: images pulled, new env file active
+   Container agents-node-exporter-1 Creating 
+   Container agents-node-exporter-1 Created 
+   Container agents-node-exporter-1 Starting 
+   Container agents-node-exporter-1 Started 
+   Container agents-node-exporter-1 Waiting 
+   Container agents-node-exporter-1 Healthy 
+  host team02-app-staging: agents up: node-exporter
+   Network app_labyrinth Creating 
+   Network app_labyrinth Created 
+   Container labyrinth-postgres Creating 
+   Container labyrinth-postgres Created 
+   Container labyrinth-postgres Starting 
+   Container labyrinth-postgres Started 
+   Container labyrinth-postgres Waiting 
+   Container labyrinth-postgres Healthy 
+  migrate: staging: migrating with 3 migration file(s)
+  Unable to find image 'flyway/flyway:11.7.2-alpine@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656' locally
+  docker.io/flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656: Pulling from flyway/flyway
+  92e7660c91e3: Pulling fs layer
+  729fc64ae8c1: Pulling fs layer
+  28bd55152645: Pulling fs layer
+  2fa1f65d07a3: Pulling fs layer
+  c3f73af09931: Pulling fs layer
+  115b0622c957: Pulling fs layer
+  613d2e7cccc6: Pulling fs layer
+  f18232174bc9: Pulling fs layer
+  115b0622c957: Download complete
+  613d2e7cccc6: Download complete
+  f18232174bc9: Download complete
+  28bd55152645: Download complete
+  c3f73af09931: Download complete
+  2fa1f65d07a3: Download complete
+  f18232174bc9: Pull complete
+  4f788048ce7d: Download complete
+  c3f73af09931: Pull complete
+  729fc64ae8c1: Download complete
+  729fc64ae8c1: Pull complete
+  28bd55152645: Pull complete
+  2fa1f65d07a3: Pull complete
+  115b0622c957: Pull complete
+  613d2e7cccc6: Pull complete
+  92e7660c91e3: Download complete
+  92e7660c91e3: Pull complete
+  Digest: sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Status: Downloaded newer image for flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Flyway OSS Edition 11.7.2 by Redgate
+  
+  See release notes here: https://rd.gt/416ObMi
+  Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  Successfully validated 3 migrations (execution time 00:00.017s)
+  Creating Schema History table "public"."flyway_schema_history" ...
+  Current version of schema "public": << Empty Schema >>
+  Migrating schema "public" to version "1 - game results"
+  Migrating schema "public" to version "2 - game snapshot"
+  Migrating schema "public" to version "3 - drop player username"
+  Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.032s)
+  migrate: staging: done, schema version 3
+  monitor-password: staging: labyrinth_monitor password set
+  host team02-app-staging: database up and migrated (staging)
+  host team02-app-staging: autoscaler paused
+   Container app-traefik-1 Creating 
+   Container app-traefik-1 Created 
+   Container app-traefik-1 Starting 
+   Container app-traefik-1 Started 
+   Container app-traefik-1 Waiting 
+   Container app-traefik-1 Healthy 
+   Container app-game-1-1 Creating 
+   Container app-game-1-1 Created 
+   Container app-game-1-1 Starting 
+   Container app-game-1-1 Started 
+   Container app-game-1-1 Waiting 
+   Container app-game-1-1 Healthy 
+  host team02-app-staging: started game-1 (minimum 1 running)
+  rollout: every running game container is on the new image
+  deploy: WARNING: deploy/db/backup/age.pub is not committed: no backup units on app-staging
+  team02-install-units: installed labyrinth-autoscaler.service
+  team02-install-units: installed labyrinth-autoscaler.timer
+  Created symlink /etc/systemd/system/timers.target.wants/labyrinth-autoscaler.timer → /etc/systemd/system/labyrinth-autoscaler.timer.
+  team02-install-units: enabled labyrinth-autoscaler.timer
+  host_audit app-staging
+  ok   listeners outside loopback
+  ok   unexpected loopback listeners
+  ok   .env mode and owner
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+       4 container(s)
+  ok   containers running as root
+  ok   containers without cap_drop ALL
+  ok   privileged containers
+  ok   ports published outside 127.0.0.1
+       game containers: game-1(running)
+  ok   game containers present
+  ok   game containers not on localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  ok   /srv/data mounted with marker
+  host_audit app-staging: all checks passed
+  deploy staging: app-staging done
+  deploy staging: done
+  ok   deploy A (incl. host_audit) in 82 s
+  ok   pause file after the deploy
+  ok   fake lobby entry
+  ALL PASSED (20261202T154259Z-remote)
+  ok   tests/check.sh remote staging
+  ok   autoscaler timer
+  labyrinth-autoscaler.service: Deactivated successfully.
+  Finished labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass).
+  Starting labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass)...
+  labyrinth-autoscaler.service: Deactivated successfully.
+  Finished labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass).
+  ok   autoscaler pass with the deployed config (metrics file)
+  == 2. rollout.py --dry-run with a connected client (new image B)
+  pending: game-1 (connections 2, lobby LOBBY/2, waiting 0 s)
+  nothing eligible yet
+  ok   connected game-1 not picked
+  pending: game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  would recreate game-1
+  ok   idle game-1 picked
+  == 3. deploy.sh staging B (drain rollout)
+  ok   deploy B (incl. host_audit)
+  recreate game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  rollout: every running game container is on the new image
+  host_audit app-staging
+  host_audit app-staging: all checks passed
+  ok   game-1 recreated on B
+  == 3b. deploy with a digest the registry does not have: old .env stays, the autoscaler still scales
+  ok   deploy with an unknown digest failed
+  host team02-app-staging: ERROR: pull failed: the new env file was discarded, .env is unchanged
+  ok   .env unchanged after the failed pull
+  ok   .env.new removed
+  ok   pause file after the failed deploy
+  ok   autoscaler started game-1 again (old .env, image B)
+  == 4. host_audit negative controls
+  ok   audit clean before the controls
+  FAIL listeners outside loopback: expected [0.0.0.0:22 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182], actual [0.0.0.0:22 0.0.0.0:9999 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182]
+  ok   extra listener found
+  FAIL .env mode and owner: expected [600 deploy], actual [644 deploy]
+  ok   .env 0644 found
+  FAIL game containers not on localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2: expected [], actual [game-1(exited):localhost:15000/labyrinth-server@sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119]
+  ok   D-03: stopped game-1 on another image found
+  ok   audit clean after the controls
+  == 5. SIGTERM during the deploy: pause file and rendered files removed
+  recreate game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  rollout: every running game container is on the new image
+  deploy staging: FAILED (exit 143)
+  ok   deploy.sh exit after SIGTERM
+  ok   pause file after the interrupted deploy
+  ok   local rendered files after the interrupted deploy
+  deploy_local: all checks passed
+  boot_local: app-staging stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T19:52:59Z .. 2026-12-02T19:57:11Z (D-03, RUN_ID 20261202T194230Z)
+Command:   tests/boot/boot_local.sh app-staging && tests/boot/deploy_local.sh
+Criterion: both deploys pass host_audit.sh (every game container, stopped ones included, on the deployed digest); the audit finds each negative control (extra listener, .env 0644, a stopped game-1 on another image than the deployed one); after SIGTERM no pause file and no rendered file is left
+Git:       59e5002
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 7630 MiB available at the start
+
+  boot_local: app-staging (app-staging) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22202
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 50 s: status: done 
+  == registry, two digests of the game image (B = A plus a label)
+  A=sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  B=sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119
+  == reverse forward of the registry into the VM (test user), fake lobby
+  == 1. deploy.sh staging A
+  deploy staging: env files rendered for app-staging; image sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  deploy staging: == app-staging
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulling 
+   Image prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17 Pulling 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulling 
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulling 
+   Image prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17 Pulled 
+   Image localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2 Pulled 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulled 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulled 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulling 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulled 
+  host team02-app-staging: images pulled, new env file active
+   Container agents-node-exporter-1 Creating 
+   Container agents-node-exporter-1 Created 
+   Container agents-node-exporter-1 Starting 
+   Container agents-node-exporter-1 Started 
+   Container agents-node-exporter-1 Waiting 
+   Container agents-node-exporter-1 Healthy 
+  host team02-app-staging: agents up: node-exporter
+   Network app_labyrinth Creating 
+   Network app_labyrinth Created 
+   Container labyrinth-postgres Creating 
+   Container labyrinth-postgres Created 
+   Container labyrinth-postgres Starting 
+   Container labyrinth-postgres Started 
+   Container labyrinth-postgres Waiting 
+   Container labyrinth-postgres Healthy 
+  migrate: staging: migrating with 3 migration file(s)
+  Unable to find image 'flyway/flyway:11.7.2-alpine@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656' locally
+  docker.io/flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656: Pulling from flyway/flyway
+  92e7660c91e3: Pulling fs layer
+  f18232174bc9: Pulling fs layer
+  c3f73af09931: Pulling fs layer
+  2fa1f65d07a3: Pulling fs layer
+  729fc64ae8c1: Pulling fs layer
+  28bd55152645: Pulling fs layer
+  115b0622c957: Pulling fs layer
+  613d2e7cccc6: Pulling fs layer
+  f18232174bc9: Download complete
+  28bd55152645: Download complete
+  2fa1f65d07a3: Download complete
+  c3f73af09931: Download complete
+  115b0622c957: Download complete
+  613d2e7cccc6: Download complete
+  f18232174bc9: Pull complete
+  4f788048ce7d: Download complete
+  c3f73af09931: Pull complete
+  729fc64ae8c1: Download complete
+  28bd55152645: Pull complete
+  2fa1f65d07a3: Pull complete
+  729fc64ae8c1: Pull complete
+  115b0622c957: Pull complete
+  613d2e7cccc6: Pull complete
+  92e7660c91e3: Download complete
+  92e7660c91e3: Pull complete
+  Digest: sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Status: Downloaded newer image for flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Flyway OSS Edition 11.7.2 by Redgate
+  
+  See release notes here: https://rd.gt/416ObMi
+  Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  Successfully validated 3 migrations (execution time 00:00.025s)
+  Creating Schema History table "public"."flyway_schema_history" ...
+  Current version of schema "public": << Empty Schema >>
+  Migrating schema "public" to version "1 - game results"
+  Migrating schema "public" to version "2 - game snapshot"
+  Migrating schema "public" to version "3 - drop player username"
+  Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.039s)
+  migrate: staging: done, schema version 3
+  monitor-password: staging: labyrinth_monitor password set
+  host team02-app-staging: database up and migrated (staging)
+  host team02-app-staging: autoscaler paused
+   Container app-traefik-1 Creating 
+   Container app-traefik-1 Created 
+   Container app-traefik-1 Starting 
+   Container app-traefik-1 Started 
+   Container app-traefik-1 Waiting 
+   Container app-traefik-1 Healthy 
+   Container app-game-1-1 Creating 
+   Container app-game-1-1 Created 
+   Container app-game-1-1 Starting 
+   Container app-game-1-1 Started 
+   Container app-game-1-1 Waiting 
+   Container app-game-1-1 Healthy 
+  host team02-app-staging: started game-1 (minimum 1 running)
+  rollout: every running game container is on the new image
+  deploy: WARNING: deploy/db/backup/age.pub is not committed: no backup units on app-staging
+  team02-install-units: installed labyrinth-autoscaler.service
+  team02-install-units: installed labyrinth-autoscaler.timer
+  Created symlink /etc/systemd/system/timers.target.wants/labyrinth-autoscaler.timer → /etc/systemd/system/labyrinth-autoscaler.timer.
+  team02-install-units: enabled labyrinth-autoscaler.timer
+  host_audit app-staging
+  ok   listeners outside loopback
+  ok   unexpected loopback listeners
+  ok   .env mode and owner
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+       4 container(s)
+  ok   containers running as root
+  ok   containers without cap_drop ALL
+  ok   privileged containers
+  ok   ports published outside 127.0.0.1
+       game containers: game-1(running)
+  ok   game containers present
+  ok   game containers not on localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2
+  ok   /srv/data mounted with marker
+  host_audit app-staging: all checks passed
+  deploy staging: app-staging done
+  deploy staging: done
+  ok   deploy A (incl. host_audit) in 80 s
+  ok   pause file after the deploy
+  ok   fake lobby entry
+  PASS remote-setup 0s
+  PASS remote-probe 0s
+  PASS remote-smoke 1s
+  PASS remote-game 9s
+  PASS remote-lobby 0s
+  ALL PASSED (20261202T194230Z-remote)
+  ok   tests/check.sh remote staging
+  ok   autoscaler timer
+  labyrinth-autoscaler.service: Deactivated successfully.
+  Finished labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass).
+  Starting labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass)...
+  labyrinth-autoscaler.service: Deactivated successfully.
+  Finished labyrinth-autoscaler.service - Labyrinth container autoscaler (one pass).
+  ok   autoscaler pass with the deployed config (metrics file)
+  == 2. rollout.py --dry-run with a connected client (new image B)
+  pending: game-1 (connections 2, lobby LOBBY/2, waiting 0 s)
+  nothing eligible yet
+  ok   connected game-1 not picked
+  pending: game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  would recreate game-1
+  ok   idle game-1 picked
+  == 3. deploy.sh staging B (drain rollout)
+  ok   deploy B (incl. host_audit)
+  recreate game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  rollout: every running game container is on the new image
+  host_audit app-staging
+  host_audit app-staging: all checks passed
+  ok   game-1 recreated on B
+  == 3b. deploy with a digest the registry does not have: old .env stays, the autoscaler still scales
+  ok   deploy with an unknown digest failed
+  host team02-app-staging: ERROR: pull failed: the new env file was discarded, .env is unchanged
+  ok   .env unchanged after the failed pull
+  ok   .env.new removed
+  ok   pause file after the failed deploy
+  ok   autoscaler started game-1 again (old .env, image B)
+  == 4. host_audit negative controls
+  ok   audit clean before the controls
+  FAIL listeners outside loopback: expected [0.0.0.0:22 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182], actual [0.0.0.0:22 0.0.0.0:9999 10.1.2.30:8899 10.1.2.30:9100 [::]:22 *:9182]
+  ok   extra listener found
+  FAIL .env mode and owner: expected [600 deploy], actual [644 deploy]
+  ok   .env 0644 found
+  FAIL game containers not on localhost:15000/labyrinth-server@sha256:4ae4dfc0d74f6a0c0ba1c9f1b32511f2fbcfc19af25788a13d6479042c41d4d2: expected [], actual [game-1(exited):localhost:15000/labyrinth-server@sha256:a80013c6e37a14ec08ff0c764d8b9461aa32d9140cdcb21f8d6464a5a0cd4119]
+  ok   D-03: stopped game-1 on another image found
+  ok   audit clean after the controls
+  == 5. SIGTERM during the deploy: pause file and rendered files removed
+  recreate game-1 (connections 0, lobby LOBBY/0, waiting 0 s)
+  rollout: every running game container is on the new image
+  deploy staging: FAILED (exit 143)
+  ok   deploy.sh exit after SIGTERM
+  ok   pause file after the interrupted deploy
+  ok   local rendered files after the interrupted deploy
+  deploy_local: all checks passed
+  boot_local: app-staging stopped, disks removed
+
+Result: PASS

@@ -1,0 +1,33 @@
+# gitleaks configuration: the default rules plus allowances for public example
+# values that are not secrets. Each allowance needs both the file path and the
+# exact value (condition AND), so it holds for every commit, also after a squash
+# or rebase merge, and any other secret in the same file is still reported.
+title = "labyrinth"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+# The WebSocket sample key from RFC 6455, section 1.3 ("the sample nonce" in
+# base64): the blackbox WebSocket probe sends it and the handshake test checks
+# the accept value computed from it.
+[[rules.allowlists]]
+description = "RFC 6455 sample Sec-WebSocket-Key"
+condition = "AND"
+paths = [
+  '''(^|/)deploy/ops/blackbox/blackbox\.yml$''',
+  '''(^|/)loadtest/smoke/test_protocol_smoke\.py$''',
+  '''(^|/)cloud-project/stufe2/PLAN\.md$''',
+  '''(^|/)cloud-project/stufe2/implementation/task-9-brief\.md$''',
+]
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+# A made-up token in the log redaction test's fixtures (the test asserts that
+# Alloy masks it).
+[[rules.allowlists]]
+description = "Made-up token in the log redaction test"
+condition = "AND"
+paths = ['''(^|/)deploy/agents/alloy/test_redaction\.sh$''']
+regexes = ['''^tok-9f8e7d6c5b4a$''']

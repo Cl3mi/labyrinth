@@ -1,0 +1,105 @@
+# Infrastructure alerts. Every expression ends in `max by (env, instance)` (or
+# `by (env)`), so an alert carries only alertname, severity, env and instance:
+# these labels are the whole text of the phone notification, and no other
+# label of a series (container IDs, devices, job names) reaches ntfy.sh.
+groups:
+  - name: infra
+    rules:
+      # The handshake through Traefik fails while the autoscaler says the
+      # container runs: the game is down behind a working proxy (a TCP check on
+      # the port would stay green, Traefik answers there).
+      - alert: GameInstanceDown
+        expr: |
+          max by (env, instance) (
+            (probe_success == 0) and on (env, instance) (labyrinth_instance_running == 1)
+          )
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: 'GameInstanceDown {{ $labels.env }} {{ $labels.instance }}'
+
+      # Root disk (textfile metrics from rootfs_metrics.sh: node-exporter does not
+      # see /) and the data volume.
+      - alert: DiskAlmostFull
+        expr: |
+          max by (env, instance) (
+            (1 - node_rootfs_avail_bytes / node_rootfs_size_bytes) > 0.8
+            or
+            (1 - node_filesystem_avail_bytes{mountpoint="/srv/data"}
+               / node_filesystem_size_bytes{mountpoint="/srv/data"}) > 0.8
+          )
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: 'DiskAlmostFull {{ $labels.env }} {{ $labels.instance }}'
+
+      - alert: TargetDown
+        expr: max by (env, instance) (up == 0)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'TargetDown {{ $labels.env }} {{ $labels.instance }}'
+
+      # postgres-exporter keeps answering while Postgres itself is down (up stays
+      # 1, so TargetDown is silent); pg_up is the exporter's own login test. Games
+      # go on without it, but no result is recorded and a crashed game cannot be
+      # restored.
+      - alert: PostgresDown
+        expr: max by (env, instance) (pg_up == 0)
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'PostgresDown {{ $labels.env }} {{ $labels.instance }}'
+
+      # cAdvisor has no restart counter; a restart changes the container's start
+      # time. instance = the container name.
+      - alert: ContainerRestarting
+        expr: |
+          max by (env, instance) (
+            label_replace(changes(container_start_time_seconds{name=~".+"}[15m]), "instance", "$1", "name", "(.+)")
+          ) > 3
+        labels: {severity: warning}
+        annotations:
+          summary: 'ContainerRestarting {{ $labels.env }} {{ $labels.instance }}'
+
+      # labyrinth_instance_healthy is 0 for a stopped container as well; only a
+      # running one that fails its healthcheck counts.
+      - alert: ContainerUnhealthy
+        expr: |
+          max by (env, instance) (
+            (labyrinth_instance_healthy == 0) and on (env, instance) (labyrinth_instance_running == 1)
+          )
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'ContainerUnhealthy {{ $labels.env }} {{ $labels.instance }}'
+
+      # Someone registers lobby entries with our names that point elsewhere.
+      - alert: LobbySpoofing
+        expr: max by (env) (labyrinth_lobby_foreign_entries) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'LobbySpoofing {{ $labels.env }}'
+
+      # Log lines were dropped, so logs of that time are incomplete: Loki refused
+      # them (its rate limits), or Alloy's per-container rate limit dropped them on
+      # the VM before they reached Loki (a log flood; Loki then sees nothing). Loki
+      # and Alloy create their counters on the first drop, so increase() misses
+      # that first burst; the "unless ... offset 10m" terms fire on a series that
+      # appeared within the last 10 minutes with a value above 0.
+      - alert: LogsDropped
+        expr: |
+          sum by (env) (increase(loki_discarded_samples_total[10m])) > 0
+          or
+          sum by (env) (loki_discarded_samples_total unless loki_discarded_samples_total offset 10m) > 0
+          or
+          sum by (env) (increase(loki_process_dropped_lines_total{reason="ratelimit_drop_stage"}[10m])) > 0
+          or
+          sum by (env) (
+            loki_process_dropped_lines_total{reason="ratelimit_drop_stage"}
+            unless loki_process_dropped_lines_total{reason="ratelimit_drop_stage"} offset 10m
+          ) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: 'LogsDropped {{ $labels.env }}'

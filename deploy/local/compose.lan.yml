@@ -1,0 +1,21 @@
+# Opt-in for the laptop only: also publish the game ports and the fake lobby on
+# the laptop's LAN address, so the real game client (on this or another machine
+# in the same LAN) can use the local stack. Never deployed; compose_audit.py
+# flags it on purpose (a published non-loopback port bypasses the host firewall).
+#   LAN_IP=<your LAN address> docker compose ... -f deploy/local/compose.lan.yml ...
+# The game servers then announce ws://$LAN_IP:<port> in the fake lobby.
+
+x-lan-game: &lan-game
+  environment:
+    SERVER_PUBLICHOST: ${LAN_IP:?set LAN_IP to the laptop LAN address}
+
+services:
+  traefik:
+    ports:
+      - ${LAN_IP:?}:${GAME_PORT_1}:${GAME_PORT_1}
+      - ${LAN_IP:?}:${GAME_PORT_2}:${GAME_PORT_2}
+  fake-lobby:
+    ports:
+      - ${LAN_IP:?}:8080:8080
+  game-1: *lan-game
+  game-2: *lan-game

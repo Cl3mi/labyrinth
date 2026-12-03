@@ -1,0 +1,66 @@
+S-18 (local form): Object Lock on the backup bucket -- PASS
+=========================================================
+
+Result: PASS. RustFS 1.0.7 enforces COMPLIANCE: delete by version ID ->
+AccessDenied, with --bypass-governance-retention -> AccessDenied ("Object is under
+COMPLIANCE retention and cannot be deleted until <now + 14 d>"); a plain delete
+only created a delete marker and the version was still listed. prune.sh with the
+age limit at 0 days logged the refusal and exited 0, the version stayed (only the
+delete marker, which has no lock, was removed). Negative control: in a
+GOVERNANCE bucket the delete without bypass was refused and the delete with
+--bypass-governance-retention succeeded -> the check tells the modes apart.
+Extra: prune.sh on a versioned bucket without lock deleted the two older
+versions and kept the newest.
+Spike before the implementation (same image, 2026-11-29T14:57Z): identical
+behaviour, so the design (COMPLIANCE, prune by version ID) holds locally.
+The staging run in the cloud repeats S-18 on the real bucket.
+
+Run: tests/check.sh stack (RUN_ID 20261129T153415Z), all 30 checks PASS
+UTC start 2026-11-29T15:34:15Z  end 2026-11-29T15:38:10Z (whole chain unit -> image -> stack)
+Environment: laptop (Linux, Docker), git 981febf + the DB stack and backup files (committed
+right after this run), game image ID
+sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72 (labyrinth-server:dev, built by level image).
+Images: postgres:17.12-alpine@sha256:f9cf3e1f..., flyway/flyway:11.7.2-alpine@sha256:a493a5ef...,
+amazon/aws-cli:2.42.0@sha256:a731f68f..., rustfs/rustfs:1.0.7@sha256:69bd3c4d...,
+age 1.3.2 (labyrinth-age:1.3.2-r1, Alpine package on alpine:3.24.4@sha256:f59abe65...).
+Conditions: local RustFS (tmpfs, 256m) on 127.0.0.1:19900, buckets created with
+--object-lock-enabled-for-bucket and default retention (Mode COMPLIANCE or
+GOVERNANCE, 14 days); AWS CLI 2.42.0 via tests/lib/tools.sh.
+
+Commands
+  aws s3api delete-object --bucket team02-backups --key <key> --version-id <v> [--bypass-governance-retention]
+  aws s3api delete-object --bucket team02-backups --key <key>
+  deploy/db/backup/prune.sh local;  PRUNE_DAYS=0 deploy/db/backup/prune.sh local
+  (all inside tests/backup/test_backup.sh, check stack-backup-restore-r02-r08-s18)
+
+Raw output (sections of the run)
+== S3 (RustFS), buckets, age key pair
+{
+    "ObjectLockConfiguration": {
+        "ObjectLockEnabled": "Enabled",
+        "Rule": {
+            "DefaultRetention": {
+                "Mode": "COMPLIANCE",
+                "Days": 14
+            }
+        }
+    }
+}
+== S-18: Object Lock
+version dc811441-6c12-48ac-a15c-627576af76d7 of local/2026-11-29T1537Z.dump.age
+delete --version-id (no bypass): exit 254:  aws: [ERROR]: An error occurred (AccessDenied) when calling the DeleteObject operation: Object is under COMPLIANCE retention and cannot be deleted until 2026-12-13 15:37:10.846866959 +00:00:00 
+delete --version-id --bypass-governance-retention: exit 254:  aws: [ERROR]: An error occurred (AccessDenied) when calling the DeleteObject operation: Object is under COMPLIANCE retention and cannot be deleted until 2026-12-13 15:37:10.846866959 +00:00:00 
+-- negative control: GOVERNANCE bucket
+{
+    "DeleteMarker": false,
+    "VersionId": "726ca24c-88d8-4881-b0b6-fed59f85af24"
+}
+negative control detected: GOVERNANCE lets the bypass delete through
+== prune.sh
+prune local: older than 14 days: deleted=0 refused=0 failed=0, kept=3
+prune local: refused local/2026-11-29T1537Z.dump.age version dc811441-6c12-48ac-a15c-627576af76d7 (2026-11-29T15:37:10.847000+00:00): retention not expired yet
+prune local: deleted local/2026-11-29T1537Z.dump.age delete marker 998b1ec4-0f61-45ab-9d64-4f59dd2b2758 (2026-11-29T15:37:37.425000+00:00)
+prune local: older than 0 days: deleted=1 refused=1 failed=0, kept=1
+prune local: deleted local/old.dump.age version 798c0e33-9e6a-4fa1-a966-1a196f4dee5f (2026-11-29T15:37:51.729000+00:00)
+prune local: deleted local/old.dump.age version 5f2d8cc3-04d3-4fa1-a767-7f5105625cb4 (2026-11-29T15:37:50.830000+00:00)
+prune local: older than 0 days: deleted=2 refused=0 failed=0, kept=1

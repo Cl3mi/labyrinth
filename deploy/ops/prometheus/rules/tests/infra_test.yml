@@ -1,0 +1,213 @@
+# promtool test rules: every alert of infra.yml fires once and stays silent once.
+# Every alert carries only alertname, severity, env and (where it has one)
+# instance: exp_labels must match exactly, so a leaked label fails the test.
+rule_files: [../infra.yml]
+evaluation_interval: 1m
+
+tests:
+  # --- GameInstanceDown ---------------------------------------------------------
+  - name: GameInstanceDown fires when the handshake fails on a running instance
+    interval: 1m
+    input_series:
+      - {series: 'probe_success{env="prod",instance="prod-2",job="game_probe"}', values: '1 1 0x8'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-2",job="node",vm="app-prod"}', values: '1x10'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: GameInstanceDown, exp_alerts: []}
+      - eval_time: 5m
+        alertname: GameInstanceDown
+        exp_alerts:
+          - exp_labels: {severity: critical, env: prod, instance: prod-2}
+            exp_annotations: {summary: GameInstanceDown prod prod-2}
+  - name: GameInstanceDown silent for an instance the autoscaler stopped
+    interval: 1m
+    input_series:
+      - {series: 'probe_success{env="prod",instance="prod-3",job="game_probe"}', values: '0x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-3",job="node"}', values: '0x10'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: GameInstanceDown, exp_alerts: []}
+
+  # --- DiskAlmostFull -----------------------------------------------------------
+  - name: DiskAlmostFull fires above 80 % on the root disk and on the data volume
+    interval: 1m
+    input_series:
+      - {series: 'node_rootfs_size_bytes{env="prod",instance="10.1.2.20:9100",job="node",vm="app-prod"}', values: '100x20'}
+      - {series: 'node_rootfs_avail_bytes{env="prod",instance="10.1.2.20:9100",job="node",vm="app-prod"}', values: '15x20'}
+      - {series: 'node_filesystem_size_bytes{env="prod",instance="10.1.2.21:9100",job="node",mountpoint="/srv/data",device="/dev/vdb",fstype="ext4"}', values: '100x20'}
+      - {series: 'node_filesystem_avail_bytes{env="prod",instance="10.1.2.21:9100",job="node",mountpoint="/srv/data",device="/dev/vdb",fstype="ext4"}', values: '10x20'}
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod, instance: "10.1.2.20:9100"}
+            exp_annotations: {summary: "DiskAlmostFull prod 10.1.2.20:9100"}
+          - exp_labels: {severity: warning, env: prod, instance: "10.1.2.21:9100"}
+            exp_annotations: {summary: "DiskAlmostFull prod 10.1.2.21:9100"}
+  - name: DiskAlmostFull silent at 79 %
+    interval: 1m
+    input_series:
+      - {series: 'node_rootfs_size_bytes{env="prod",instance="10.1.2.20:9100"}', values: '100x20'}
+      - {series: 'node_rootfs_avail_bytes{env="prod",instance="10.1.2.20:9100"}', values: '21x20'}
+      - {series: 'node_filesystem_size_bytes{env="prod",instance="10.1.2.21:9100",mountpoint="/srv/data"}', values: '100x20'}
+      - {series: 'node_filesystem_avail_bytes{env="prod",instance="10.1.2.21:9100",mountpoint="/srv/data"}', values: '21x20'}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: DiskAlmostFull, exp_alerts: []}
+
+  # --- PostgresDown ---------------------------------------------------------------
+  - name: PostgresDown fires when the exporter is up but cannot log in
+    interval: 1m
+    input_series:
+      - {series: 'up{env="prod",instance="10.1.2.21:9187",job="postgres"}', values: '1x10'}
+      - {series: 'pg_up{env="prod",instance="10.1.2.21:9187",job="postgres",vm="db-prod"}', values: '1 1 0x8'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: PostgresDown, exp_alerts: []}
+      - eval_time: 4m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod, instance: "10.1.2.21:9187"}
+            exp_annotations: {summary: "PostgresDown prod 10.1.2.21:9187"}
+      - {eval_time: 4m, alertname: TargetDown, exp_alerts: []}
+  - name: PostgresDown silent while Postgres answers
+    interval: 1m
+    input_series:
+      - {series: 'pg_up{env="prod",instance="10.1.2.21:9187",job="postgres"}', values: '1x10'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: PostgresDown, exp_alerts: []}
+
+  # --- TargetDown -----------------------------------------------------------------
+  - name: TargetDown fires after 5m
+    interval: 1m
+    input_series:
+      - {series: 'up{env="prod",instance="10.1.2.21:9187",job="postgres"}', values: '1 0x10'}
+    alert_rule_test:
+      - {eval_time: 4m, alertname: TargetDown, exp_alerts: []}
+      - eval_time: 7m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod, instance: "10.1.2.21:9187"}
+            exp_annotations: {summary: "TargetDown prod 10.1.2.21:9187"}
+  - name: TargetDown silent for a short scrape gap
+    interval: 1m
+    input_series:
+      - {series: 'up{env="prod",instance="10.1.2.21:9187",job="postgres"}', values: '1 0 0 0 1x7'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: TargetDown, exp_alerts: []}
+
+  # --- ContainerRestarting ----------------------------------------------------------
+  - name: ContainerRestarting fires on the 4th restart within 15m
+    interval: 1m
+    input_series:
+      - {series: 'container_start_time_seconds{env="prod",instance="10.1.2.20:8080",job="cadvisor",name="app-game-3",id="/docker/x"}', values: '100 100 200 200 300 300 400 400 500 500 500'}
+    alert_rule_test:
+      - {eval_time: 7m, alertname: ContainerRestarting, exp_alerts: []}
+      - eval_time: 8m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod, instance: app-game-3}
+            exp_annotations: {summary: ContainerRestarting prod app-game-3}
+  - name: ContainerRestarting silent for 3 restarts in 15m
+    interval: 1m
+    input_series:
+      - {series: 'container_start_time_seconds{env="prod",instance="10.1.2.20:8080",name="app-game-3"}', values: '100 100 200 200 300 300 400x10'}
+    alert_rule_test:
+      - {eval_time: 15m, alertname: ContainerRestarting, exp_alerts: []}
+
+  # --- ContainerUnhealthy -----------------------------------------------------------
+  - name: ContainerUnhealthy fires after 2m unhealthy while running
+    interval: 1m
+    input_series:
+      - {series: 'labyrinth_instance_healthy{env="staging",instance="staging-1",job="node",vm="app-staging"}', values: '1 0x10'}
+      - {series: 'labyrinth_instance_running{env="staging",instance="staging-1",job="node",vm="app-staging"}', values: '1x10'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: ContainerUnhealthy, exp_alerts: []}
+      - eval_time: 4m
+        alertname: ContainerUnhealthy
+        exp_alerts:
+          - exp_labels: {severity: warning, env: staging, instance: staging-1}
+            exp_annotations: {summary: ContainerUnhealthy staging staging-1}
+  - name: ContainerUnhealthy silent for a stopped instance (healthy is 0 there too)
+    interval: 1m
+    input_series:
+      - {series: 'labyrinth_instance_healthy{env="prod",instance="prod-9"}', values: '0x10'}
+      - {series: 'labyrinth_instance_running{env="prod",instance="prod-9"}', values: '0x10'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: ContainerUnhealthy, exp_alerts: []}
+
+  # --- LobbySpoofing ------------------------------------------------------------------
+  - name: LobbySpoofing fires after 5m of foreign entries with our names
+    interval: 1m
+    input_series:
+      - {series: 'labyrinth_lobby_foreign_entries{env="prod",instance="lobby-exporter:9300",job="lobby"}', values: '0 2x10'}
+    alert_rule_test:
+      - {eval_time: 4m, alertname: LobbySpoofing, exp_alerts: []}
+      - eval_time: 7m
+        alertname: LobbySpoofing
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: LobbySpoofing prod}
+  - name: LobbySpoofing silent for a short-lived entry
+    interval: 1m
+    input_series:
+      - {series: 'labyrinth_lobby_foreign_entries{env="prod"}', values: '0 1 1 0x8'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: LobbySpoofing, exp_alerts: []}
+
+  # --- LogsDropped ----------------------------------------------------------------------
+  - name: LogsDropped fires when Loki discards samples
+    interval: 1m
+    input_series:
+      - {series: 'loki_discarded_samples_total{env="ops",instance="10.1.2.10:3100",job="loki",reason="rate_limited",tenant="fake"}', values: '0 0 0 50 120 120'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: LogsDropped, exp_alerts: []}
+      - eval_time: 5m
+        alertname: LogsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, env: ops}
+            exp_annotations: {summary: LogsDropped ops}
+  - name: LogsDropped fires on the first burst, when Loki creates the counter
+    interval: 1m
+    input_series:
+      # no series until the first discard; it appears with 120 already counted
+      - {series: 'loki_discarded_samples_total{env="ops",instance="10.1.2.10:3100",job="loki",reason="rate_limited",tenant="fake"}', values: '_ _ _ 120 120 120'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: LogsDropped, exp_alerts: []}
+      - eval_time: 4m
+        alertname: LogsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, env: ops}
+            exp_annotations: {summary: LogsDropped ops}
+  - name: LogsDropped silent 10m after the last discard
+    interval: 1m
+    input_series:
+      - {series: 'loki_discarded_samples_total{env="ops",instance="10.1.2.10:3100",reason="rate_limited"}', values: '0 50 50x20'}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: LogsDropped, exp_alerts: []}
+  - name: LogsDropped fires when Alloy's rate limit drops lines on a VM
+    interval: 1m
+    input_series:
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",job="alloy",component_id="loki.process.docker",reason="ratelimit_drop_stage"}', values: '0 0 0 3000 9000 9000'}
+      # another drop reason (e.g. a drop stage on purpose) is not an incomplete log
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",job="alloy",component_id="loki.process.docker",reason="drop_stage"}', values: '0 10 20 30 40 50'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: LogsDropped, exp_alerts: []}
+      - eval_time: 5m
+        alertname: LogsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: LogsDropped prod}
+  - name: LogsDropped fires on Alloy's first burst, when Alloy creates the counter
+    interval: 1m
+    input_series:
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",job="alloy",reason="ratelimit_drop_stage"}', values: '_ _ _ 5000 5000 5000'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: LogsDropped, exp_alerts: []}
+      - eval_time: 4m
+        alertname: LogsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: LogsDropped prod}
+  - name: LogsDropped silent 10m after Alloy's last drop
+    interval: 1m
+    input_series:
+      - {series: 'loki_process_dropped_lines_total{env="prod",vm="app-prod",instance="10.1.2.20:12345",reason="ratelimit_drop_stage"}', values: '0 5000 5000x20'}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: LogsDropped, exp_alerts: []}

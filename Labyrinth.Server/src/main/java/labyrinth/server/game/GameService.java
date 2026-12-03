@@ -447,7 +447,6 @@ public class GameService {
                     var stats = p.getStatistics();
                     return new GameRecords.PlayerResult(
                             p.getId(),
-                            p.getUsername(),
                             p.isBot(),
                             r.placement(),
                             stats.getScore(),

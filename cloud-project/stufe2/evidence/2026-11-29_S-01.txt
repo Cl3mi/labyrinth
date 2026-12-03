@@ -1,0 +1,48 @@
+S-01: connection flood from one source address (load and abuse tests)
+========================================================
+
+Criterion (fixed in INDEX.md before the runs): of 200 connections to game port 1 at
+once from one address, at most 5 (the inFlightReq limit) accepted and at least one;
+a normal client on game port 2 served; game containers stay healthy. Negative
+control: the same flood without Traefik accepts more than 5.
+
+Result: PASS. 5 accepted, 195 refused (all HTTP 429), the normal client on port 9083
+got its CONNECT_ACK, game-1 and game-2 stayed healthy with 0 restarts.
+Negative control detected: directly against game-1 (no per-IP limit) 106 accepted.
+
+Commands
+  k6 run -e TARGET=127.0.0.1 -e PORT=9082 -e OTHER_PORT=9083 loadtest/k6/flood.js
+    (200 VUs, one handshake each at the same time, accepted connections held 10 s;
+     after 3 s one normal client connects to 9083, sends CONNECT, expects CONNECT_ACK)
+  negative control: the same script in a k6 container on the stack's Docker network:
+    docker run --network s2t-stack_labyrinth $K6_IMAGE run \
+      -e TARGET=172.30.82.11 -e PORT=9082 -e OTHER_PORT=9082 loadtest/k6/flood.js
+    (game-1's own address and port; no Traefik in between)
+
+Environment
+  k6: grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7 ($K6_IMAGE in tests/lib/tools.sh)
+  as P-00 (C1 variant, fresh stack), git a3591e7 + the load test files, Traefik per-ip
+  inFlightReq 5, handshake-rate 5/s burst 10 per source address and router
+  (deploy/app/traefik/dynamic.yml). All clients come from the Docker bridge address.
+  UTC 2026-11-29T21:23:35Z (flood), 21:25:01Z (negative control).
+
+Output, flood through Traefik (excerpt)
+    flood_accepted
+    ✓ 'count>=1' count=5
+    ✓ 'count<=5' count=5
+    normal_client_served
+    ✓ 'rate==1' rate=100.00%
+    flood_accepted.........: 5
+    flood_refused..........: 195
+    flood_refused_429......: 195
+    normal_client_served...: 100.00% 1 out of 1
+
+Output, negative control (excerpt; threshold crossed as intended, k6 exit 99)
+    flood_accepted
+    ✓ 'count>=1' count=106
+    ✗ 'count<=5' count=106
+    flood_accepted.........: 106
+    flood_refused..........: 94      (the container's own limits: 32 connections + accept queue)
+    normal_client_served...: 100.00% 1 out of 1
+
+Containers after both runs: s2t-stack-game-1-1 and -2 Up, healthy.

@@ -1,0 +1,70 @@
+R-02 (local form): backup -> download -> decrypt -> restore -- PASS
+===================================================================
+
+Result: PASS. Fingerprints (count + md5 over all rows, tools/db_fingerprint.sql)
+of game and player_result were equal before the backup and after dropping
+player_result and restoring with tools/restore_from_laptop.sh (ssh replaced by a
+local pipe); game_snapshot 1 row before, 0 after. Negative control (one byte of
+the object flipped): age refused ("failed to decrypt and authenticate payload
+chunk"), the restore was never invoked (no ssh call), the DB fingerprint was
+unchanged -> detected. backup.sh without age.pub: clear error, nothing uploaded.
+Empty DB (all tables dropped): backup.sh exit != 0 (it stops at the cleanup step,
+before any dump), metric file byte-identical, no new object version. No DB
+password, S3 secret or age private key in the test output, the Postgres, RustFS
+and game logs or the metric file (0 lines).
+This is the local form; The staging run in the cloud repeats R-02 against the real bucket.
+
+Run: tests/check.sh stack (RUN_ID 20261129T153415Z), all 30 checks PASS
+UTC start 2026-11-29T15:34:15Z  end 2026-11-29T15:38:10Z (whole chain unit -> image -> stack)
+Environment: laptop (Linux, Docker), git 981febf + the DB stack and backup files (committed
+right after this run), game image ID
+sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72 (labyrinth-server:dev, built by level image).
+Images: postgres:17.12-alpine@sha256:f9cf3e1f..., flyway/flyway:11.7.2-alpine@sha256:a493a5ef...,
+amazon/aws-cli:2.42.0@sha256:a731f68f..., rustfs/rustfs:1.0.7@sha256:69bd3c4d...,
+age 1.3.2 (labyrinth-age:1.3.2-r1, Alpine package on alpine:3.24.4@sha256:f59abe65...).
+Conditions: as R-08; a throwaway age key pair generated for the run (never
+stored in the repo); restore as labyrinth_owner, pg_restore --clean --if-exists
+--single-transaction.
+
+Commands
+  tests/backup/test_backup.sh   (check stack-backup-restore-r02-r08-s18, 64 s)
+
+Raw output (sections of the run)
+== backup.sh without age.pub: refused
+backup local: ERROR: age.pub missing (/tmp/tmp.pDQhbEqucU/missing.pub): the team's age public key must be committed as deploy/db/backup/age.pub; no backup without encryption
+== backup.sh local
+backup local: maintenance: aborted_stale_snapshot=0 aborted_without_snapshot=0 deleted_expired=0
+backup local: uploaded s3://team02-backups/local/2026-11-29T1537Z.dump.age (10398 bytes encrypted, dump 10198 bytes, 3 s)
+# HELP labyrinth_backup_last_success_timestamp_seconds Unix time of the last verified backup upload.
+# TYPE labyrinth_backup_last_success_timestamp_seconds gauge
+labyrinth_backup_last_success_timestamp_seconds{env="local"} 1795966632
+# HELP labyrinth_backup_size_bytes Size of the last uploaded encrypted backup.
+# TYPE labyrinth_backup_size_bytes gauge
+labyrinth_backup_size_bytes{env="local"} 10398
+== fingerprint before
+game|4|7c254030f92f73ac91ff66f12a9af0fa
+player_result|9|cd9503e576abbde1bf39e07797e4c230
+game_snapshot|1|
+== drop table player_result, restore from the laptop
+restore_from_laptop: downloading s3://team02-backups/local/2026-11-29T1537Z.dump.age
+restore_from_laptop: decrypting locally (10398 bytes)
+restore_from_laptop: restoring into local on db-host.invalid
+restore local: restored into database labyrinth in 0 s
+restore_from_laptop: done in 2 s; compare tools/db_fingerprint.sql with the values before
+game|4|7c254030f92f73ac91ff66f12a9af0fa
+player_result|9|cd9503e576abbde1bf39e07797e4c230
+game_snapshot|0|
+== corrupted object: age refuses, restore not invoked
+restore_from_laptop: downloading s3://team02-backups/local/corrupt-20261129T153415Z.dump.age
+restore_from_laptop: decrypting locally (10398 bytes)
+age: error: failed to decrypt and authenticate payload chunk, file may be corrupted or tampered with
+age: report unexpected or unhelpful errors at https://filippo.io/age/report
+restore_from_laptop: ERROR: decryption failed (wrong key or damaged object), nothing restored
+corrupted object refused (exit 1), restore not invoked, DB unchanged
+== empty DB: backup refused, metric unchanged, nothing uploaded
+ERROR:  relation "game" does not exist
+LINE 4: FROM game g
+             ^
+backup local: ERROR: cleanup (maintenance.sql) failed, no backup
+== no secret in any output or container log
+PASS test_backup

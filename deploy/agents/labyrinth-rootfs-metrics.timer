@@ -1,0 +1,12 @@
+# Every 60 s, first run shortly after boot.
+[Unit]
+Description=Labyrinth: root filesystem metrics every minute
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=labyrinth-rootfs-metrics.service
+
+[Install]
+WantedBy=timers.target

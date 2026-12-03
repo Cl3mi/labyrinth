@@ -1,0 +1,244 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.13.10",
+  "resource_changes": [
+    {
+      "address": "cloudstack_network.s2",
+      "mode": "managed",
+      "type": "cloudstack_network",
+      "name": "s2",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {
+          "name": "team02-s2",
+          "cidr": "10.1.2.0/24"
+        }
+      }
+    },
+    {
+      "address": "cloudstack_instance.vm[\"ops\"]",
+      "mode": "managed",
+      "type": "cloudstack_instance",
+      "name": "vm",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {
+          "ip_address": "10.1.2.10"
+        }
+      },
+      "index": "ops"
+    },
+    {
+      "address": "cloudstack_instance.vm[\"app-staging\"]",
+      "mode": "managed",
+      "type": "cloudstack_instance",
+      "name": "vm",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {
+          "ip_address": "10.1.2.30"
+        }
+      },
+      "index": "app-staging"
+    },
+    {
+      "address": "cloudstack_disk.data[\"ops\"]",
+      "mode": "managed",
+      "type": "cloudstack_disk",
+      "name": "data",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {}
+      },
+      "index": "ops"
+    },
+    {
+      "address": "cloudstack_disk.data[\"app-staging\"]",
+      "mode": "managed",
+      "type": "cloudstack_disk",
+      "name": "data",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {}
+      },
+      "index": "app-staging"
+    },
+    {
+      "address": "cloudstack_snapshot_policy.data[\"app-staging\"]",
+      "mode": "managed",
+      "type": "cloudstack_snapshot_policy",
+      "name": "data",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {}
+      },
+      "index": "app-staging"
+    },
+    {
+      "address": "terraform_data.user_data[\"ops\"]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "user_data",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {}
+      },
+      "index": "ops"
+    },
+    {
+      "address": "terraform_data.user_data[\"app-staging\"]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "user_data",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {}
+      },
+      "index": "app-staging"
+    },
+    {
+      "address": "cloudstack_instance.vm[\"app-prod\"]",
+      "mode": "managed",
+      "type": "cloudstack_instance",
+      "name": "vm",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "ip_address": "10.1.2.20"
+        }
+      },
+      "index": "app-prod"
+    },
+    {
+      "address": "cloudstack_instance.vm[\"db-prod\"]",
+      "mode": "managed",
+      "type": "cloudstack_instance",
+      "name": "vm",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "ip_address": "10.1.2.21"
+        }
+      },
+      "index": "db-prod"
+    },
+    {
+      "address": "cloudstack_disk.data[\"db-prod\"]",
+      "mode": "managed",
+      "type": "cloudstack_disk",
+      "name": "data",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {}
+      },
+      "index": "db-prod"
+    },
+    {
+      "address": "terraform_data.user_data[\"app-prod\"]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "user_data",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {}
+      },
+      "index": "app-prod"
+    },
+    {
+      "address": "terraform_data.user_data[\"db-prod\"]",
+      "mode": "managed",
+      "type": "terraform_data",
+      "name": "user_data",
+      "provider_name": "terraform.io/builtin/terraform",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {}
+      },
+      "index": "db-prod"
+    },
+    {
+      "address": "cloudstack_firewall.s2",
+      "mode": "managed",
+      "type": "cloudstack_firewall",
+      "name": "s2",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {},
+        "after": {
+          "managed": true
+        }
+      }
+    },
+    {
+      "address": "cloudstack_port_forward.s2",
+      "mode": "managed",
+      "type": "cloudstack_port_forward",
+      "name": "s2",
+      "provider_name": "registry.opentofu.org/cloudstack/cloudstack",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {},
+        "after": {
+          "managed": true,
+          "ip_address_id": "@STAGE1_IP_ID@"
+        }
+      }
+    }
+  ]
+}

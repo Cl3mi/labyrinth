@@ -1,0 +1,15 @@
+{
+  "public_ip": "s2-ip-unset",
+  "db_vm_ip": "10.1.2.30",
+  "internal_ip": "10.1.2.30",
+  "base_port": 9182,
+  "instance_count": 1,
+  "name_prefix": "Team02 Staging",
+  "instance_prefix": "staging",
+  "db_host": "postgres",
+  "management_api_url": "https://mgmt.dvl.spalx.dev",
+  "backup_env": "staging",
+  "cadvisor": false,
+  "alloy": false,
+  "live": true
+}

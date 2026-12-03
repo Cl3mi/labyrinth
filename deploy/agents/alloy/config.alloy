@@ -1,0 +1,229 @@
+// Container logs of this VM -> Loki on ops, with names and addresses removed.
+//
+// The game server writes player names in many log statements and VPN addresses in
+// connection logs; neither may reach Loki. The masking below runs before the push,
+// so nothing unmasked leaves the VM. test_redaction.sh builds a fixture line from
+// every log statement that passes getUsername() and checks the result in a Loki.
+//
+// Environment: LOKI_URL (push endpoint), ALLOY_ENV and ALLOY_VM (labels env, vm).
+
+local.file_match "containers" {
+  path_targets = [{
+    __path__ = "/var/lib/docker/containers/*/*-json.log",
+  }]
+}
+
+loki.source.file "containers" {
+  targets    = local.file_match.containers.targets
+  forward_to = [loki.process.redact.receiver]
+}
+
+loki.process "redact" {
+  // json-file: {"log":"...\n","stream":"stdout","time":"...","attrs":{"tag":"<name>"}}
+  stage.json {
+    expressions = {
+      output = "log",
+      tag    = "attrs.tag",
+      ts     = "time",
+    }
+  }
+
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+
+  stage.static_labels {
+    values = {
+      env = sys.env("ALLOY_ENV"),
+      vm  = sys.env("ALLOY_VM"),
+    }
+  }
+
+  stage.labels {
+    values = {
+      container = "tag",
+    }
+  }
+
+  // the json-file record ends with the line break; Loki stores the line without
+  stage.replace {
+    source     = "output"
+    expression = "(\\r?\\n)$"
+    replace    = ""
+  }
+
+  // 1. stack frames carry no information that is worth the volume
+  stage.drop {
+    source     = "output"
+    expression = "(?s)^(\\s+at |\\s+\\.\\.\\. \\d+ more|Caused by:)"
+  }
+
+  // 2. names. A name is untrusted (spaces, quotes, any characters, even the text
+  // another rule looks for). Every message rule is anchored at the start of the
+  // line: the logback prefix (date, level, pid, ---, [app] [thread], logger, " : ")
+  // and then the fixed head of ONE message format of the server. Nothing in a name
+  // can then start a rule, and the name is everything up to the fixed tail of the
+  // format (greedy: the last occurrence of the tail) or the end of the line. The
+  // one capture group is what gets replaced. Exception header lines (first line of
+  // a stack trace, no prefix) are anchored at "<class>: ".
+  // AI START/END
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: === AI (?:START|END): (.+) ===$"
+    replace    = "***"
+  }
+  // AI ERROR
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: AI ERROR for (.+)$"
+    replace    = "***"
+  }
+  // AI turn lines
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: AI (.+) - "
+    replace    = "***"
+  }
+  // Moving
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: Moving (.+) to \\d+/\\d+$"
+    replace    = "***"
+  }
+  // Player collected/disconnected/game over
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: (?:\\[[A-Za-z_ ]+\\] )?Player (.+) (?:collected (?:treasure|bonus)|has been disconnected|triggered game over)"
+    replace    = "***"
+  }
+  // for player
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: (?:\\[[A-Za-z_ ]+\\] )?(?:Game is not in IN_GAME state, cannot enable AI|Turn timer exceeded|Starting turn) for player:? (.+)$"
+    replace    = "***"
+  }
+  // Assigned
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[TREASURE DEBUG\\] Assigned '.*?' to (.+)$"
+    replace    = "***"
+  }
+  // treasures
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[TREASURE DEBUG\\] (.+) has \\d+ treasures$"
+    replace    = "***"
+  }
+  // Winner
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[GAME_OVER\\] Game Over\\. Winner: (.+)$"
+    replace    = "***"
+  }
+  // achievement
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[ACHIEVEMENT\\] (.+) earned "
+    replace    = "***"
+  }
+  // resume
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[NEXT_TURN\\] Resuming turn of (.+) after restore$"
+    replace    = "***"
+  }
+  // to move
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: \\[NEXT_TURN\\] New Player to move: (.+)$"
+    replace    = "***"
+  }
+  // restore failed: unknown treasure
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: Could not restore game \\S+, marking it aborted: Unknown treasure \\d+ for (.+)$"
+    replace    = "***"
+  }
+  // restore failed: not on the board
+  stage.replace {
+    source     = "output"
+    expression = "^\\S+ +[A-Z]+ +\\d+ --- (?:\\[[^\\]]*\\] +)+\\S+ +: Could not restore game \\S+, marking it aborted: Player (.+) is not on the board$"
+    replace    = "***"
+  }
+  // exception header: unknown treasure
+  stage.replace {
+    source     = "output"
+    expression = "^[\\w.$]+: Unknown treasure \\d+ for (.+)$"
+    replace    = "***"
+  }
+  // exception header: not on the board
+  stage.replace {
+    source     = "output"
+    expression = "^[\\w.$]+: Player (.+) is not on the board$"
+    replace    = "***"
+  }
+  // Player.toString inside an event
+  stage.replace {
+    source     = "output"
+    expression = ", name='(.+)', currentTile="
+    replace    = "***"
+  }
+  // jackson token
+  stage.replace {
+    source     = "output"
+    expression = "^[\\w.$]+: Unrecognized token '(.+)': "
+    replace    = "***"
+  }
+  // jackson char
+  stage.replace {
+    source     = "output"
+    expression = "^[\\w.$]+: Unexpected character \\('(.+)' \\(code"
+    replace    = "***"
+  }
+  // jackson value
+  stage.replace {
+    source     = "output"
+    expression = "^[\\w.$]+: Cannot deserialize value of type `[^`]*` from String \\\"(.+)\\\": "
+    replace    = "***"
+  }
+  // identifier token
+  stage.replace {
+    source     = "output"
+    expression = "identifier token ([0-9a-f-]{36})"
+    replace    = "***"
+  }
+  // json identifierToken
+  stage.replace {
+    source     = "output"
+    expression = "\\\"identifierToken\\\"\\s*:\\s*\\\"([^\\\"]+)\\\""
+    replace    = "***"
+  }
+
+  // 3. VPN addresses
+  stage.replace {
+    source     = "output"
+    expression = "10\\.98\\.(\\d+\\.\\d+)"
+    replace    = "x.x"
+  }
+
+  // 4. at most 50 lines/s per container (burst 100), the rest is dropped
+  stage.limit {
+    rate          = 50
+    burst         = 100
+    drop          = true
+    by_label_name = "container"
+  }
+
+  stage.output {
+    source = "output"
+  }
+
+  forward_to = [loki.write.ops.receiver]
+}
+
+loki.write "ops" {
+  endpoint {
+    url = sys.env("LOKI_URL")
+  }
+}

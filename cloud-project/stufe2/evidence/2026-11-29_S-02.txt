@@ -1,0 +1,61 @@
+S-02: malformed input (load and abuse tests)
+===============================
+
+Criterion (fixed in INDEX.md before the runs): the game container stays up (same
+container ID, start time and restart count before and after, healthy) and serves a
+normal client afterwards; reactions recorded; anything but ACTION_ERROR (or close
+1009 for the oversized frame) is a documented residual risk.
+
+Result: PASS, with residual risks 1-3 below.
+
+k6: grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
+
+Command
+  k6 run -e TARGET=127.0.0.1 -e PORT=9082 loadtest/k6/malformed.js
+  (one connection per case, one case at a time; UTC 2026-11-29T21:23:01Z; git a3591e7
+   + the load test files; stack as in P-00, C1 variant, fresh)
+
+Reactions (script output)
+malformed case=invalid_json outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=506
+malformed case=unknown_type outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=503
+malformed case=missing_type outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=503
+malformed case=oversized_1mb outcome=closed_1009 server_closed=true(1009) after_ms=6 error=websocket: close 1009 (message too big): The decoded text message was too big for the output buffer and the endpoint does not support partial messages
+malformed case=invalid_json_early outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=504
+malformed case=normal_client_afterwards outcome=served
+
+Container before and after (docker inspect)
+  # containers before
+  s2t-stack-game-2-1 735b807c04ae Up 4 minutes (healthy)
+  s2t-stack-game-1-1 d439086f3429 Up 4 minutes (healthy)
+  /s2t-stack-game-1-1 id=d439086f34295500aa2a844f8fd15e0b605cf667d76c3bb635d0df1aee89f6e0 started=2026-11-29T21:18:57.792733636Z restarts=0 oom=false health=healthy
+  /s2t-stack-game-2-1 id=735b807c04ae6765a132992fadf85bca30a1ad61116290957c62bf1b631ff272 started=2026-11-29T21:18:57.951702326Z restarts=0 oom=false health=healthy
+  /s2t-stack-game-1-1 id=d439086f34295500aa2a844f8fd15e0b605cf667d76c3bb635d0df1aee89f6e0 started=2026-11-29T21:18:57.792733636Z restarts=0 oom=false health=healthy
+  /s2t-stack-game-2-1 id=735b807c04ae6765a132992fadf85bca30a1ad61116290957c62bf1b631ff272 started=2026-11-29T21:18:57.951702326Z restarts=0 oom=false health=healthy
+
+k6 thresholds: server_alive rate==1 PASS (a normal client got its CONNECT_ACK on the
+same port after all five cases).
+
+Reading
+  - invalid JSON, an unknown type, JSON without a type, and invalid JSON before
+    CONNECT: ACTION_ERROR (errorCode GENERAL) within a few ms; the connection stays
+    open (as it should: one bad message does not cost the player their seat).
+  - 1 MB frame: the server closes with 1009 (message too big) after 6-28 ms. The
+    size limit is the WebSocket container's text buffer; the application sets none.
+  - The game container was not restarted, was not OOM-killed and stayed healthy.
+
+Residual risks
+  Risk 1  Log amplification. Every rejected message makes the server log an ERROR with a
+      full stack trace: 74 KB of log for the five bad inputs of one pass (about 15 KB
+      each), at INFO locally; production's WARN level still logs ERROR. A client at
+      the Traefik limits (5 connections, no message rate limit on an open
+      connection) can write megabytes per second to the container log. Bounded by the
+      Docker json-file rotation (10m x 3), Alloy's 256 KB/s per stream cap and Loki's
+      limits (they drop logs, not the game), but a flood can push real log lines out.
+  Risk 2  No per-connection message rate limit. A connected client can send commands at
+      any rate; only the per-IP connection and handshake limits exist. The cost of
+      such a client falls on the one container (0.5 CPU) it is connected to; other
+      game containers are separate.
+  Risk 3  An oversized frame is closed with an ERROR "The remote endpoint was in state
+      [TEXT_PARTIAL_WRITING]" cascade in the leave handlers (stack traces for
+      PlayerLeftEvent and LobbyUpdatedEvent) in the log; behaviour is correct but
+      noisy (part of risk 1's volume).

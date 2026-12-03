@@ -1,0 +1,16 @@
+C-01: CI green on the pull request stufe2 -> cloud-project (#76)
+
+Run 1, commit c4abe96: FAIL
+  https://github.com/Cl3mi/labyrinth/actions/runs/46961472404
+  "Build & Test" and "Lint" failed on one check: shellcheck. The runner's
+  shellcheck is newer than the laptop's (0.10) and reports SC2329 (info,
+  "function never invoked") for test stubs that are called indirectly.
+  All other jobs green. This run is also the negative control: a failing
+  check blocks the pull request.
+
+Run 2, commit 9b2997f (SC2329 marked as intended in the two test files): PASS
+  https://github.com/Cl3mi/labyrinth/actions/runs/46962403689
+  https://github.com/Cl3mi/labyrinth/actions/runs/46962403658 (CodeQL)
+  Build & Test, Lint, Python unit tests, OpenTofu, Alert rules and ops configs,
+  Compose config and audit, Image (build, smoke, game, Trivy CRITICAL, DB roles),
+  CodeQL (actions, java-kotlin, python): all pass.

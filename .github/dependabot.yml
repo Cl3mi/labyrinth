@@ -1,0 +1,37 @@
+# Weekly dependency updates as pull requests into cloud-project (CI runs on each).
+version: 2
+updates:
+  - package-ecosystem: maven
+    directories:
+      - /Labyrinth.Contracts
+      - /Labyrinth.ManagementClient
+      - /Labyrinth.Server
+    schedule:
+      interval: weekly
+    target-branch: cloud-project
+    open-pull-requests-limit: 5
+
+  # the game image's base images
+  - package-ecosystem: docker
+    directory: /Labyrinth.Server
+    schedule:
+      interval: weekly
+    target-branch: cloud-project
+
+  # images of the stacks (pinned by tag + digest)
+  - package-ecosystem: docker-compose
+    directories:
+      - /deploy/app
+      - /deploy/db
+      - /deploy/ops
+      - /deploy/agents
+    schedule:
+      interval: weekly
+    target-branch: cloud-project
+
+  # actions are pinned by commit SHA; Dependabot updates SHA and version comment
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: cloud-project
