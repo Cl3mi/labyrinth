@@ -799,3 +799,16 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
   with `ws://172.16.20.14:` and ignores names; Stage 2 registers with its own public
   IP. Egress to all three endpoints works; Ubuntu 24.04.5, 3.0 GB memory available.
 
+## I-01: first plan for network, ops and staging
+
+- **Goal:** 8
+- **Check:** `tofu plan -var enable_prod=false` against the real state, then
+  `plan_guard.sh`; Stage 1 snapshot before the plan.
+- **Pass:** only creates (network, ops and app-staging with their data disks,
+  firewall and port forwards 22/3000/9182 from 10.98.0.0/16, staging snapshot
+  policy), guard exit 0, Stage 1 snapshot identical to the baseline.
+- **Evidence:** `2026-12-03_I-01.txt`, `2026-12-03_I-05-before-p1.json`
+- **Result 2026-12-03:** PASS (plan only, not applied). 10 to add, 0 to change,
+  0 to destroy. The first attempt failed on the buckets' default server-side
+  encryption, which the platform's object store can't serve; it was removed.
+

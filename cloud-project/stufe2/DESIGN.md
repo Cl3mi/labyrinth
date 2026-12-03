@@ -707,10 +707,10 @@ Otherwise:
    - **Name:** `team02-tfstate`
    - **Object storage:** the only pool offered
    - **Quota:** `1` (GB)
-   - **Versioning:** on · **Encryption:** on · **Object Lock:** off
+   - **Versioning:** on · **Encryption:** off (the platform's object store has no SSE key, so with it on every write fails; the state is encrypted by OpenTofu, backups by age) · **Object Lock:** off
    - **Policy:** `Private`
    - → **OK**
-4. Second bucket, same dialog: **Name** `team02-backups`, **Quota** `10`, **Versioning** on, **Encryption** on, **Object Lock on** (only possible at creation), **Policy** `Private` → **OK**.
+4. Second bucket, same dialog: **Name** `team02-backups`, **Quota** `10`, **Versioning** on, **Encryption** off, **Object Lock on** (only possible at creation), **Policy** `Private` → **OK**.
 5. Click `team02-tfstate` → in the details panel copy **Access Key** and **API Secret Key** (the same pair for all buckets of the project) into your password manager.
 6. Add to your local env file:
    ```sh

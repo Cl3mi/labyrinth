@@ -7,3 +7,4 @@
 tfplan*
 plan.json
 errored_test.tfstate
+p[0-9]
