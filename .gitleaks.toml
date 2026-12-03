@@ -19,6 +19,8 @@ condition = "AND"
 paths = [
   '''(^|/)deploy/ops/blackbox/blackbox\.yml$''',
   '''(^|/)loadtest/smoke/test_protocol_smoke\.py$''',
+  '''(^|/)cloud-project/stufe2/PLAN\.md$''',
+  '''(^|/)cloud-project/stufe2/implementation/task-9-brief\.md$''',
 ]
 regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
 

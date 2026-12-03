@@ -1,0 +1,251 @@
+# SDD ledger — plan: /home/clemi/labyrinth/cloud-project/stufe2/PLAN.md
+
+Spec: /home/clemi/labyrinth/cloud-project/stufe2/DESIGN.md (reachable). Branch `stufe2`, in place in /home/clemi/labyrinth (user asked for a branch off cloud-project; no worktree). Start commit a3c9c19 (= origin/cloud-project).
+Shared constraints for all dispatches: /home/clemi/labyrinth/.superpowers/sdd/PLAN/global-constraints.md
+Team doc (controller updates it after each task): https://claude.ai/artifact/6p9gjhzUCR2JUyfWJXdJ8v (doc 2f1300bc-a5f4-4969-9c37-381473f64c8f, body node 6c6a474f-ec7a, status table m2c3m72sdqf.2954, pending "What was implemented" block m2c3m72sdqf.49)
+Scope of this run: Phase 0 = Tasks 0–13. Tasks 14–22 need cloud/SSH/the team and are out of scope.
+Execution order: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 10, 12, 13 (see ruling R3).
+
+## Pre-flight scan (29.11.)
+
+| Tasks | Shared file / interface | Finding |
+|---|---|---|
+| 0 → all | `tests/check.sh`, `common.sh` (`check`, `expect_eq`, `RUN_ID`, `OUT_DIR`) | consistent |
+| 0 → 4, 9, 11, 12, 13 | `tests/lib/tools.sh` grows per task (hadolint/trivy, promtool/amtool, k6, tofu, actionlint/yamllint/gitleaks) | consistent; each task adds its own |
+| 0 → 9, 12 | `tests/levels/unit.sh` (+promtool, +tofu) | consistent |
+| 0 → 4, 6, 7, 9 | `tests/debug/collect.sh` extended | consistent |
+| 0 ↔ 2 | dead lobby URL via env in unit.sh; Task 2 makes it permanent via test config | consistent |
+| 1 → 4, 7, 10 | V3 schema; `assert_no_username_column` | 4 needs 1 first: keep order |
+| 2 → 4, 6 | `/actuator/health/liveness` on 8081 for the healthcheck | consistent |
+| 3 → 4, 6, 10, 13 | `fake_lobby.py --port --ttl --allow-inject --hang` | consistent |
+| 4 → 6, 7, 10, 13 | `protocol_smoke.py` CLI, `db_assert.sh` | 10/F-01 needs reconnect-with-token: ruling R4 |
+| 5 → 9, 10, 13 | `lobby.py`, `Instance`, `autoscaler.main()` | consistent |
+| 6 → 7, 8, 9, 10, 13 | `compose.override.yml`, `stack.sh`, `deploy/envs/*.json`, `render_env`, `compose_audit.py` | consistent |
+| 7 → 10, 13 | `migrate.sh`, `test_roles.sh`, `maintenance.sql`, backup scripts | consistent |
+| 8 → 9, 10 | Alloy → Loki; locally the override must point Alloy at the local Loki | implementation detail for 9 |
+| 9 → 10, 11 | alert names, `full.sh` | consistent |
+| 10 ↔ 11 | Task 10 F-05 and M-01 run `k6 game.js`, which Task 11 creates | CONFLICT → ruling R3 |
+| 12 → 13 | `stage1-id-check`, tofu checks in CI | consistent |
+| 13 → user | Step 5 pushes the branch | stop condition (push) → ruling R5 |
+
+| Task | Self-consistency |
+|---|---|
+| 0 | ok; no `test_*.py` exists yet, discovery must tolerate zero dirs |
+| 1 | Step 2 uses `./mvnw` on host JDK 27 → R1 |
+| 2 | Step 4 `./mvnw` → R1; else ok |
+| 3 | Step 5 runs the jar: must point at the fake lobby (guardrail) |
+| 4 | ok; ST-00/M-00 values go to report + CHANGELOG (R2) |
+| 5 | ok; Step 5 diff vs Stage 1 script waits for Task 14 |
+| 6 | Step 5 real-client check is manual → R6 |
+| 7 | `age` not installed (native install planned) → R7 |
+| 8 | ok |
+| 9 | ok; local webhook sink instead of ntfy |
+| 10 | E2E-01, F-12 real-client run, O-01 phone are manual → R6; F-01 automation → R4 |
+| 11 | ok |
+| 12 | qemu/cloud-localds not installed → R7 |
+| 13 | Step 5 push → R5 |
+
+## Rulings
+- R1: every `./mvnw` in the plan runs as `mvn25` (tests/lib/tools.sh) — host JDK 27 breaks Lombok — cost if wrong: none, same Maven goals.
+- R2: implementers never edit PLAN/DESIGN; values the plan says to record in Global Constraints go into the report and CHANGELOG; the controller updates the plan — keeps the local docs consistent — cost: controller bookkeeping.
+- R3: Task 11 runs before Task 10 — F-05 and M-01 use `game.js` from Task 11; Task 11 needs only the stack from Tasks 6–9 — cost if wrong: none.
+- R4: F-01 is automated by a reconnect with the old token (the same message the real client sends); Task 10 may extend `protocol_smoke.py` with that option plus tests; the real-client run is one of the manual checks — cost: a small protocol_smoke extension.
+- R5: Task 13 stops before the push; the push of `stufe2` and the PR into cloud-project wait for the user — push to a shared repo — cost: C-01 evidence comes later.
+- R6: manual checks (real client, phone) are skipped by implementers, listed in their reports and collected for the user; the task still completes — cost: those evidence files come in one session with the user.
+- R7: missing native tools (`age`, `qemu-system-x86_64`, `cloud-localds`): ask the user to install (`sudo pacman -S age qemu-base cloud-image-utils`, all in extra) before Task 7; if still missing, the tool runs from a pinned container via tools.sh — cost: slower runs.
+- R8: Task 1 Step 0 (brackettz confirms) moves to a gate before the PR merge — nothing leaves the local branch before then; the question is in the team doc — cost if brackettz objects: revert Task 1 and drop `assert_no_username_column` from Tasks 4/7.
+
+## Progress
+- Task 0: dispatched (base a3c9c19, implementer sonnet, agent ad532d3051a24a4f9)
+- Task 0: implementer DONE 6327ff2 (unit PASS 23 s, 568 tests; neg control ok). Review dispatched (sonnet, agent aeb93f13f25d72676)
+- Task 0: review (aeb93f13f25d72676) → Needs fixes: Important errexit disabled in `check` (common.sh:196); spec: 20-line tail on FAIL; spec: collect only `s2t-*`.
+- Task 0: Ruling (collect scope): collect every container of the system under test via one extension point (name prefixes / compose projects), never all containers — the laptop runs unrelated projects whose logs must not land in test output — cost if wrong: a missed container in a debug folder.
+- Task 0: minor (deferred): java -version|grep -q under pipefail may SIGPIPE into Docker fallback (tools.sh:253; mvn -version would be more accurate)
+- Task 0: minor (deferred): no pre-check for missing Docker socket before `--group-add` (tools.sh:260)
+- Task 0: minor (deferred): OUT_DIR mkdir at source time leaves empty run folders on usage errors (common.sh:188)
+- Task 0: minor (deferred): temp file in `check` without trap (common.sh:194)
+- Task 0: minor (deferred): test_*.py discovery prunes only .git/target/node_modules/out (unit.sh:170)
+- Task 0: fix round 1 dispatched (resume implementer), FIX_BASE 6327ff2
+- Task 0: fix round 1/5 (3 addressed, 0 open — errexit in check; one line per check; collect extension point COLLECT_PREFIXES; commits 6327ff2..1feae34)
+- Task 0: re-review minor (deferred): trailing `set -e` in `check` turns errexit on unconditionally (harmless, check.sh sets -e)
+- Task 0: complete (commits a3c9c19..1feae34, review clean)
+- Task 1: dispatched (base 1feae34, implementer sonnet, agent a2ac72ac4bf7ee142)
+- Doc ids (rev 8): status table m2c3m72sdqf.2954; status cells (para inside changes on replace; re-read row before edit) task0 .3035 commit .3038 | t1 .3077/.3080 (para .9267 "In progress" h e179d90d) | t2 .3128/.3131 | t3 .3165/.3168 | t4 .3234/.3237 | t5 .3283/.3286 | t6 .3335/.3338 | t7 .3397/.3400 | t8 .3442/.3445 | t9 .3497/.3500 | t10 .3541/.3544 | t11 .3578/.3581 | t12 .3635/.3638 | t13 .3679/.3682. Enum Status c2990562-91ef (0 Not started, 1 In progress, 2 Done, 3 Needs the team). "Implemented" table .9433 (newest first).
+- Task 1: implementer DONE bb4996f (35 focused tests green; unit ALL PASSED before an import-only tidy, test re-run green). Review dispatched (sonnet)
+- Task 1: review Approved, spec ✅; ⚠️ resolved by controller: RED/GREEN + check.sh unit evidence in report (unit ran before an import-only tidy; Task 2 re-runs unit on top).
+- Task 1: minor (deferred): MigrationUpgradeTest information_schema query without schema filter (fine on fresh container)
+- Task 1: complete (commits 1feae34..bb4996f, review clean)
+- Task 2: dispatched (base bb4996f, implementer sonnet)
+- Doc rev 9: t2 status para .10165 (In progress, h e179d90d, ack rev 9); implemented table header row .9434 (insert new rows after it)
+- Ruling: commit trailer = the Co-Authored-By line each subagent's own harness gives (constraints file updated) — attribution should name the model that wrote the commit — cost: mixed trailers across commits (0–2 say Opus).
+- Task 2: implementer DONE 5c81e39 (ActuatorEndpointTest 6/6, RED first; unit ALL PASSED). Review dispatched (sonnet)
+- Task 2: review Approved, spec ✅; ⚠️ resolved: commit msg clean of doc names, RED/GREEN + unit evidence in report.
+- Task 2: minor (deferred): no test asserts the shipped 8081/exposure values (tests override port to 0)
+- Task 2: minor (deferred): DB-down test produces expected recorder/lobby error logs (test noise)
+- Task 2: minor (deferred): HttpClient per request not closed in ActuatorEndpointTest
+- Task 2: complete (commits bb4996f..5c81e39, review clean)
+- Task 3: dispatched (base 5c81e39, implementer sonnet)
+- Doc rev 10: t3 status para .10873 (In progress, h e179d90d, ack rev 10); untouched status paras: 'Not started' h 6504973b, commit paras empty h e3b0c442, from read rev 7: t4 .3235/.3238 t5 .3284/.3287 t6 .3336/.3339 t7 .3398/.3401 t8 .3443/.3446 t9 .3498/.3501 t10 .3542/.3545 t11 .3579/.3582 t12 .3636/.3639 t13 .3680/.3683; t3 commit para .3169
+- Task 3: implementer DONE 41b7c9c (9 tests RED→GREEN ~4 s; Step 5 real jar registered in fake lobby; unit ALL PASSED). Review dispatched (sonnet)
+- Task 3: controller finding: `__pycache__/` not git-ignored (untracked tools/fake-lobby/__pycache__/ after test runs); every later Python task hits it → add `__pycache__/` to .gitignore in Task 3's fix round (or a 1-line fix if review is clean)
+- Task 3: review Approved, spec ✅; ⚠️ resolved: Step 5 evidence in report, commit msg clean. Note for Task 13: `unittest discover tools` finds nothing (hyphenated dir); check.sh uses `-s <dir>` which works.
+- Task 3: minor (deferred): non-numeric Content-Length raises outside try (fake_lobby.py:126)
+- Task 3: minor (deferred): bool/negative counts accepted (fake_lobby.py:157-174)
+- Task 3: minor (deferred): unused self.order (fake_lobby.py:88); main() no clean Ctrl-C; GET/DELETE ignore bodies; TTL test timing margins ~0.4 s
+- Task 3: fix round 1 dispatched (controller finding: .gitignore __pycache__/), FIX_BASE 41b7c9c
+- Task 3: fix round 1/5 (1 addressed, 0 open — .gitignore __pycache__/; commits 41b7c9c..58b4d27)
+- Task 3: re-review minor (deferred): LibreOffice lock files `.~lock.*#` not ignored (teammate file; leave to user)
+- Task 3: complete (commits 5c81e39..58b4d27, review clean)
+- R9 Ruling: Task 4 Step 3b P-00 comparison (C1 vs default p95) deferred to Task 11 — game.js doesn't exist yet — cost: C1 decision on start time + AI turn only until Task 11.
+- Task 4: dispatched (base 58b4d27, implementer opus)
+- Doc rev 11: t4 status para .11619 (In progress, h e179d90d, ack rev 11)
+- Task 4: implementer NEEDS_CONTEXT (no commit): server AI plays only for disconnected players with AI on (Player.isBot = isAiActive && isDisconnected); TOGGLE_AI alone never plays; plan's --game and its fallback can't work.
+- R10 Ruling: option A — players 2..n close the socket after their first turn (server AI plays for them), player 1 plays minimal turns to GAME_OVER; probes reached GAME_OVER in 6–12 s; no game code change — cost if wrong: smoke game depends on disconnect→AI path (that path is itself what reconnect/F-01 relies on). PLAN Task 4 + DESIGN §3.1 corrected.
+- Finding (for report/residual risks): DISCONNECT then close converts a player to AI twice; once two AI turns started in the same ms. Game code frozen → CHANGELOG + report.
+- Task 4: resumed with ruling A
+- Task 4: NEEDS_CONTEXT #2: Trivy 9 CRITICAL (Tomcat 10.1.48 ×7, spring-webmvc 6.2.12 ×2; webmvc fix only in Spring 7/Boot 4).
+- R11 Ruling: T1 — Boot 3.5.16 + Tomcat 10.1.62 (pom version bumps only; Jackson/pg only if they carry fixes and tests stay green), `.trivyignore.yaml` for exactly the 2 webmvc CVEs with a code-verified "not exposed" statement and expiry 2027-01-31, CHANGELOG lines; Boot 4 migration stays open (report residual risk) — a dependency bump is not a game-code change, and the CRITICAL gate is never-cut — cost if wrong: a behaviour change from the patch bump (caught by 568 tests + image level).
+- Task 4 note: Flyway-in-app needs more than pool size 2 → test setup gives Flyway its own connection (prod runs Flyway off).
+- Task 4: implementer DONE_WITH_CONCERNS 3935f55 a5b5b1e (image PASS; ST-00 5.44 s @0.5 CPU w/ CDS+C1; M-00 158.8 MiB; metaspace 16m only with CDS; smoke rotates p1 push). Review dispatched (opus)
+- Task 4: review (opus) Needs fixes: I1 -Xshare:on for 16m metaspace/CDS; I2 0.5 CPU provisional; I3 trivyignore wording false; Ruling: minor 7 (ENV MANAGEMENT_API_URL dead default) pulled into the loop — shared-lobby guardrail — cost: none. Jackson/pg bumps acknowledged (allowed by R11).
+- Task 4: minor (deferred): Step 4b 3-run raw output not in evidence; image.sh --game timeout 120 vs 300 undocumented; check.sh teardown not in trap (leak on Ctrl-C); report test counts inconsistent; gates and level share port 19082; evidence SHA = 3935f55+uncommitted (image ID is the anchor); run_game/play_minimal_turn without unit tests; image level cold time unmeasured (CI cold)
+- Task 4: fix round 1 dispatched, FIX_BASE a5b5b1e
+- Task 4: fix round 1/5 (4 addressed, 0 open — -Xshare:on; 0.5 CPU provisional; trivyignore wording; ENV dead lobby default; commits a5b5b1e..074a7e2)
+- Task 4: re-review minor (deferred): load-run evidence header names a5b5b1e not 074a7e2
+- Task 4: complete (commits 58b4d27..074a7e2, review clean). Final values: cpus 0.5 (provisional until F-01/P-00), CDS kept (-Xshare:on), C1 kept (P-00 check in Task 11), MaxMetaspaceSize 16m (assumes CDS+C1; without C1 ≈22m), Xmx192m, mem_limit 300m.
+- Task 5: dispatched (base 074a7e2, implementer sonnet)
+- Doc rev 12: t5 status para .12362 (In progress, ack rev 12)
+- Task 5: implementer DONE 5ae81a5 (lobby 5, autoscaler 17 tests; unit PASS). Review dispatched (sonnet)
+- Task 5: review Needs fixes: C1 missing traefik series = 0 fails open; I1 restart ignores open conns; I2 dry-run side effects; I3 OSError on state write kills pass.
+- Task 5: Ruling (I1): healing restarts of unhealthy containers ignore open connections — the signal is local (Docker healthcheck), a hung container serves nobody; the no-touch rule guards against untrusted lobby data — cost if wrong: a briefly unhealthy container with live games restarts (snapshot restore covers it). Documented + tested.
+- Task 5: Ruling: minor HTTPException + unbounded read on untrusted lobby pulled into loop (crash before healing) — cost none.
+- Task 5: minor (deferred): is_free ignores health; _load misses TypeError/non-dict; compose stderr hidden in logs; prom file absent on compose failure; py>=3.10 annotations; fixed .tmp name; stop race (re-check before stop)
+- Task 5: fix round 1 dispatched, FIX_BASE 5ae81a5
+- Task 5: fix round 1/5 (5 addressed, 1 new — poison fallback misses first-position entrypoint label (fail-open); commits 5ae81a5..56e9540). Ruled into the loop as part of C1.
+- Task 5: minor (deferred): _NUMBER rejects scientific notation (fails safe); metrics >1 MiB → all unknown (fails safe)
+- Task 5: fix round 2 dispatched, FIX_BASE 56e9540
+- Task 5: fix round 2/5 (1 addressed, 0 open — poison fallback first-position label; commits 56e9540..be228d7)
+- Task 5: complete (commits 074a7e2..be228d7, review clean). Notes for later: systemd unit expects /etc/labyrinth/autoscaler.env, /opt/labyrinth/autoscaler/, pause file /etc/labyrinth/autoscaler.pause (deploy.sh, Task 13); verify traefik_open_connections name/labels against real Traefik in Task 6.
+- Task 6: dispatched (base be228d7, implementer opus)
+- Doc rev 13: t6 status para .13650 (In progress, ack rev 13)
+- Task 6: implementer DONE_WITH_CONCERNS 74366a9 (stack PASS 2m34s total; readTimeout 10s; S-19 per router; metric traefik_open_connections{entrypoint,protocol}; ST-00 via Traefik median 9.70 s).
+- R12 Ruling: Traefik file provider with fixed container IPs instead of the Docker provider — the Docker provider needs the socket, which the security baseline forbids — cost: a stopped game answers 502 (probe/alerts see it).
+- R13 Ruling: no traefik.yml; static config as TRAEFIK_* env in compose.yml (Traefik takes one static source; ports differ per env) — cost: none.
+- Notes for Task 10: `docker kill` doesn't trigger restart:unless-stopped; F-01 must simulate a real crash (kill the JVM inside). ST-00 via Traefik 9.7 s median is close to 12 s at 0.5 CPU (provisional).
+- Notes for Task 13: autoscaler calls compose without -f/--env-file → deploy must provide COMPOSE_DIR + .env; public_ip placeholder `s2-ip-unset` until Task 16.
+- Task 6: review dispatched (opus)
+- Task 6: review (opus) Needs fixes: I1 audit port hole {target:80}; I2 no ip_range reserving fixed IPs. Pulled in by ruling: audit socket-dir mounts + service:/container: network modes; check.sh INT/TERM trap (stack + password env dir leak).
+- Task 6: minor (deferred → Task 13): plain `up -d` on staging starts game-2..10 (profile or deploy names services); render_env should refuse non-IP public_ip for staging/prod; staging entry points 9183–9191 unrouted (note for S-14)
+- Task 6: minor (deferred): stopped game holds inFlight slot ~3 s (dialTimeout 2s); per-ip-limit check can't tell inFlight vs rateLimit 429 + no forged XFF test
+- Task 6: fix round 1 dispatched, FIX_BASE 74366a9
+- Task 6: fix round 1/5 (4 addressed, 0 open — audit port hole; ip_range .128/25; socket dirs + service:/container: modes; INT/TERM trap + env dir removal; commits 74366a9..981febf)
+- Task 6: complete (commits be228d7..981febf, review clean). Values: readTimeout 10s; limits per router; metric traefik_open_connections{entrypoint,protocol}; ST-00 via Traefik median 9.70 s. Manual left: real-client check via compose.lan.yml + LAN_IP.
+- R14 Ruling: age via tools.sh container fallback (native not installed); tests use a throwaway key; deploy/db/backup/age.pub NOT committed now (team's real key comes with the manual setup), backup.sh fails clearly without it — cost: none.
+- Task 7: dispatched (base 981febf, implementer opus)
+- Doc rev 14: t7 status para .14562 (In progress, ack rev 14)
+- Task 7: implementer DONE c3598a6 (stack PASS 30 checks, level 151 s; R-07/R-08/R-02 local/S-18 pass). Concerns: prod db VM_IP=10.1.2.20 in render_env; no DB_MONITOR_PASSWORD yet; empty DB fails at cleanup before 1 KiB guard. Review dispatched (opus)
+- Task 7: review (opus) Approved; Important carry-forwards: I1 prod db VM_IP 10.1.2.20 (render_env) → fixed in Task 7 round 1; I2 DB_MONITOR_PASSWORD missing → Ruling: Task 9 adds secret + render_env key + idempotent ALTER ROLE labyrinth_monitor (via \getenv) in migrate/deploy step + RUNBOOK rotation (carry into Task 9 dispatch).
+- Task 7: pulled into round 1 by ruling: test passwords in docker argv (container.sh); bind create_host_path:false (fail-closed, review focus 3); MIN_DUMP_BYTES override + test.
+- Task 7: minor (deferred): pipefail+grep -q SIGPIPE in backup.sh:73; maintenance.sql race (FOR UPDATE / RETURNING); PRUNE_DAYS no floor; retention never runs until age.pub committed (track before first prod night)
+- Task 7: fix round 1 dispatched, FIX_BASE c3598a6
+- Task 7: fix round 1/5 (4 addressed, 0 open — db_vm_ip; passwords by name; create_host_path:false; MIN_DUMP_BYTES test; commits c3598a6..c266980)
+- Task 7: complete (commits 981febf..c266980, review clean). Manual left: team age key + commit age.pub (before first prod night); DB_MONITOR_PASSWORD (Task 9).
+- Task 8: dispatched (base c266980, implementer sonnet)
+- Doc rev 15: t8 status para .15609 (In progress, ack rev 15)
+- Task 8: implementer DONE_WITH_CONCERNS b27023a (stack PASS 5m19s; masking 0 hits, neg control 33 hits; rate 101–104/500). Concerns: names with spaces leak (\S+); no / mount → no root disk metric; Alloy root; Alloy on bridge → ufw for Loki; ALLOY_ENV/VM not from render_env. Review dispatched (opus)
+- Task 8: review (opus) Needs fixes: C1 GameLogger path leaks names (NEXT_TURN/GAME_OVER/ACHIEVEMENT/Resuming) + grep misses it; C2 first-word-only masking, names unvalidated; I3 no root-disk metric; I4 line-based grep; I5 Alloy subnet unpredictable.
+- R15 Ruling: no server-side name validation or log changes (game code/protocol frozen; rejecting names changes other teams' view); Alloy anchored lazy rules + fixtures from every getUsername() use with a commented allowlist + hostile multi-word name; newline-in-name = residual risk (prod logs WARN) — cost if wrong: names may still leak in exotic formats; G-01 is the backstop.
+- R16 Ruling: root disk via host textfile timer (node_rootfs_size_bytes/node_rootfs_avail_bytes), no / mount, audit unchanged — cost: cloud-init must install the timer (Task 12).
+- Task 8: minor (deferred): cAdvisor runs as root, header should say so; over-masking side effects resolved by anchored rules
+- Task 8: fix round 1 dispatched, FIX_BASE b27023a
+- Task 8: fix round 1/5 (4 addressed, 1 open — C2 rules not anchored: names containing anchor text leak (39 lines); new Important: GameRestorer ERROR via GameSnapshotMapper username() not scanned; commits b27023a..dc5d364)
+- Task 8: minor (deferred): unused `end` in fixtures.py classify; rootfs timer installation lands in cloud-init (Task 12)
+- Task 8: fix round 2 dispatched (resume implementer), FIX_BASE dc5d364
+- Task 8: fix round 2/5 (2 addressed, 0 open — rules anchored at message start (0 leaks over 8+35 hostile names); username()/username scan + restore messages; commits dc5d364..f9ae819)
+- Task 8: minor (deferred, final review should weigh): masking depends on Spring Boot's default console pattern — a test guard failing if logging.pattern/logging.structured appears; client-echo exception messages (Unknown message type/command) → residual-risk note
+- Task 8: complete (commits c266980..f9ae819, review clean). Facts for Task 9: rootfs metrics node_rootfs_size_bytes/avail_bytes; Alloy network `agents` 172.30.83.0/24; ALLOY_ENV/ALLOY_VM set by deploy.
+- Task 9: dispatched (base f9ae819, implementer opus)
+- Doc rev 16: t9 status para .16824 (In progress, ack rev 16)
+- Task 9: implementer hit usage limit mid-task (override + webhook sink); resumed
+- Task 9: implementer DONE 71833f3 (full PASS 44/44, 7:27; full level 158 s). Fixed Alloy storage bug and lobby.parse_servers RecursionError. Deviation: monitor password set by postgres superuser via local socket (owner lacks CREATEROLE).
+- R17 Ruling: accept setting labyrinth_monitor password as superuser over the container's local peer socket (owner has no CREATEROLE; superuser has no network login) — cost: none.
+- Task 9: review dispatched (opus)
+- Task 9: review (opus) Needs fixes: I1 hostile huge currentPlayerCount breaks lobby scrape → NoFreeInstance page. Pulled in: LogsDropped first burst; monitor pw in pg error log; ntfy topic in Config.Env; cheap comment/panel/for:/prefix fixes.
+- Task 9: ⚠️ unverified: ntfy alertmanager template rendering + Alertmanager URL redaction on failure → check during the phone test (manual)
+- Task 9: fix round 1 dispatched, FIX_BASE 71833f3
+- Task 9: fix round 1/5 (5 addressed, 0 open — lobby counts 0..1000; LogsDropped first burst; pg log level before ALTER; webhook url_file on host, no env; small fixes; commits 71833f3..a3591e7)
+- Task 9: complete (commits f9ae819..a3591e7, review clean). Notes for Task 12/13: /srv/data/alertmanager-secret dir; ops deploy runs render_webhook_url.sh before compose up; DB_MONITOR_PASSWORD secret; ufw: ops bridge 172.30.84.0/24 → 9100/8080/3100, db-prod 9187 from ops; local Prometheus 127.0.0.1:19090.
+- Task 11: dispatched (base a3591e7, implementer sonnet)
+- Doc rev 17: t11 status para .17992 (In progress, ack rev 17)
+- Task 11: implementer DONE b0284e6 (full PASS 46 checks 7m28s; P-00 p95 3 ms; S-01 5/200 accepted; S-02 ACTION_ERROR + 1009; C1 KEEP). Review dispatched (sonnet)
+- Task 11: review Approved; I1 C1 decision rests on mean/throughput (p95 1 ms resolution) → INDEX note; I2 native k6 fallback — Ruling: keep (plan's tools.sh is native-first), but evidence records the k6 version — cost: cross-machine variance, visible in evidence.
+- Task 11: minor (deferred): unused nextCommand param; P-00 numbers copied by hand (mount summary dir)
+- Task 11: small fix round dispatched, FIX_BASE b0284e6
+- Task 11: fix round 1/5 (4 addressed, 0 open; commits b0284e6..b771cea)
+- Task 11: complete (commits a3591e7..b771cea, review clean). P-00 p95 3 ms (C1 kept on mean/throughput); S-01 5/200; S-02 ACTION_ERROR/1009. Residual: no per-connection message rate limit; ~15 KB ERROR stack trace per rejected message (log flood vector → F-05).
+- Task 10: dispatched (base b771cea, implementer opus)
+- Doc rev 18: t10 status para .19160 (In progress, ack rev 18)
+- Task 10: implementer hit usage limit mid-task (flood helper / F-04b); resumed 30.11.
+- Task 10: 02.12. found no report, uncommitted work + stack running; resumed again
+- Task 10: implementer DONE_WITH_CONCERNS 14e5a27 (faults PASS on 4th chain run, 58 min; faults level ~50 min > 30 min budget). F-01 12/12, median routable 7.62 s, cpus 0.5 confirmed. Fixed real bug: Hikari env name → SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT (Global Constraints need update). Added PostgresDown alert. Concerns: F-05 LogsDropped can't fire with Alloy rate limit (Alloy not scraped); F-08 autoscaler never heals docker-paused container, SIGSTOP healed in 89.8–150.7 s; F-01 healthcheck neg control undetected (Traefik routes without health check); O-01 autoscaler restarts before GameInstanceDown fires; F-03 13.4–14.9 s vs 15 s. Leftover root-owned empty dir /tmp/tmp.6QIoPZSuuH/textfile. Review dispatched (opus)
+- Task 10: review (opus) Needs fixes: I1 wait_routable races the crash (NC-1 routable 0.10 s); I2 F-01 reconnect < 12 s unmet at attempt 5; I3 O-01 107–112 s vs 120 s (1/4 FAIL); I4 F-08 pause never healed, SIGSTOP > 90 s; I5 F-05 LogsDropped unfirable; I6 F-03 13.3–14.9 s vs 15 s; I7 faults ~50 min vs 30. Minors: PostgresDown splits cAdvisor comment; LobbySpoofing time = poll time; k6 docker fallback leak; INDEX "plan named" wording.
+- R18 Ruling: F-01 criterion = routable < 12 s + reconnect without dialog (client backoff makes reconnect attempt 4–5, up to ~16 s); NC = `restart: "no"` — cost: none, the client is frozen.
+- R19 Ruling: Alertmanager sub-route severity="critical" group_wait 5s (O-01 worst case ~110 s) — cost: critical alerts not batched with warnings.
+- R20 Ruling: autoscaler treats State "paused" as running+unhealthy; UNHEALTHY_BEFORE_RESTART 60→30 (worst ~78 s); F-08 asserts < 90 s for pause and SIGSTOP — cost: a game stuck unhealthy 30 s under overload is restarted (snapshot restore covers it).
+- R21 Ruling: Prometheus scrapes Alloy :12345 (render_targets job, app VMs); LogsDropped adds `increase(loki_process_dropped_lines_total{reason="ratelimit_drop_stage"}[10m]) > 0` — cost: Task 12 ufw rule ops → app 12345.
+- R22 Ruling: SPRING_DATASOURCE_HIKARI_CONNECTIONTIMEOUT=3000 (PLAN/DESIGN/global-constraints updated) — cost: slow DB queries waiting > 3 s for a pool connection fail (pool 2, tiny load).
+- R23 Ruling: faults budget 60 min (no soak level) — cost: faults run rarely, before releases.
+- Task 10: fix round 1 dispatched (fresh opus fixer), FIX_BASE 14e5a27
+- Task 10: fix round 1/5 (all 8 addressed, 3fa8d4a; unit+full PASS). Deviations: Alloy on host network ${VM_IP}:12345, agents net removed; TICK_JITTER=1s; F-03 measured under k6 load (idle 13.93 s info). Task 12 ufw: ops 10.1.2.10 → app 10.1.2.20:12345/tcp; drop 172.30.83.0/24→3100 rule. Re-review dispatched (opus)
+- Task 10: re-review (opus) Approved. R24 Ruling: accept F-03 measured under load locally; Task 17 Step 4 adds an idle cold start on staging (DB down, cpus 0.5 → healthy < 15 s, routable < 12 s, else cpus 1.0) — cost: cpus decision stays provisional until staging.
+- Task 10: minor (deferred): log_flood LogsDropped may already be firing from F-03 (require activeAt ≥ t0); instance_down standalone after F-08 fails misleadingly (check notified group); infra_test component_id docker→redact; loki_write_dropped_entries_total scraped but unalerted.
+- Task 10: complete (commits b771cea..3fa8d4a, review clean). Facts for Task 12: ufw app-prod allow 10.1.2.10 → :12345/tcp (Alloy, host network on VM_IP); assert 12345 closed on ops and db-prod; no 172.30.83.0/24 rule. Manual left: E2E-01/F-01/F-12 real client; O-01 phone (staging; use a hung container, autoscaler restarts stopped ones first).
+- Doc rev 20: T10 Done (.20012) + commits (.20014) + implemented row .20033; T12 status para .20031 (In progress); T5 row text 30 s/paused
+- Task 12: dispatched (base 3fa8d4a, implementer opus); tools via containers (no tofu/qemu/cloud-localds on host); stage1_snapshot.sh written, never run
+- Task 12: implementer hit usage limit early (tools.sh/versions.tf); resumed
+- Task 12: implementer DONE_WITH_CONCERNS df86743 (unit PASS; boot PASS 9.3 min: B-01..04, F-10). Provider cloudstack 0.7.0, source_nat_ip=true works. Deviations: game ports also from 10.1.2.10 (probes); no 8080 rule on staging/db; stage1 IDs in tools/stage1-ids.txt; cloud-init as module. Concerns: disk re-attach on VM replace (provider checks HasChange(virtual_machine)) → verify I-03 staging; deploy user no sudo → Task 13 can't install systemd units; lock file linux_amd64 only. Review dispatched (opus)
+- Task 12: review (opus) Needs fixes: I1 prepare-data treats any blkid non-zero as blank → mkfs risk; I2 plan_guard prod VM match by exact address, empty actions pass. Minors: user_data embeds rootfs/port files (edits replace all VMs, README); forwards hard-coded vs ufw derived; tftest no Stage 1 assertion, case-sensitive secret regex uncommented; F-10 cite B-04 for Postgres. Concerns: disk re-attach mostly fine (verify I-03, RUNBOOK: replan after replace); lock file has all-platform zh: hashes (report wrong).
+- R25 Ruling: deploy gets one sudoers line for a root-owned /usr/local/sbin/team02-install-units (copies only labyrinth-*.{service,timer} from deploy's dir to /etc/systemd/system, daemon-reload, enable --now timers); installed by cloud-init in Task 12 — cost: one narrow sudo path; a unit file can run as root, but deploy is root-equivalent via docker anyway.
+- R26 Ruling: disk delete_protection decided at Task 16 first apply (depends on CloudStack version); RUNBOOK (Task 20): run plan again after any VM replace, expect no disk diff; a mislabelled data disk keeps docker down until relabelled — cost: none now.
+- Task 12: fix round 1 dispatched (resume implementer), FIX_BASE df86743
+- Task 12: fix round 1/5 (all addressed, d244ff3; unit+boot PASS). Extra: ops user_data over 32768 base64 → base64gzip (~14 KB), boot tests boot that form. Re-review dispatched (opus)
+- Task 12: re-review (opus) Approved. base64gzip verified against provider 0.7.0 + CloudStack + VR source (no double encoding; 32768 on base64 length).
+- Task 12: minor (deferred → final review / fix with Task 13): README lock-file sentence (all 14 platforms have zh: hashes); install-units: copy as deploy (runuser tar), PATH + umask 022; setup.sh duplicate "# 2." numbering.
+- Task 16 check (from Task 12 review): first staging apply → /var/lib/cloud/instance/user-data.txt starts 1f 8b, cloud-init status done, second plan shows no user_data/disk diff; decide disk delete_protection (R26).
+- Task 12: complete (commits 3fa8d4a..d244ff3, review clean). Facts for Task 13: deploy installs units via `sudo /usr/local/sbin/team02-install-units` from /opt/labyrinth/units/ (labyrinth-*.service|timer only); user_data embeds rootfs files + install-units + deploy/envs ports (edits replace VMs); stage1 IDs in tools/stage1-ids.txt.
+- Doc rev 21: T12 Done (.21748) + commits (.21750) + implemented row .21769; T13 status para .21767 (In progress)
+- Task 13: dispatched (base d244ff3, implementer opus); stops before push (R5); folds in Task 12 minors
+- Task 13: implementer DONE_WITH_CONCERNS 66c0c3a (unit PASS; image PASS before last fix; boot PASS incl. 2 real deploy.sh runs to QEMU VM + host_audit NCs). Deviations: DELIVERY_ENABLED var gate; verify = check.sh remote only; read-only root helper team02-host-facts + sudoers; CHECK_FILTER. Concerns: staging Traefik listens 9182–9191 (ufw only 9182); ops/db/prod deploy only dry-run; no config reload for Prometheus/AM/Loki; age.pub missing; DB password rotation manual; GHCR public or pull token. Review dispatched (opus)
+- Task 13: review (opus) Needs fixes: I1 job-level concurrency groups can cancel newest deploy / verify wrong commit; I2 empty secret counts as present (render_env); I3 .env replaced before pull succeeds. Minors: running-game count grep undercounts; pause wait silent timeout; traefik recreate drops games; ci check renamed (branch protection).
+- R27 Ruling: one workflow-level concurrency group `delivery` (cancel-in-progress false), job-level groups dropped — cost: staging and prod deploys serialize across runs.
+- R28 Ruling: staging renders unused entrypoints 9183–9191 on 127.0.0.1 (audit loopback list) — cost: none.
+- R29 Ruling: ops deploy HUPs prometheus+alertmanager after up; restarts Loki only when its config hash changed — cost: brief Loki gap on config change.
+- R30 Ruling: db-prod deploy fails without committed age.pub (no prod without backups); age key pair = manual team step — cost: prod deploy blocked until key exists.
+- R31 Ruling: keep CI check name "Build & Test" (can't inspect branch protection) — cost: none.
+- R32 Ruling: traefik recreation during a drain rollout → deploy.sh refuses unless --no-drain (or traefik unchanged), documented — cost: traefik changes need a planned window.
+- GHCR visibility = user decision (GitHub setting; recommend public package) → ask with the push question.
+- Task 13: fix round 1 dispatched (resume implementer), FIX_BASE 66c0c3a
+- Task 13: fix round 1/5 (all addressed, 11c5e46; unit+image PASS; boot B/F-10 PASS, D-03 failed on set -e count bug → fixed, D-03 re-run PASS). Re-review dispatched (opus)
+- Task 13: re-review (opus) Approved. Mutation probe: test_host_steps catches the set -e count bug class.
+- Task 13: minor (deferred → final review fix round): step_activate inverted condition with no agents; delivery concurrency group should be per ref (dispatch on other branch cancels pending push run; rollback dispatch replaced by push); Loki restart when state file missing + blackbox HUP; age.pub must contain an age1 line. RUNBOOK: after failed pull, compose files new while .env old.
+- Task 13: complete (commits d244ff3..11c5e46, review clean). Push + PR wait for user (R5); GHCR visibility = user decision; first staging deploy of this change needs --no-drain or no running game (Traefik config changed).
+- Doc rev 22: T13 Done (.23335) + commits (.23337) + implemented row .23354
+- Phase 0: final whole-branch review dispatched (opus), package review-a3c9c19..11c5e46.diff
+- Phase 0 final review (opus): Needs fixes, no Critical. I1 .gitleaksignore pinned to commit SHAs (squash/rebase → red lint); I2 no reload for alloy/blackbox/pg_hba; I3 backup.sh SIGPIPE; I4 step_activate no-agents; I5 age.pub format; I6 concurrency per ref; I7 no test that self-hosted jobs never run on PRs. Minors M1 prod targets before prod exists (pages); M2 "Task N"/R1–R3 labels in public docs; M3 10.98.4.17 fixture; M4 healthcheck values untested; M5 tools.sh SIGPIPE; M6 PEP 668 pip; M7 CodeQL default setup (manual); M8 Alloy drops on db/ops unscraped.
+- R33 Ruling: final fix wave = I1–I7 + M1–M6 + M8 (all cheap, nothing applied yet); M7 = manual GitHub check before the PR; other deferred minors can wait per the final reviewer's triage — cost: one more boot run.
+- R34 Ruling: M1 prod scrape/probe targets gated by an env flag (`live`, false for prod until Task 18) — cost: Task 18 flips it.
+- R35 Ruling: M8 Prometheus scrapes Alloy on all VMs (ufw ops bridge → 12345 on ops; 10.1.2.10 → 12345 on db-prod) — cost: two more ufw rules.
+- Final fix wave dispatched (fresh opus fixer), FIX_BASE 11c5e46
+- Final fix wave DONE_WITH_CONCERNS (b3f595a..c4abe96; unit+image+boot incl. D-03 PASS). Deviations: pg_reload_conf as superuser over socket; age.pub regex = backup.sh's. Open: BackupMissing prod not gated by live (warning); M7 manual; prod live=true at Task 18. Scoped re-review dispatched (opus)
+- Final fix wave re-review (opus): Approved, all findings fixed.
+- R36 Ruling: park the two re-review minors (no second fix wave): BackupMissing prod gate → Task 16 step before ops deploy; "; The" capitalisation in R-02-local evidence → fix with the next commit touching evidence — cost: if forgotten, phones get a BackupMissing warning every 4 h until prod's first backup.
+- Phase 0 complete (a3c9c19..c4abe96, 34 commits, final review clean); re-review approved. Waiting on user: push + PR, GHCR visibility, CodeQL default-setup check.
+- 02.12. user agreed: pushed stufe2, PR #76 into cloud-project (https://github.com/Cl3mi/labyrinth/pull/76); waiting for CI
+- PR #76 CI green after 9b2997f (shellcheck 0.11 SC2329 on runner). C-01 evidence = PR checks run; record with next evidence commit.
+- 03.12. manual-step verification (read-only): M1 keys work (listProjects → team02 Active), cmk not installed; M2 both buckets, versioning on, backups Object Lock COMPLIANCE 14 d; TF_VAR_state_passphrase line unquoted (breaks sourcing, fragment shown in session output → new passphrase, nothing encrypted yet); M3 age missing, no age.pub; M4 envs exist without protection/branch policy, staging has 4/6 secrets (no DEPLOY_SSH_KEY, DB_MONITOR_PASSWORD), production/ops none, no deploy keys, no team keys, secret scanning + push protection off, fork approval first_time_contributors, no ruleset on cloud-project; CodeQL default setup not-configured (OK); GHCR package not yet built; no runner; PR #76 open. Doc drift: infra/deploy-keys/README says deploy has no sudo (now two helpers).
+- 03.12. user: "did all that, continue". Re-verified: env file OK, 3 deploy key pairs, all env secrets present (staging 6, production 6, ops 4), cmk works, ruleset on cloud-project active. Still open from M4 settings: env branch policies, production required reviewers, secret scanning + push protection, fork approval; age not installed.
+- Committed 7f134f4 deploy public keys (+ README sudo drift), 69785da I-05 baseline (stage1_snapshot.sh fixed: projectid=-1, no empty file on failure) + C-01 evidence (CI green on 9b2997f).
+- Task 14: SSH recon denied by the auto-mode permission classifier → not retried; handed to user as scratchpad/rc01.sh (output to file). RC-01 gate + team keys pending.
+- Task 14: user ran rc01.sh (one SSH connection). RC-01 PASS: Stage 1 autoscaler matches by URI prefix ws://172.16.20.14: only. Only key on Stage 1: clemens → infra/team-keys/clemens.pub. Egress OK (ghcr, S3, ntfy). Boot rerun with real keys skipped: boot level always injects its own test key, the template is unchanged and real keys are the same ed25519 size as the fixtures. Commit 5th: "Recon of stage 1 (read-only)". Teammates' keys still missing — adding later replaces every VM → collect before Task 16.
+- Task 14: complete. Next gate: Task 15 manual checks (S-22) + PR merge + teammates' keys.
+- 03.12. user: teammates' SSH keys later; PR #76 merged later after teammates review the branch INCLUDING the planning md files; no mail to the lecturers (M6 skipped: no RAM increase, no DNS → §5.2 budget unchanged, TLS later not possible via team02.app.dibse.at); age installed. Planning docs must still never enter the public repo → sharing them needs a private channel (asked the user).
