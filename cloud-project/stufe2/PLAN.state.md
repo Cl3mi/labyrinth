@@ -1,10 +1,10 @@
 # State: Stufe 2 Implementation Plan
 
 Plan: `/home/clemi/labyrinth/cloud-project/stufe2/PLAN.md` (spec: `DESIGN.md`, same folder; both local only)
-Milestone: "Phase 0 complete" (task 13 of 23, Tasks 0–22)
+Milestone: "Manual setup done" reached except the open settings; Task 16 Step 1 done (task 16 of 23)
 
 ## Completed task IDs
-- 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 (executed in order 0–9, 11, 10, 12, 13)
+- 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 (executed in order 0–9, 11, 10, 12, 13), 14; 15 partly; 16 Step 1
 
 ## What's done
 - All of Phase 0 is on local branch `stufe2`, from `a3c9c19` to `c4abe96`: 34 commits,
@@ -21,28 +21,34 @@ Milestone: "Phase 0 complete" (task 13 of 23, Tasks 0–22)
   over memory.
 
 ## What's next
-- **User decisions:**
-  - push `stufe2` and open the PR into `cloud-project` (R5);
-  - GHCR package public, or a pull token for the VMs;
-  - check that CodeQL "default setup" is off in the repo settings (M7) before the PR.
-- **Merge gates:** brackettz's OK on dropping player names (Task 1 Step 0); CI green
-  on the PR (C-01 evidence).
-- **Manual items:**
-  - team age key pair, then commit `deploy/db/backup/age.pub` (prod deploy refuses
-    without it);
-  - real-client checks: Task 6 LAN, plus E2E-01, F-01 and F-12;
-  - phone ntfy test (O-01, staging; use a hung container);
-  - GitHub environments, secrets and variables (list in task-13-report.md), runner
-    registration, `public_ip` (Task 15/16).
-- **After the merge:** Tasks 14–22 run from `cloud-project` (Phase 1 first cloud
-  contact: Task 14 recon, Task 15 manual setup, Task 16 first apply).
+- Status 03.12.: PR #76 (stufe2 → cloud-project) is open with CI green and holds
+  the planning docs for the team review. Task 14 is done: RC-01 PASS, the Stage 1
+  baseline is taken, and the first team key is committed. Task 15 is done except
+  the open settings listed below. Task 16 Step 1 is done: plan p1 has 10 creates,
+  the guard passes, and nothing is applied.
+- **Before the first apply (Task 16 Step 2):**
+  - team review and merge of PR #76;
+  - teammates' SSH public keys in `infra/team-keys/` (adding one later replaces
+    every VM);
+  - re-plan, then the user's OK on the plan.
+- **Open GitHub settings:**
+  - deployment branch `cloud-project` on the three environments;
+  - required reviewers on production;
+  - secret scanning with push protection;
+  - fork approval for all external contributors.
+- **Other open items:**
+  - team age key pair, then commit `deploy/db/backup/age.pub` (before prod);
+  - real-client checks and the phone ntfy test (staging);
+  - GHCR visibility after the first build;
+  - the lecturer mail is skipped (user decision): no RAM increase and no
+    team02.app.dibse.at DNS.
 - **Checks added to later tasks:**
   - Task 16 Step 3: user data starts with `1f 8b`, cloud-init done, second plan
     clean, disk `delete_protection` decision;
+  - Task 16 Step 4b: BackupMissing gate and a typo fix;
   - Task 17 Step 4: idle cold start at cpus 0.5;
   - Task 18: set prod `live` to true.
-  - The first staging deploy needs `--no-drain` or no running game, because the
-    Traefik config changed.
+  - The first staging deploy needs `--no-drain` or no running game.
 
 ## Decisions / deviations since the plan was written
 - This state file is local only and never committed (deviation from the
