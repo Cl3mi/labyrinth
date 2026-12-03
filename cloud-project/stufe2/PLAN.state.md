@@ -31,11 +31,10 @@ Milestone: "Manual setup done" reached except the open settings; Task 16 Step 1 
   - teammates' SSH public keys in `infra/team-keys/` (adding one later replaces
     every VM);
   - re-plan, then the user's OK on the plan.
-- **Open GitHub settings:**
-  - deployment branch `cloud-project` on the three environments;
-  - required reviewers on production;
-  - secret scanning with push protection;
-  - fork approval for all external contributors.
+- **GitHub settings (M4):** deployment branch `cloud-project` on the three
+  environments, secret scanning with push protection and fork approval for all
+  external contributors are set (03.12., via `gh api`). Required reviewers on
+  production are deliberately not set (user decision).
 - **Other open items:**
   - team age key pair, then commit `deploy/db/backup/age.pub` (before prod);
   - real-client checks and the phone ntfy test (staging);
