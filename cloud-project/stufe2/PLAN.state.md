@@ -1,6 +1,6 @@
 # State: Stufe 2 Implementation Plan
 
-Plan: `/home/clemi/labyrinth/cloud-project/stufe2/PLAN.md` (spec: `DESIGN.md`, same folder; both local only)
+Plan: `cloud-project/stufe2/PLAN.md` (spec: `DESIGN.md`, same folder; committed on `stufe2` since 03.12. for the team review)
 Milestone: "Manual setup done" reached except the open settings; Task 16 Step 1 done (task 16 of 23)
 
 ## Completed task IDs
@@ -8,7 +8,7 @@ Milestone: "Manual setup done" reached except the open settings; Task 16 Step 1 
 
 ## What's done
 - All of Phase 0 is on local branch `stufe2`, from `a3c9c19` to `c4abe96`: 34 commits,
-  never pushed. Every task was reviewed until clean. The whole-branch final review
+  pushed with PR #76 on 02.12. Every task was reviewed until clean. The whole-branch final review
   found nothing critical; its fix round `b3f595a..c4abe96` was re-reviewed and
   approved. Two parked minors are now PLAN Task 16 Step 4b (BackupMissing gate, typo).
 - Test levels: unit, image, stack, full and boot pass; faults passed (about 50 min,
@@ -16,9 +16,9 @@ Milestone: "Manual setup done" reached except the open settings; Task 16 Step 1 
 - Team doc "Labyrinth Stage 2: implementation notes":
   https://claude.ai/artifact/6p9gjhzUCR2JUyfWJXdJ8v. Tasks 0–13 are Done and each has
   a row in "What was implemented"; it is at rev 22.
-- Ledger with every ruling (R1–R35), deferred minor and fact for later tasks:
-  `/home/clemi/labyrinth/.superpowers/sdd/PLAN/progress.md`. Trust it and `git log`
-  over memory.
+- Ledger with every ruling (R1–R36), deferred minor and fact for later tasks:
+  `.superpowers/sdd/PLAN/progress.md` (local working copy; snapshot in
+  `cloud-project/stufe2/implementation/progress.md`). Trust it and `git log` over memory.
 
 ## What's next
 - Status 03.12.: PR #76 (stufe2 → cloud-project) is open with CI green and holds
@@ -51,8 +51,8 @@ Milestone: "Manual setup done" reached except the open settings; Task 16 Step 1 
   - The first staging deploy needs `--no-drain` or no running game.
 
 ## Decisions / deviations since the plan was written
-- This state file is local only and never committed (deviation from the
-  milestone-checkpoints default).
+- Until 03.12. the planning docs and this state file were local only; since then
+  they are committed for the team review (user decision).
 - Execution was subagent-driven. Branch model: Tasks 0–13 on `stufe2` with one PR
   into `cloud-project`; Tasks 14–22 from `cloud-project`.
 - The Task 1 confirmation gate moved to before the merge (R8). Manual steps are
