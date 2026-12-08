@@ -13,6 +13,8 @@
 #      and has sudo, user, groups, shell, locked password, sudo rule, home and
 #      ~/.ssh modes as cloud-init gave tester, AllowUsers = team users + deploy;
 #      a second run changes nothing.
+#   2b. refusals on the VM: tester's own key in the file differs from the one tester
+#      logs in with; the AllowUsers line is missing (put back afterwards);
 #   3. newbie's key removed: login refused, AllowUsers without newbie, account
 #      expired, authorized_keys empty, no sudo rule, home kept.
 #   4. newbie's key back: login and sudo work again.
@@ -70,6 +72,7 @@ rc=0
 "$REPO/infra/scripts/team_users.sh" --dry-run "$NAME" >"$t/dry.out" 2>&1 || rc=$?
 sed 's/^/  /' "$t/dry.out"
 expect "dry run: exit 0, nothing created" "0 absent" "$rc $(vm 'id newbie >/dev/null 2>&1 && echo present || echo absent')"
+expect "dry run: shows the password lock" "1" "$(grep -c 'would: passwd -l newbie' "$t/dry.out" || true)"
 expect "dry run: AllowUsers unchanged" "deploy tester" "$(vm "sudo sshd -T | sed -n 's/^allowusers //p'" | sorted)"
 rc=0
 "$REPO/infra/scripts/team_users.sh" "$NAME" >"$t/add.out" 2>&1 || rc=$?
@@ -94,6 +97,19 @@ expect "newbie's authorized_keys = newbie.pub" "$(cat "$t/newbie.pub")" "$(vm 's
 expect "sudoers files check out" "ok" "$(vm 'sudo visudo -cq && echo ok')"
 "$REPO/infra/scripts/team_users.sh" "$NAME" >"$t/again.out" 2>&1 || true
 expect "second run: no change" "0" "$(grep -cE 'creating|authorized_keys of|AllowUsers:|sudo rules:|removing|user .*:' "$t/again.out" || true)"
+
+echo "== 2b. refusals on the VM"
+cp "$t/newbie.pub" "$t/keys/tester.pub"
+rc=0
+"$REPO/infra/scripts/team_users.sh" "$NAME" >"$t/own.out" 2>&1 || rc=$?
+expect "own key in the file differs from the login: refused" "1 1" "$rc $(grep -c 'differs from your current authorized_keys' "$t/own.out" || true)"
+expect "tester's authorized_keys unchanged after the refusal" "$(cat "$work/keys/tester.pub")" "$(vm 'cat ~/.ssh/authorized_keys')"
+cp "$work/keys/tester.pub" "$t/keys/tester.pub"
+vm "sudo cp -p /etc/ssh/sshd_config.d/10-team02.conf /root/10-team02.conf.keep && sudo sed -i '/^AllowUsers /d' /etc/ssh/sshd_config.d/10-team02.conf" >/dev/null
+rc=0
+"$REPO/infra/scripts/team_users.sh" "$NAME" >"$t/noallow.out" 2>&1 || rc=$?
+vm "sudo cp -p /root/10-team02.conf.keep /etc/ssh/sshd_config.d/10-team02.conf && sudo rm /root/10-team02.conf.keep" >/dev/null
+expect "no AllowUsers line: refused" "1 1" "$rc $(grep -c 'no AllowUsers line' "$t/noallow.out" || true)"
 
 echo "== 3. newbie removed"
 rm "$t/keys/newbie.pub"

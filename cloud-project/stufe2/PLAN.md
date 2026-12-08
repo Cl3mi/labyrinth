@@ -1245,15 +1245,20 @@ Evidence `S-22`.
     team VM.
 
   Commit `public_ip` into `deploy/envs/{staging,prod}.json`. Then
-  `infra/scripts/collect_host_keys.sh --ops-fingerprint <ED25519 fingerprint from
-  the ops console>` → commit `infra/known_hosts` (the deploy reads it; the
-  `SSH_KNOWN_HOSTS` variable stays empty unless an override is needed).
+  `infra/scripts/collect_host_keys.sh --ops-fingerprint <SHA256:…>` → commit
+  `infra/known_hosts` (the deploy reads it; the `SSH_KNOWN_HOSTS` variable stays
+  empty unless an override is needed). The fingerprint: open the VM console in the
+  CloudStack UI (Compute → Instances → `team02-ops` → View console) and read the
+  ED25519 line above the login prompt (`/etc/issue.d/team02-hostkey.issue`).
+  Deploy jobs queued before this commit fail on the unknown host key or wait for
+  the runner (Step 4); after Steps 4 and 5 re-run the delivery once.
 - [ ] **Step 3: S-20.** `cmk list firewallrules` / `portforwardingrules` for `<s2-ip>` → exactly the Global Constraints set. On ops and app-staging: `/var/lib/cloud/instance/user-data.txt` starts with `1f 8b` (gzip), `cloud-init status` is `done`, and a second `tofu plan` shows no `user_data` or disk diff. Decide `delete_protection` on the data disks (depends on the CloudStack version).
-- [ ] **Step 4: ⚠ M7.** Get a runner token (owner only; teammates use the fine-grained token from the team's shared drive with `gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token`), then **one** SSH session to `<s2-ip>:22`:
-  - as user `runner`: `config.sh --unattended --url https://github.com/Cl3mi/labyrinth --token … --labels team02,ops --name team02-ops`;
-  - `svc.sh install runner && svc.sh start`.
+- [ ] **Step 4: ⚠ M7.** Get a runner registration token (owner only; teammates use the fine-grained token from the team's shared drive as `HANDOVER.md` shows, which keeps it out of the shell history), then **one** SSH session `ssh <you>@<s2-ip>` (the runner is in `/opt/actions-runner`, owned by `runner`):
+  - `read -rs RUNNER_TOKEN` (paste the token);
+  - `sudo -u runner bash -c 'cd /opt/actions-runner && ./config.sh --unattended --url https://github.com/Cl3mi/labyrinth --token "$0" --labels team02,ops --name team02-ops' "$RUNNER_TOKEN"; unset RUNNER_TOKEN` (`config.sh` refuses root and works in its own directory);
+  - `sudo bash -c 'cd /opt/actions-runner && ./svc.sh install runner && ./svc.sh start'` (`svc.sh` needs root and the runner directory as working directory; the service runs as `runner`).
 
-  The runner shows "Idle" in GitHub.
+  The runner shows "Idle" in GitHub. Deploy jobs that were queued for it start now; a job that waited more than 24 h was cancelled: re-run the delivery.
 - [x] **Step 4b: BackupMissing gate.** (done 08.12., before the first apply) Before the first ops deploy, gate the prod branch of `BackupMissing` on prod existing (e.g. `and on() count(up{job="node",env="prod"}) > 0`) plus a promtool case (no prod target → silent); fix "; The" → "; the" in `evidence/2026-11-29_R-02-local.txt`.
 - [ ] **Step 5: Ops stack.** Dispatch `ops.yml` → Grafana on `<s2-ip>:3000` (VPN) with the renamed admin. Create personal Grafana accounts (RUNBOOK). Prometheus targets for ops and staging are up.
 
@@ -1282,7 +1287,17 @@ Evidence `S-22`.
 - [ ] **Step 1: I-04, I-05.** `tofu plan -var enable_prod=true -out p2` → guard → only creates → show the user → snapshot before → apply → `tofu plan` "No changes" → snapshot after, diff empty.
 - [ ] **Step 2: R-04.** `cmk list snapshotpolicies` shows both data volumes.
 - [ ] **Step 3: C-03, S-16.**
-  - Delivery run → approval → prod.
+  - First prod deploy: after Step 1, commit in **one** commit `deploy/envs/prod.json` with `"live": true` and the
+    public IP (already there from Task 16), `deploy/db/backup/age.pub`, and
+    `infra/known_hosts` with db-prod and app-prod (`collect_host_keys.sh db-prod app-prod`). The push runs the
+    delivery: `prod-gate` reads `live` and the same run deploys prod after staging
+    passes (no approval step). Until then `live` is `false` and every run ends after
+    staging.
+  - `live` also switches on prod's scrape and probe targets (`render_targets.py`;
+    the push also runs `ops.yml`). Both meanings now flip with the same commit, so
+    expect `GameInstanceDown`/probe alerts for prod for the few minutes until the
+    first prod deploy is through; they resolve on their own. If prod's deploy
+    fails, set `live` back to `false` (stops both) and fix before retrying.
   - The lobby lists `Team02 Prod #1` and `#2` with URIs `ws://<s2-ip>:9082/9083`,
     next to Stage 1's `Team02 Cloud / Autoscale #N`.
   - `host_audit.sh` on app-prod and db-prod → PASS.

@@ -10,7 +10,8 @@ on change, so a new environment or instance count needs no restart.
 An environment gets targets only when its "live" is true. Before its VMs exist
 every target would be down, and TargetDown, NoFreeInstance and the SLO burn
 alerts would page for an environment nobody can play on yet; prod stays
-"live": false until its first deploy has passed.
+"live": false until its VMs exist. The same flag lets the delivery deploy prod
+(job prod-gate), so both start with the commit that sets it.
 
   probes    one target per game instance, <probe host>:<port>, labels env and
             instance=<instance_prefix>-N (the same instance label the

@@ -29,7 +29,10 @@ self-hosted GitHub Actions runner on the ops VM, over SSH as the `deploy` user
   rollback): build and check the image once, push
   `ghcr.io/cl3mi/labyrinth-server:<sha>`, then by **digest**: deploy staging →
   verify staging (`tests/check.sh remote staging`) → deploy prod (environment
-  `production`, required reviewer) → verify prod. One delivery run per branch at a time
+  `production`, no approval step) → verify prod. The prod jobs run only when the
+  job `prod-gate` reads `"live": true` from `envs/prod.json` of the pushed commit
+  (`tests/security/test_workflows.py` keeps that guard); until then every run ends
+  after staging. One delivery run per branch at a time
   (workflow-level `concurrency` group `delivery-<ref>`, never cancelled midway), so
   a verify job always checks its own run's deploy. GitHub keeps at most one run
   waiting per group, and a newer one replaces it: **a rollback dispatch that waits
@@ -43,7 +46,13 @@ self-hosted GitHub Actions runner on the ops VM, over SSH as the `deploy` user
 
 Self-hosted jobs run only for pushes to `cloud-project` and manual runs on it,
 never for pull requests, and only when the repository variable
-`DELIVERY_ENABLED` is `true`. They check out the pushed commit, never PR code.
+`DELIVERY_ENABLED` is `true` (it is). They check out the pushed commit, never PR
+code. Until the runner on ops is registered, these jobs wait in the queue; GitHub
+cancels a job that waited 24 h. A deploy also needs the VM's host key in
+`infra/known_hosts`: a run that started before that commit fails at the first SSH
+connection. So after registering the runner and committing `known_hosts`, re-run
+the delivery (Actions → Delivery → Run workflow on `cloud-project`) and the ops
+workflow once.
 
 ## What a deploy does
 
@@ -92,8 +101,13 @@ Prometheus scrapes and probes an environment only when its `envs/<env>.json` has
 `"live": true` (`render_targets.py`, run by `deploy.sh ops`). Before an
 environment's VMs exist every target would be down, and TargetDown,
 NoFreeInstance and the SLO burn alerts would page for something nobody can play
-on yet. Prod is committed with `"live": false`: after its first deploy has passed
-(verify prod green), set it to `true` and run the ops workflow.
+on yet. Prod is committed with `"live": false`. The same flag gates the prod
+deploy jobs, so both switch on with one commit: after the prod VMs exist, commit
+`"live": true` together with prod's `public_ip`, `deploy/db/backup/age.pub` and
+the prod VMs' lines in `infra/known_hosts`. The push deploys prod (delivery) and
+renders its targets (ops workflow); prod's probe alerts can fire for the few
+minutes until its first deploy is through. If that deploy fails, set `live` back to
+`false` (stops both) until it is fixed.
 
 On staging the Traefik entry points beyond the instance count (9183–9191) listen on
 127.0.0.1 only (`GAME_BIND_N` from `render_env.py`); prod uses all ten.
@@ -110,7 +124,7 @@ Only **environment** secrets, no repository secrets. Values never go into the re
 | Environment | Secrets | Variables |
 |---|---|---|
 | `staging` | `DEPLOY_SSH_KEY`, `DB_OWNER_PASSWORD`, `DB_APP_PASSWORD`, `DB_MONITOR_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SSH_KNOWN_HOSTS` (optional) |
-| `production` (required reviewers) | `DEPLOY_SSH_KEY`, `DB_OWNER_PASSWORD`, `DB_APP_PASSWORD`, `DB_MONITOR_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SSH_KNOWN_HOSTS` (optional) |
+| `production` (no required reviewers) | `DEPLOY_SSH_KEY`, `DB_OWNER_PASSWORD`, `DB_APP_PASSWORD`, `DB_MONITOR_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SSH_KNOWN_HOSTS` (optional) |
 | `ops` | `DEPLOY_SSH_KEY`, `NTFY_TOPIC`, `GRAFANA_ADMIN_USER` (never `admin`), `GRAFANA_ADMIN_PASSWORD` | `SSH_KNOWN_HOSTS` (optional) |
 | repository | – (the jobs use the built-in `GITHUB_TOKEN`: `packages: write` to push, `packages: read` to pull) | `DELIVERY_ENABLED` (already `true`; the deploy jobs still need the registered runner) |
 

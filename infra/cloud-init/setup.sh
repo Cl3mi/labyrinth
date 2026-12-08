@@ -42,7 +42,25 @@ chown -R deploy:deploy /home/deploy/labyrinth
 sshd -t
 systemctl restart ssh.service
 
-# 5. timers and services
+# 5. SSH host key fingerprints on the console login screen (tty1, which the
+#    CloudStack UI's console shows; cloud-init prints them only to the serial
+#    console). Lines as `ssh-keygen -l` prints them, so the ED25519 line is
+#    compared as is with what infra/scripts/collect_host_keys.sh shows.
+mkdir -p /etc/issue.d
+{
+  echo "SSH host key fingerprints of team02-$(cat /etc/team02/name):"
+  for t in ed25519 ecdsa rsa; do
+    f=/etc/ssh/ssh_host_${t}_key.pub
+    [ ! -f "$f" ] || ssh-keygen -l -f "$f"
+  done
+  echo
+} >/etc/issue.d/team02-hostkey.issue
+chmod 0644 /etc/issue.d/team02-hostkey.issue
+# a getty already waiting re-reads the issue files
+agetty --reload 2>/dev/null || true
+log "host key fingerprints in /etc/issue.d/team02-hostkey.issue"
+
+# 6. timers and services
 systemctl daemon-reload
 systemctl enable --now labyrinth-rootfs-metrics.timer
 if [ -f /etc/systemd/system/team02-data.service ]; then

@@ -1,7 +1,9 @@
 name: Delivery
 
 # Build the game image once, deploy it by digest to staging, check staging, then
-# (after a required reviewer approves the production environment) to prod.
+# to prod (no approval step), but only once deploy/envs/prod.json says
+# "live": true in the pushed commit (job prod-gate): until prod exists, runs end
+# after staging.
 # Deploy and verify jobs run on the team's self-hosted runner on the ops VM, only
 # for pushes to cloud-project and manual runs on cloud-project, never for pull
 # requests, and only once the repository variable DELIVERY_ENABLED is "true" (set
@@ -110,6 +112,31 @@ jobs:
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
           echo "Image: \`$IMAGE_REPO@$digest\`" >>"$GITHUB_STEP_SUMMARY"
 
+  # Reads "live" from deploy/envs/prod.json of the pushed commit. The prod jobs
+  # run only when it is true: prod is switched on by committing live: true
+  # (together with its public IP and age.pub, after the prod VMs exist).
+  prod-gate:
+    name: Is prod live?
+    if: github.ref == 'refs/heads/cloud-project'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      live: ${{ steps.read.outputs.live }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/envs/prod.json
+          sparse-checkout-cone-mode: false
+      - name: Read deploy/envs/prod.json live
+        id: read
+        run: |
+          set -euo pipefail
+          live=$(python3 -c 'import json; print("true" if json.load(open("deploy/envs/prod.json")).get("live") is True else "false")')
+          echo "live=$live" >>"$GITHUB_OUTPUT"
+          echo "prod live: \`$live\`" >>"$GITHUB_STEP_SUMMARY"
+
   deploy-staging:
     name: Deploy to staging
     needs: build
@@ -162,10 +189,12 @@ jobs:
 
   deploy-prod:
     name: Deploy to production
-    needs: [build, verify-staging]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    needs: [build, verify-staging, prod-gate]
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+      && needs.prod-gate.outputs.live == 'true'
     runs-on: [self-hosted, team02, ops]
-    # required reviewers on this environment (repository settings)
+    # no required reviewers (team decision): a green staging run deploys prod
     environment: production
     # packages: read lets the job's GITHUB_TOKEN pull the (private) game image;
     # deploy.sh logs in on the VM only for the pulls
@@ -197,8 +226,10 @@ jobs:
 
   verify-prod:
     name: Verify production
-    needs: [build, deploy-prod]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    needs: [build, deploy-prod, prod-gate]
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+      && needs.prod-gate.outputs.live == 'true'
     runs-on: [self-hosted, team02, ops]
     timeout-minutes: 15
     steps:

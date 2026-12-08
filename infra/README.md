@@ -117,20 +117,75 @@ git add infra/known_hosts && git commit -m "Host keys after apply"
 
 Trust starts at ops. While `known_hosts` has no `ops` line (first apply, or ops
 was rebuilt: delete its line first), the script reads ops's key with
-`ssh-keyscan` and accepts it only if its fingerprint equals the ED25519 line
-cloud-init printed on the ops console at first boot (CloudStack UI → the
-instance → console or console log, between `BEGIN SSH HOST KEY FINGERPRINTS` and
-`END SSH HOST KEY FINGERPRINTS`); pass it as `--ops-fingerprint` or confirm when
-asked. The other VMs' keys are then read with `ssh-keyscan` from ops over the
+`ssh-keyscan` and accepts it only if its fingerprint equals the one on the ops
+console: open the VM console in the CloudStack UI (Compute → Instances →
+`team02-ops` → View console) and read the ED25519 line above the login prompt,
+`256 SHA256:… root@team02-ops (ED25519)` (`setup.sh` writes the fingerprints to
+`/etc/issue.d/team02-hostkey.issue` at first boot; press Enter if the prompt was
+drawn before that). Pass the `SHA256:…` value as `--ops-fingerprint` or confirm
+when asked. The other VMs' keys are then read with `ssh-keyscan` from ops over the
 internal network, through the checked connection. A VM that does not answer
 (not created yet) keeps its old line.
 
-After the first apply of ops, register the runner by hand (it is installed and
-checksum-verified, but registration needs a one-time code from GitHub). Only the
+After the first apply of ops, register the runner by hand. cloud-init installs it
+(checksum-verified) in `/opt/actions-runner`, owned by the user `runner`, but
+registration needs a one-time code from GitHub, valid for one hour. Only the
 repository owner can create that code; teammates do it with the fine-grained
-token from the team's shared drive:
-`gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token`, then
-`sudo -u runner /opt/actions-runner/config.sh --url ... --token ...`.
+token from the team's shared drive (`cloud-project/stufe2/HANDOVER.md` shows how
+without leaving it in the shell history). On ops, as your team user:
+
+```bash
+ssh <you>@<s2-ip>
+read -rs RUNNER_TOKEN                     # paste the registration code, Enter
+sudo -u runner bash -c 'cd /opt/actions-runner && ./config.sh --unattended \
+  --url https://github.com/Cl3mi/labyrinth --token "$0" --labels team02,ops --name team02-ops' "$RUNNER_TOKEN"
+unset RUNNER_TOKEN
+sudo bash -c 'cd /opt/actions-runner && ./svc.sh install runner && ./svc.sh start'
+```
+
+`config.sh` refuses to run as root and works on its own directory, so it runs as
+`runner` from there; `svc.sh` needs root and the runner directory as its working
+directory, and installs a systemd service that runs as `runner` (`config.sh`
+writes `svc.sh` into the directory when it registers). The runner then shows
+"Idle" under Settings → Actions → Runners. (`tests/check.sh boot` checks that
+`config.sh` starts as `runner` and the `svc.sh` template is there on the ops
+profile.)
+
+## SSH from your laptop
+
+`~/.ssh/config` for the VMs (VPN on; `<s2-ip>` from `deploy/envs/staging.json`,
+`<repo>` the absolute path of your checkout). Host keys are checked against the
+committed `known_hosts`, keyed by VM name:
+
+```
+Host team02-ops
+  HostName <s2-ip>
+  User <you>
+  HostKeyAlias ops
+  UserKnownHostsFile <repo>/infra/known_hosts
+  StrictHostKeyChecking yes
+
+Host team02-app-staging team02-app-prod team02-db-prod
+  User <you>
+  ProxyJump team02-ops
+  UserKnownHostsFile <repo>/infra/known_hosts
+  StrictHostKeyChecking yes
+
+Host team02-app-staging
+  HostName 10.1.2.30
+  HostKeyAlias app-staging
+Host team02-app-prod
+  HostName 10.1.2.20
+  HostKeyAlias app-prod
+Host team02-db-prod
+  HostName 10.1.2.21
+  HostKeyAlias db-prod
+```
+
+`ProxyJump team02-ops` goes through ops with that entry's own settings (its host
+key alias `ops`). Then `ssh team02-app-staging` works. The scripts
+(`team_users.sh`, `collect_host_keys.sh`) don't need this; they build the same
+path themselves.
 
 ## What cloud-init sets up (`cloud-init/`)
 
@@ -143,7 +198,9 @@ token from the team's shared drive:
   sudo), on ops `runner` (no Docker group, no sudo, no key). No password for
   anyone, no default `ubuntu` user.
 - SSH: `sshd_config.d/10-team02.conf`: public keys only, no root login,
-  `AllowUsers` = team users + deploy (+ runner on ops).
+  `AllowUsers` = team users + deploy (+ runner on ops). The host key
+  fingerprints are shown on the console login screen
+  (`/etc/issue.d/team02-hostkey.issue`).
 - Docker CE 29.x (apt pin) with the compose plugin; `daemon.json`: json-file logs
   10 MB × 3 with `tag={{.Name}}` (Alloy labels log lines with it) and
   `live-restore`.

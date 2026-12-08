@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# infra/scripts/team_users.sh [--dry-run] <vm>...      (vm: ops app-staging db-prod app-prod)
+# infra/scripts/team_users.sh [--dry-run] [--force] <vm>...   (vm: ops app-staging db-prod app-prod)
 #
 # Brings the team users on running VMs in line with infra/team-keys/, without
 # replacing a VM (the VMs' user data only acts at the first boot; new or rebuilt
@@ -22,8 +22,12 @@
 #
 # Refuses (before connecting) when infra/team-keys/ has no key (that would remove
 # the last team user) or none for you (you would lock yourself out), and when a
-# key file name or content is invalid. --dry-run connects and prints what would
-# change without changing anything.
+# key file name or content is invalid. On the VM it refuses when your own key in
+# infra/team-keys/ differs from your current authorized_keys there (a wrong file
+# would lock you out); --force changes it anyway. It warns when your checkout is
+# behind origin/cloud-project (run `git fetch` first; for an addition, run it from
+# the pull request's branch before merging). --dry-run connects and prints what
+# would change without changing anything.
 #
 #   VM_SSH_USER    your user name on the VMs (default $USER); see vm_ssh_lib.sh for
 #                  the host keys and the test hooks
@@ -38,10 +42,11 @@ KEYS_DIR=${TEAM_KEYS_DIR:-$VM_SSH_REPO/infra/team-keys}
 usage() { sed -n '2p' "$0" | sed 's/^# //' >&2; exit 2; }
 die() { echo "team_users: $*" >&2; exit 1; }
 
-dry=0 vms=()
+dry=0 force=0 vms=()
 while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) dry=1 ;;
+    --force) force=1 ;;
     -*) usage ;;
     *) vm_valid "$1" || die "unknown VM '$1' (ops, app-staging, db-prod, app-prod)"; vms+=("$1") ;;
   esac
@@ -50,6 +55,12 @@ done
 [ ${#vms[@]} -gt 0 ] || usage
 
 me=$(vm_ssh_user)
+
+# an old checkout would undo newer key changes on the VMs
+if git -C "$VM_SSH_REPO" rev-parse -q --verify origin/cloud-project >/dev/null 2>&1; then
+  behind=$(git -C "$VM_SSH_REPO" rev-list --count HEAD..origin/cloud-project 2>/dev/null || echo 0)
+  [ "$behind" = 0 ] || echo "team_users: WARNING: HEAD is $behind commit(s) behind origin/cloud-project: key changes merged there are not in your infra/team-keys/ (git fetch; git log HEAD..origin/cloud-project -- infra/team-keys)" >&2
+fi
 
 # the wanted team users: "<user> <base64 of the key line>", sorted by name (the
 # same name rule as the plan's precondition in infra/vms.tf)
@@ -82,10 +93,12 @@ remote_script() {
   cat <<'REMOTE'
 set -euo pipefail
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
-vm=$1 dry=$2 me=$3
+vm=$1 dry=$2 me=$3 force=$4
 log() { printf '[%s] %s\n' "$vm" "$*"; }
 die() { printf '[%s] ERROR: %s\n' "$vm" "$*" >&2; exit 1; }
 act() { if [ "$dry" = 1 ]; then log "would: $*"; else "$@"; fi; }
+# act_quiet: as act, the command's own output dropped (never the "would:" line)
+act_quiet() { if [ "$dry" = 1 ]; then log "would: $*"; else "$@" >/dev/null; fi; }
 
 conf=/etc/ssh/sshd_config.d/10-team02.conf
 cisudo=/etc/sudoers.d/90-cloud-init-users
@@ -101,6 +114,15 @@ done <<<"$KEYS"
 [ ${#want[@]} -gt 0 ] || die "no team user given: refusing to remove the last one"
 [ -n "${want[$me]:-}" ] || die "no key for the invoking user $me: refusing to remove it"
 names=$(printf '%s\n' "${!want[@]}" | sort | paste -sd' ')
+grep -q '^AllowUsers ' "$conf" || die "no AllowUsers line in $conf: not a host set up by our cloud-init"
+
+# your own key: a file that differs from what you log in with now would lock you
+# out if it is wrong (typo, other laptop's key)
+myhome=$(getent passwd "$me" | cut -d: -f6)
+if [ "$(cat "$myhome/.ssh/authorized_keys" 2>/dev/null)" != "${want[$me]}" ]; then
+  [ "$force" = 1 ] || die "your key in infra/team-keys/$me.pub differs from your current authorized_keys on $vm: refusing to change your own login (check the file; --force changes it anyway)"
+  log "WARNING: changing the invoking user's own key (--force)"
+fi
 
 system="deploy"
 [ "$vm" = ops ] && system="deploy runner"
@@ -111,7 +133,7 @@ for u in $names; do
   if ! id -u "$u" >/dev/null 2>&1; then
     log "creating user $u"
     act useradd -m -s /bin/bash -G sudo "$u"
-    act passwd -l "$u" >/dev/null
+    act_quiet passwd -l "$u"
   else
     # as cloud-init leaves a team user: group sudo, shell bash, password locked,
     # no expiry (a user removed before and now back in the team)
@@ -123,7 +145,7 @@ for u in $names; do
     fi
     case $(cut -d: -f2 <<<"$shadow") in
       '!'*) ;;
-      *) log "user $u: password locked"; act passwd -l "$u" >/dev/null ;;
+      *) log "user $u: password locked"; act_quiet passwd -l "$u" ;;
     esac
   fi
   if [ "$dry" = 1 ] && ! id -u "$u" >/dev/null 2>&1; then
@@ -215,7 +237,7 @@ REMOTE
 rc=0
 for vm in "${vms[@]}"; do
   echo "team_users: == $vm"
-  if ! remote_script | vm_ssh "$vm" sudo -n bash -s -- "$vm" "$dry" "$me"; then
+  if ! remote_script | vm_ssh "$vm" sudo -n bash -s -- "$vm" "$dry" "$me" "$force"; then
     echo "team_users: $vm FAILED" >&2
     rc=1
     break

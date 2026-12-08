@@ -90,6 +90,14 @@ in a pull request. After that, team keys don't rebuild VMs:
 - VMs created after the merge get every key from cloud-init;
 - running VMs get new or removed keys with `infra/scripts/team_users.sh <vm>...`, run
   by any team member who already has access (see `infra/team-keys/README.md`).
+  The order: **adding** someone, sync from the pull request's branch before
+  merging, then merge; **removing** someone, merge, sync right after, then re-run
+  the delivery (the deploy's host audit compares `AllowUsers` with
+  `infra/team-keys/`).
+
+For everyday SSH to the VMs (through ops, host keys checked against
+`infra/known_hosts`), use the `~/.ssh/config` snippet in `infra/README.md`
+("SSH from your laptop").
 
 ## How to continue the plan
 
@@ -103,7 +111,28 @@ changes in `CHANGELOG.md`.
   `plan_guard.sh p1` (must exit 0) → review the plan together → `tofu apply p1` →
   `tofu plan` shows no changes → `stage1_snapshot.sh after` identical. Then commit the
   public IP into `deploy/envs/{staging,prod}.json`, collect the VM host keys with
-  `infra/scripts/collect_host_keys.sh` and commit `infra/known_hosts`.
+  `infra/scripts/collect_host_keys.sh --ops-fingerprint SHA256:…` and commit
+  `infra/known_hosts`. The fingerprint: open the VM console in the CloudStack UI
+  (Compute → Instances → `team02-ops` → View console) and read the ED25519 line
+  above the login prompt.
+  Then register the runner (Task 16 Step 4), as your team user on ops:
+  ```sh
+  ssh <you>@<s2-ip>
+  read -rs RUNNER_TOKEN          # paste the registration token (see below), Enter
+  sudo -u runner bash -c 'cd /opt/actions-runner && ./config.sh --unattended --url https://github.com/Cl3mi/labyrinth --token "$0" --labels team02,ops --name team02-ops' "$RUNNER_TOKEN"
+  unset RUNNER_TOKEN
+  sudo bash -c 'cd /opt/actions-runner && ./svc.sh install runner && ./svc.sh start'
+  ```
+  `/opt/actions-runner` is where cloud-init installed the runner, owned by the user
+  `runner`; `config.sh` refuses root and works in its own directory, `svc.sh` needs
+  root and that directory, and installs a service that runs as `runner`.
+- **Deploy jobs before the runner exists:** every push to `cloud-project` that
+  touches the server or `deploy/` starts the delivery, and its self-hosted jobs
+  wait in the queue until the runner is registered; GitHub cancels a job after
+  24 h of waiting. A deploy also needs the host keys in `infra/known_hosts`; a run
+  that started before that commit fails at the first SSH connection. So once the
+  runner is registered and `known_hosts` is committed, re-run the delivery and the
+  ops workflow once (Actions → workflow → Run workflow on `cloud-project`).
 - **Task 17–19:** staging deploy through the pipeline, real-client game, restore
   drill, fault tests on staging, then prod and the game day.
 - **Task 20–22:** runbook, data protection record, report, presentation; the
@@ -145,27 +174,38 @@ no apply without a reviewed plan and guard exit 0, no secrets in prompts or file
 Clemens is not available until the hand-in. In a personal repository, GitHub allows
 a few actions only for the owner. For these, the Proton Drive holds a fine-grained
 token (`GH_OWNER_TOKEN`) limited to this repository, valid until the hand-in. Use it
-only for these actions, prefixed to a single command, never exported in your shell
-or put into a file in the repo:
+only for these actions, and never type or paste it into a command line:
+`GH_TOKEN=<token> gh …` would put it into your shell history file (where it stays
+after the session) and, for a moment, into the process list. Read it without echo
+into a variable instead, use it, and unset it:
 
 - **Runner registration token** (Task 16 Step 4), valid for one hour:
   ```sh
-  GH_TOKEN=<token> gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token -q .token
+  read -rs GH_TOKEN && export GH_TOKEN && gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token -q .token; unset GH_TOKEN
   ```
-- **Change an environment secret or variable** (only if one has to change):
+  (paste the owner token at the silent prompt, Enter; the registration token is
+  printed, paste it into the `read -rs RUNNER_TOKEN` prompt on ops.)
+- **Change an environment secret or variable** (only if one has to change; `gh`
+  asks for the secret's value itself, so it is not in the history either):
   ```sh
-  GH_TOKEN=<token> gh secret set <NAME> --env <staging|production|ops>
-  GH_TOKEN=<token> gh variable set <NAME> --env <env> --body <value>
+  read -rs GH_TOKEN && export GH_TOKEN && gh secret set <NAME> --env <staging|production|ops>; unset GH_TOKEN
+  read -rs GH_TOKEN && export GH_TOKEN && gh variable set <NAME> --env <env> --body <value>; unset GH_TOKEN
   ```
+  `export` only puts it into the environment of the `gh` process that follows (not
+  into its argv); `unset` removes it from the shell right after.
 
 Everything else (pull requests, merges, re-running workflows) works with your own
 GitHub account (all of you have write access).
 
 Already done, so no owner action is needed for it:
 - `DELIVERY_ENABLED=true` is set. The self-hosted deploy jobs start as soon as the
-  runner is registered, and every push to `cloud-project` then deploys to staging.
+  runner is registered (until then they queue, and are cancelled after 24 h), and
+  every push to `cloud-project` then deploys to staging.
   **Production has no approval step:** after staging passes, the same run deploys to
-  prod (once prod exists).
+  prod, but only once `deploy/envs/prod.json` has `"live": true` (job
+  `prod-gate`). That commit, after the prod VMs exist and together with prod's
+  public IP, `age.pub` and the prod host keys, is the switch for the prod deploy and
+  for prod's monitoring (PLAN Task 18).
 - The image on ghcr.io can stay private: the deploy logs in with the job's token.
 - The VM host keys live in `infra/known_hosts` in the repo, not in a GitHub variable.
 

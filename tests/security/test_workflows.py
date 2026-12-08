@@ -8,6 +8,8 @@ write). For every job whose runs-on names self-hosted:
   - the job's if: requires github.ref == 'refs/heads/cloud-project' and
     github.event_name != 'pull_request', joined by && only (an || could bypass
     either condition).
+The prod jobs (environment production, deploy-prod, verify-prod) also run only
+when the job prod-gate found "live": true in deploy/envs/prod.json.
 The fixtures below are the negative controls: each breaks one rule and must be
 reported.
 """
@@ -58,6 +60,37 @@ def violations(workflow, name="workflow"):
         for required in REQUIRED_IF:
             if required not in cond:
                 found.append(f"{name}: job {j}: if: lacks {required!r} (actual: {cond!r})")
+        if "||" in cond:
+            found.append(f"{name}: job {j}: if: contains || (actual: {cond!r})")
+    return found
+
+
+PROD_GATE_IF = "needs.prod-gate.outputs.live == 'true'"
+
+
+def prod_gate_violations(workflow, name="workflow"):
+    """Jobs that deploy to or verify production run only when prod-gate says
+    deploy/envs/prod.json is live: they need prod-gate and test its output with
+    && (an || could bypass it), and prod-gate reads that file."""
+    found = []
+    jobs = workflow.get("jobs") or {}
+    prod = [j for j, job in jobs.items()
+            if job.get("environment") == "production" or j in ("deploy-prod", "verify-prod")]
+    if not prod:
+        return found
+    gate = jobs.get("prod-gate")
+    if gate is None:
+        return [f"{name}: production jobs ({', '.join(prod)}) but no prod-gate job"]
+    if "deploy/envs/prod.json" not in yaml.safe_dump(gate):
+        found.append(f"{name}: prod-gate does not read deploy/envs/prod.json")
+    for j in prod:
+        needs = jobs[j].get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        cond = " ".join(str(jobs[j].get("if", "")).split())
+        if "prod-gate" not in needs:
+            found.append(f"{name}: job {j}: needs lacks prod-gate (actual: {needs!r})")
+        if PROD_GATE_IF not in cond:
+            found.append(f"{name}: job {j}: if: lacks {PROD_GATE_IF!r} (actual: {cond!r})")
         if "||" in cond:
             found.append(f"{name}: job {j}: if: contains || (actual: {cond!r})")
     return found
@@ -127,6 +160,59 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(violations(load(text)), [])
 
 
+PROD = """
+on:
+  push:
+    branches: [cloud-project]
+jobs:
+  prod-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - run: python3 -c 'print(open("deploy/envs/prod.json").read())'
+  deploy-prod:
+    needs: [build, prod-gate]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && needs.prod-gate.outputs.live == 'true'
+    runs-on: [self-hosted, team02, ops]
+    environment: production
+  verify-prod:
+    needs: [deploy-prod, prod-gate]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && needs.prod-gate.outputs.live == 'true'
+    runs-on: [self-hosted, team02, ops]
+"""
+
+
+class ProdGateFixtures(unittest.TestCase):
+    def test_good_fixture_passes(self):
+        self.assertEqual(prod_gate_violations(load(PROD)), [])
+
+    def test_missing_condition_found(self):
+        text = PROD.replace(" && needs.prod-gate.outputs.live == 'true'\n    runs-on: [self-hosted, team02, ops]\n    environment",
+                            "\n    runs-on: [self-hosted, team02, ops]\n    environment")
+        found = prod_gate_violations(load(text))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("deploy-prod", found[0])
+
+    def test_missing_needs_found(self):
+        text = PROD.replace("needs: [deploy-prod, prod-gate]", "needs: [deploy-prod]")
+        found = prod_gate_violations(load(text))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("verify-prod", found[0])
+
+    def test_or_found(self):
+        text = PROD.replace("&& needs.prod-gate", "|| needs.prod-gate", 1)
+        self.assertEqual(len(prod_gate_violations(load(text))), 1)
+
+    def test_gate_job_missing_found(self):
+        text = PROD.replace("prod-gate:\n    runs-on", "other:\n    runs-on")
+        found = prod_gate_violations(load(text))
+        self.assertIn("no prod-gate job", found[0])
+
+    def test_gate_without_prod_json_found(self):
+        text = PROD.replace("deploy/envs/prod.json", "deploy/envs/staging.json")
+        found = prod_gate_violations(load(text))
+        self.assertEqual(len(found), 1, found)
+
+
 class RepoWorkflows(unittest.TestCase):
     def test_workflows_found(self):
         self.assertTrue(WORKFLOWS, "no workflow under .github/workflows")
@@ -142,6 +228,13 @@ class RepoWorkflows(unittest.TestCase):
             checked += sum(1 for job in (wf.get("jobs") or {}).values() if self_hosted(job))
         # delivery.yml (deploy and verify, staging and prod) and ops.yml
         self.assertGreaterEqual(checked, 5, "expected the self-hosted deploy jobs to be checked")
+
+    def test_prod_jobs_wait_for_prod_live(self):
+        path = os.path.join(REPO, ".github", "workflows", "delivery.yml")
+        with open(path) as f:
+            wf = yaml.safe_load(f)
+        self.assertEqual(prod_gate_violations(wf, "delivery.yml"), [])
+        self.assertTrue({"deploy-prod", "verify-prod"} <= set(wf["jobs"]), "prod jobs not found")
 
 
 if __name__ == "__main__":

@@ -252,7 +252,10 @@ restore lookup and then serves games without persistence (fault test F-03).
 - GitHub-hosted runners build, test and scan the image and push it to GHCR.
 - The `ops` runner deploys to staging and runs smoke tests and checks.
 - A manual approval follows (GitHub Environment `production` with a required
-  reviewer), then the deploy to prod.
+  reviewer), then the deploy to prod. *(rev. 08.12., user decision)* No required
+  reviewers: a green staging run deploys prod. The gate is the commit that sets
+  `"live": true` in `deploy/envs/prod.json` (job `prod-gate`); until then runs end
+  after staging. "Approval" below means that commit or a manual run.
 
 Reasons: the app VMs get no deploy agent with Docker rights; there is a visible gate
 before prod; `ops` is also the bastion and monitoring host. Pull-based delivery was
@@ -305,11 +308,11 @@ its visibility): the deploy jobs get `packages: read`, and `deploy.sh` logs in o
 each VM with the job's `GITHUB_TOKEN` (token on stdin over SSH) just for the pulls
 and logs out right after, also on failure. Cost: one more short-lived secret in
 transit per deploy. Evidence files are scrubbed of secrets **and** personal data (NetBird IPs,
-player names) before commit. Exception (decision 28.11.): the planning documents
-(`DESIGN.md`, `PLAN.md`, `PLAN.state.md`, `REVIEW.md`, `REVIEW-BRIEF.md`) stay local
-and are never committed. They are in `.git/info/exclude`, and a local pre-push hook
-refuses commits that touch them. Committed documents therefore never cite them and
-state their own reasons.
+player names) before commit. The planning documents
+(`DESIGN.md`, `PLAN.md`, `PLAN.state.md`, `REVIEW.md`, `REVIEW-BRIEF.md`) were kept
+local at first (decision 28.11.); since 03.12. they are committed on purpose, so the
+team can review and continue the plan (`HANDOVER.md`). Code comments, READMEs and
+evidence still state their own reasons instead of citing them.
 
 **D9 – Where `tofu` runs.** → from a person's laptop with personal API keys; state in
 the S3 bucket `team02-tfstate` with lock file and OpenTofu state encryption
@@ -640,7 +643,8 @@ tests/gates/, tests/boot/, tests/faults/, tests/security/, tests/backup/, tests/
 loadtest/smoke/, loadtest/k6/
 .github/workflows/{ci,delivery,ops,codeql}.yml, .github/dependabot.yml
 cloud-project/stufe2/{RUNBOOK,DATENSCHUTZ,CHANGELOG,POSTMORTEM}.md, evidence/, bericht_stufe2.md
-cloud-project/stufe2/{DESIGN,PLAN,PLAN.state,REVIEW,REVIEW-BRIEF}.md   local only, never committed (D8)
+cloud-project/stufe2/{DESIGN,PLAN,PLAN.state,REVIEW,REVIEW-BRIEF}.md   planning docs, committed since 03.12. (D8)
+cloud-project/stufe2/HANDOVER.md                                    how the team continues
 ```
 
 The autoscaler from Stage 1 (`/usr/local/bin/labyrinth-autoscaler.py`) is the model
@@ -758,7 +762,7 @@ Otherwise:
      - `S3_ACCESS_KEY`, `S3_SECRET_KEY` (from M2 step 5)
      - `DEPLOY_SSH_KEY` (private key of a key pair made only for staging deploys: `ssh-keygen -t ed25519 -N "" -C deploy-staging -f team02-deploy-staging`; commit the `.pub` to `infra/deploy-keys/staging.pub`)
 2. **New environment** `production`:
-   - **Required reviewers:** tick it, add at least two team members → **Save protection rules**.
+   - **Required reviewers:** tick it, add at least two team members → **Save protection rules**. *(rev. 08.12.: not set, user decision; the prod gate is `"live": true` in `deploy/envs/prod.json`, see the delivery decision.)*
    - **Deployment branches:** `cloud-project` only.
    - **Secrets:** the same names with **different** values, and a separate key pair `team02-deploy-prod`.
 3. **New environment** `ops`:

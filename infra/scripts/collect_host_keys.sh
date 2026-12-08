@@ -10,9 +10,11 @@
 #   - infra/known_hosts already has ops (and ops was not rebuilt): that entry is
 #     used;
 #   - otherwise ops's key is read with ssh-keyscan and its fingerprint must match
-#     the one cloud-init printed on the ops console at first boot (CloudStack UI:
-#     the instance's console, or its console log, between "BEGIN SSH HOST KEY
-#     FINGERPRINTS" and "END SSH HOST KEY FINGERPRINTS"). Give it with
+#     the one on the ops console: open the VM console in the CloudStack UI
+#     (Compute -> Instances -> team02-ops -> View console) and read the ED25519
+#     line above the login prompt ("256 SHA256:... root@team02-ops (ED25519)",
+#     written at first boot to /etc/issue.d/team02-hostkey.issue; press Enter if
+#     the prompt was drawn before it). Give the SHA256:... value with
 #     --ops-fingerprint, or confirm it when asked. Never accept a key you have not
 #     compared.
 # Then one connection to ops (checked against that key) reads ops's own key from
@@ -61,7 +63,7 @@ else
   if [ -n "$want_fp" ]; then
     [ "$fp" = "$want_fp" ] || die "ops fingerprint $fp differs from --ops-fingerprint $want_fp: not trusted, nothing written"
   else
-    echo "Compare it with the ED25519 line cloud-init printed on the ops console (see the header of this script)."
+    echo "Compare it with the ED25519 line on the ops console in the CloudStack UI (see the header of this script)."
     read -r -p "Does it match exactly? (yes/no) " answer
     [ "$answer" = yes ] || die "not confirmed: nothing written"
   fi

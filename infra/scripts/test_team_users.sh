@@ -11,8 +11,9 @@
 #     address from infra/locals.tf through ops (ProxyCommand ssh -W to the public
 #     IP); with an entry in the known hosts file strict host key checking with
 #     HostKeyAlias=<vm>, also for the bastion hop; one ssh per VM;
-#   - the remote command is sudo -n bash -s -- <vm> <dry> <user>, the script on
-#     stdin parses (bash -n) and carries every wanted key; --dry-run passes 1;
+#   - the remote command is sudo -n bash -s -- <vm> <dry> <user> <force>, the script on
+#     stdin parses (bash -n) and carries every wanted key; --dry-run and --force
+#     pass 1 in their position;
 #   collect_host_keys.sh
 #   - a first ops key whose fingerprint differs from --ops-fingerprint: refused,
 #     nothing written; a matching one: ops and the answering VMs written, a VM
@@ -103,8 +104,8 @@ expect "ops and app-staging: exit 0" 0 "$(tu -- ops app-staging)"
 expect "one ssh per VM" 2 "$(calls)"
 ops_call=$(sed -n 1p "$tmp/ssh.argv") stg_call=$(sed -n 2p "$tmp/ssh.argv")
 expect "ops: directly to the public IP, port 22" "yes no" \
-  "$(grep -q -- '|-p|22|alice@192.0.2.7|sudo|-n|bash|-s|--|ops|0|alice$' <<<"$ops_call" && echo yes || echo no) $(grep -q ProxyCommand <<<"$ops_call" && echo yes || echo no)"
-if grep -q -- '|alice@10.1.2.30|sudo|-n|bash|-s|--|app-staging|0|alice$' <<<"$stg_call" \
+  "$(grep -q -- '|-p|22|alice@192.0.2.7|sudo|-n|bash|-s|--|ops|0|alice|0$' <<<"$ops_call" && echo yes || echo no) $(grep -q ProxyCommand <<<"$ops_call" && echo yes || echo no)"
+if grep -q -- '|alice@10.1.2.30|sudo|-n|bash|-s|--|app-staging|0|alice|0$' <<<"$stg_call" \
    && grep -q -- 'ProxyCommand=ssh .*-p 22 -W %h:%p alice@192.0.2.7|' <<<"$stg_call"; then
   ok "app-staging: 10.1.2.30 (infra/locals.tf) through ops on the public IP"
 else bad "app-staging connection: $stg_call"; fi
@@ -122,7 +123,10 @@ if grep -q -- "-o|HostKeyAlias=app-staging|-o|UserKnownHostsFile=$tmp/kh|-o|Stri
    && grep -q -- "ProxyCommand=ssh -o HostKeyAlias=ops -o UserKnownHostsFile=$tmp/kh -o StrictHostKeyChecking=yes " <<<"$call"; then
   ok "known hosts entries: strict checking with HostKeyAlias for the VM and the bastion hop"
 else bad "known hosts options: $call"; fi
-expect "--dry-run passes dry=1" yes "$(grep -q -- '|app-staging|1|alice$' <<<"$call" && echo yes || echo no)"
+expect "--dry-run passes dry=1" yes "$(grep -q -- '|app-staging|1|alice|0$' <<<"$call" && echo yes || echo no)"
+reset
+tu -- --force app-staging >/dev/null
+expect "--force passes force=1" yes "$(grep -q -- '|app-staging|0|alice|1$' "$tmp/ssh.argv" && echo yes || echo no)"
 reset
 tu VM_SSH_HOST=127.0.0.1 VM_SSH_PORT=22201 VM_SSH_OPTS="-o BatchMode=yes" -- app-prod >/dev/null
 call=$(cat "$tmp/ssh.argv")

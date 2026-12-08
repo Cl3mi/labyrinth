@@ -76,3 +76,163 @@ Host:      6 CPUs, 6561 MiB available at the start
   boot_local: app stopped, disks removed
 
 Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-08T22:12:01Z .. 2026-12-08T22:13:08Z (B-05, RUN_ID 20261208T220730Z)
+Command:   tests/boot/boot_local.sh app && tests/boot/team_users_local.sh app
+Criterion: collect_host_keys.sh writes the VM's own host key (a wrong ops fingerprint is refused); team_users.sh adds a second user who then logs in with sudo, set up like the cloud-init user, AllowUsers = team users + deploy; after its key is removed its login fails; negative control: before the sync the new user's login is refused
+Git:       406f3d5 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 6002 MiB available at the start
+
+  boot_local: app (app-prod) booting, 2048 MB, data disk 0, ssh 127.0.0.1:22201
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 56 s: status: done 
+  == 1. host keys (collect_host_keys.sh)
+  ok   wrong ops fingerprint: refused, file unchanged
+    collect_host_keys: ops at 127.0.0.1:22201 presents ED25519 SHA256:kiGSPTFS6btwbplWlbcgzEEZyAAjwANlJowBMn9RI3w
+    collect_host_keys: ops new
+    collect_host_keys: app-prod new
+    collect_host_keys: wrote tests/out/boot/app/team-users/known_hosts; review 'git diff' and commit it
+  ok   collect_host_keys exit
+  ok   known hosts: ops and app-prod = the VM's own key
+  == 2. a second team user
+  ok   negative control: newbie before the sync
+    team_users: wanted on app-prod: newbie tester  (dry run)
+    team_users: == app-prod
+    [app-prod] creating user newbie
+    [app-prod] would: useradd -m -s /bin/bash -G sudo newbie
+    [app-prod] would: passwd -l newbie
+    [app-prod] would: write ~newbie/.ssh/authorized_keys
+    [app-prod] sudo rules in /etc/sudoers.d/91-team02-users: newbie
+    [app-prod] would: install -m 0440 -o root -g root /tmp/tmp.xK9tcNSKPA /etc/sudoers.d/91-team02-users
+    [app-prod] AllowUsers: [tester deploy] -> [newbie tester deploy]
+    [app-prod] done: AllowUsers newbie tester deploy
+  ok   dry run: exit 0, nothing created
+  ok   dry run: shows the password lock
+  ok   dry run: AllowUsers unchanged
+    team_users: wanted on app-prod: newbie tester 
+    team_users: == app-prod
+    [app-prod] creating user newbie
+    [app-prod] authorized_keys of newbie: set to infra/team-keys/newbie.pub
+    [app-prod] sudo rules in /etc/sudoers.d/91-team02-users: newbie
+    [app-prod] AllowUsers: [tester deploy] -> [newbie tester deploy]
+    [app-prod] done: AllowUsers newbie tester deploy
+  ok   team_users.sh exit
+  ok   newbie: login and sudo
+  ok   AllowUsers (sshd -T)
+  ok   AllowUsers line as cloud-init writes it
+  ok   newbie like tester: groups (without the own group)
+  ok   newbie like tester: shell
+  ok   newbie like tester: password field (locked)
+  ok   newbie like tester: expiry
+  ok   newbie like tester: home, ~/.ssh, authorized_keys: owner and mode
+  ok   newbie like tester: sudo rule
+  ok   newbie's authorized_keys = newbie.pub
+  ok   sudoers files check out
+  ok   second run: no change
+  == 2b. refusals on the VM
+  ok   own key in the file differs from the login: refused
+  ok   tester's authorized_keys unchanged after the refusal
+  ok   no AllowUsers line: refused
+  == 3. newbie removed
+    team_users: wanted on app-prod: tester 
+    team_users: == app-prod
+    [app-prod] sudo rules in /etc/sudoers.d/91-team02-users: none
+    [app-prod] AllowUsers: [newbie tester deploy] -> [tester deploy]
+    [app-prod] removing newbie: authorized_keys emptied, out of group sudo, account locked and expired
+    [app-prod] done: AllowUsers tester deploy
+  ok   team_users.sh exit
+  ok   newbie: login refused
+  ok   tester still logs in
+  ok   AllowUsers (sshd -T)
+  ok   newbie: expired, authorized_keys empty, home kept
+  ok   newbie: no sudo rule
+  ok   sudoers files check out
+  == 4. newbie back
+  ok   newbie: login and sudo again
+  ok   newbie: no expiry
+  team_users_local: all checks passed
+  boot_local: app stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-08T22:29:38Z .. 2026-12-08T22:30:40Z (B-05, RUN_ID 20261208T222606Z)
+Command:   tests/boot/boot_local.sh app && tests/boot/team_users_local.sh app
+Criterion: collect_host_keys.sh writes the VM's own host key (a wrong ops fingerprint is refused); team_users.sh adds a second user who then logs in with sudo, set up like the cloud-init user, AllowUsers = team users + deploy; after its key is removed its login fails; negative control: before the sync the new user's login is refused
+Git:       406f3d5 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 6054 MiB available at the start
+
+  boot_local: app (app-prod) booting, 2048 MB, data disk 0, ssh 127.0.0.1:22201
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 49 s: status: done 
+  == 1. host keys (collect_host_keys.sh)
+  ok   wrong ops fingerprint: refused, file unchanged
+    collect_host_keys: ops at 127.0.0.1:22201 presents ED25519 SHA256:vzfmohmjflHnedbNKghDXgaKsYgtcSX3WxBRwlYKaEk
+    collect_host_keys: ops new
+    collect_host_keys: app-prod new
+    collect_host_keys: wrote tests/out/boot/app/team-users/known_hosts; review 'git diff' and commit it
+  ok   collect_host_keys exit
+  ok   known hosts: ops and app-prod = the VM's own key
+  == 2. a second team user
+  ok   negative control: newbie before the sync
+    team_users: wanted on app-prod: newbie tester  (dry run)
+    team_users: == app-prod
+    [app-prod] creating user newbie
+    [app-prod] would: useradd -m -s /bin/bash -G sudo newbie
+    [app-prod] would: passwd -l newbie
+    [app-prod] would: write ~newbie/.ssh/authorized_keys
+    [app-prod] sudo rules in /etc/sudoers.d/91-team02-users: newbie
+    [app-prod] would: install -m 0440 -o root -g root /tmp/tmp.0xEEfUr7TP /etc/sudoers.d/91-team02-users
+    [app-prod] AllowUsers: [tester deploy] -> [newbie tester deploy]
+    [app-prod] done: AllowUsers newbie tester deploy
+  ok   dry run: exit 0, nothing created
+  ok   dry run: shows the password lock
+  ok   dry run: AllowUsers unchanged
+    team_users: wanted on app-prod: newbie tester 
+    team_users: == app-prod
+    [app-prod] creating user newbie
+    [app-prod] authorized_keys of newbie: set to infra/team-keys/newbie.pub
+    [app-prod] sudo rules in /etc/sudoers.d/91-team02-users: newbie
+    [app-prod] AllowUsers: [tester deploy] -> [newbie tester deploy]
+    [app-prod] done: AllowUsers newbie tester deploy
+  ok   team_users.sh exit
+  ok   newbie: login and sudo
+  ok   AllowUsers (sshd -T)
+  ok   AllowUsers line as cloud-init writes it
+  ok   newbie like tester: groups (without the own group)
+  ok   newbie like tester: shell
+  ok   newbie like tester: password field (locked)
+  ok   newbie like tester: expiry
+  ok   newbie like tester: home, ~/.ssh, authorized_keys: owner and mode
+  ok   newbie like tester: sudo rule
+  ok   newbie's authorized_keys = newbie.pub
+  ok   sudoers files check out
+  ok   second run: no change
+  == 2b. refusals on the VM
+  ok   own key in the file differs from the login: refused
+  ok   tester's authorized_keys unchanged after the refusal
+  ok   no AllowUsers line: refused
+  == 3. newbie removed
+    team_users: wanted on app-prod: tester 
+    team_users: == app-prod
+    [app-prod] sudo rules in /etc/sudoers.d/91-team02-users: none
+    [app-prod] AllowUsers: [newbie tester deploy] -> [tester deploy]
+    [app-prod] removing newbie: authorized_keys emptied, out of group sudo, account locked and expired
+    [app-prod] done: AllowUsers tester deploy
+  ok   team_users.sh exit
+  ok   newbie: login refused
+  ok   tester still logs in
+  ok   AllowUsers (sshd -T)
+  ok   newbie: expired, authorized_keys empty, home kept
+  ok   newbie: no sudo rule
+  ok   sudoers files check out
+  == 4. newbie back
+  ok   newbie: login and sudo again
+  ok   newbie: no expiry
+  team_users_local: all checks passed
+  boot_local: app stopped, disks removed
+
+Result: PASS

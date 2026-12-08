@@ -610,6 +610,15 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   command with an argument are refused; the installer installs and starts a
   valid `labyrinth-*.timer` and refuses a symlink and a foreign unit name. The
   user data is booted gzipped, as the instances get it.
+  **Amendment (handover fix round, 08.12.), before the run:** the console login
+  screen file `/etc/issue.d/team02-hostkey.issue` (mode 0644) holds an ED25519
+  line whose fingerprint equals that of the key the VM presents on its SSH port,
+  read from the host side with `ssh-keyscan`; on ops `config.sh --version` runs as
+  `runner` from `/opt/actions-runner` and prints 2.338.2, and `svc.sh` is present.
+  Run 20261208T220730Z failed on that last check: before registration there is no
+  `svc.sh`, `config.sh` writes it from `bin/systemd.svc.sh.template` (seen on a
+  booted ops VM); the check now looks for the template. Every other check of that
+  run passed.
 - **Pass:** every check of `assert_host.sh` passes (B-01 ops, B-02 app, B-03 db).
 - **Negative control:** none separate; F-10 is the negative case of the data volume.
 - **Task:** 12
@@ -671,6 +680,11 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   the removal `newbie`'s login is refused, `tester` still logs in, `AllowUsers` =
   `tester deploy`, the account is expired, `authorized_keys` is empty, the home
   exists, no sudo rule; after the re-add login and sudo work again, no expiry.
+  **Amendment (fix round, before the run):** the dry run lists
+  `would: passwd -l newbie`; with tester's own key file replaced by another key the
+  script refuses (exit 1, "differs from your current authorized_keys") and
+  tester's `authorized_keys` is unchanged; with the `AllowUsers` line removed from
+  the drop-in it refuses ("no AllowUsers line"; the line is put back afterwards).
 - **Negative control:** before the sync, `newbie`'s login is refused (so the
   login check can fail); the wrong `--ops-fingerprint` is refused.
 - **Task:** handover (team keys without VM replacement, host keys in the repo)

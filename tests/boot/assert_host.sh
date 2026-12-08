@@ -2,7 +2,8 @@
 # tests/boot/assert_host.sh <role>: checks a VM booted by boot_local.sh over SSH
 # (as the test team user, with sudo). The expected values are written out here,
 # independently of infra/cloud-init, so a change there must be matched here:
-#   cloud-init finished without errors; users and groups; no password hash for
+#   cloud-init finished without errors; the host key fingerprint on the console
+#   login screen; users and groups; no password hash for
 #   any user; the effective sshd configuration; the ufw rule set (exactly); Docker
 #   running with the log options and live-restore; /srv/data mounted from the
 #   team02-data volume with the marker and the stack directories; swap; the
@@ -54,6 +55,14 @@ esac
 # cloud-init
 expect "cloud-init status" "status: done" "$(vm cloud-init status 2>&1 | head -1)"
 expect "hostname" "team02-$NAME" "$(vm hostname)"
+
+# host key fingerprint on the console login screen (/etc/issue.d): the ED25519
+# line must be the fingerprint of the key the VM presents on its SSH port (read
+# from the host side, independently of the VM)
+presented=$(ssh-keyscan -T 10 -t ed25519 -p "$SSH_PORT" 127.0.0.1 2>/dev/null | grep -v '^#' | ssh-keygen -l -f - | awk '{print $2}')
+expect "console issue file: ED25519 fingerprint = presented host key" "$presented" \
+  "$(vm "grep '(ED25519)\$' /etc/issue.d/team02-hostkey.issue | awk '{print \$2}'")"
+expect "console issue file: readable by getty" "root 644" "$(vm "stat -c '%U %a' /etc/issue.d/team02-hostkey.issue")"
 
 # users: team user with sudo, deploy with docker only, runner with neither
 human=$(vm "awk -F: '\$3 >= 1000 && \$3 < 60000 {print \$1}' /etc/passwd" | sorted)
@@ -168,7 +177,14 @@ case $NAME in
   ops)
     expect "runner version" "2.338.2" "$(vm "sudo cat /opt/actions-runner/.team02-version")"
     expect "runner owner" "runner" "$(vm "stat -c %U /opt/actions-runner/config.sh")"
-    expect "runner not registered" "no" "$(vm "sudo test -e /opt/actions-runner/.runner && echo yes || echo no")" ;;
+    expect "runner not registered" "no" "$(vm "sudo test -e /opt/actions-runner/.runner && echo yes || echo no")"
+    # the registration commands of infra/README.md work as written: config.sh runs
+    # as runner from its directory (its .NET dependencies are present); it writes
+    # svc.sh from bin/systemd.svc.sh.template when it registers
+    expect "runner config.sh runs as runner" "2.338.2" \
+      "$(vm "sudo -u runner bash -c 'cd /opt/actions-runner && ./config.sh --version' 2>&1 | tail -1")"
+    expect "runner svc.sh template present (config.sh writes svc.sh from it)" "yes" \
+      "$(vm "test -f /opt/actions-runner/bin/systemd.svc.sh.template && echo yes || echo no")" ;;
 esac
 
 [ "$fails" -eq 0 ] || { echo "assert_host $role: $fails check(s) failed"; exit 1; }
