@@ -12,12 +12,16 @@ groups:
         annotations:
           summary: 'BackupTooOld {{ $labels.env }}'
 
-      # The metric is gone (textfile lost, backups never ran on a new host).
+      # The metric is gone (textfile lost, backups never ran on a new host). Only for
+      # an environment whose node-exporter is scraped, i.e. whose VMs exist and that
+      # is live: before that there is nothing to back up.
       - alert: BackupMissing
         expr: |
-          absent(labyrinth_backup_last_success_timestamp_seconds{env="prod"})
+          (absent(labyrinth_backup_last_success_timestamp_seconds{env="prod"})
+            and on() count(up{job="node", env="prod"}) > 0)
           or
-          absent(labyrinth_backup_last_success_timestamp_seconds{env="staging"})
+          (absent(labyrinth_backup_last_success_timestamp_seconds{env="staging"})
+            and on() count(up{job="node", env="staging"}) > 0)
         for: 26h
         labels: {severity: warning}
         annotations:

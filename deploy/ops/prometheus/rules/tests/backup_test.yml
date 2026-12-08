@@ -29,6 +29,8 @@ tests:
     interval: 5m
     input_series:
       - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="staging"}', values: '0x400'}
+      - {series: 'up{job="node", env="prod", vm="db-prod"}', values: '1x400'}
+      - {series: 'up{job="node", env="staging", vm="app-staging"}', values: '1x400'}
     alert_rule_test:
       - {eval_time: 25h, alertname: BackupMissing, exp_alerts: []}
       - eval_time: 27h
@@ -36,6 +38,13 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, env: prod}
             exp_annotations: {summary: BackupMissing prod}
+  - name: BackupMissing silent for an environment that does not exist yet
+    interval: 5m
+    input_series:
+      - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="staging"}', values: '0x400'}
+      - {series: 'up{job="node", env="staging", vm="app-staging"}', values: '1x400'}
+    alert_rule_test:
+      - {eval_time: 30h, alertname: BackupMissing, exp_alerts: []}
   - name: BackupMissing silent while both environments report
     interval: 5m
     input_series:

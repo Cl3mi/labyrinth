@@ -12,7 +12,7 @@ Empty DB (all tables dropped): backup.sh exit != 0 (it stops at the cleanup step
 before any dump), metric file byte-identical, no new object version. No DB
 password, S3 secret or age private key in the test output, the Postgres, RustFS
 and game logs or the metric file (0 lines).
-This is the local form; The staging run in the cloud repeats R-02 against the real bucket.
+This is the local form; the staging run in the cloud repeats R-02 against the real bucket.
 
 Run: tests/check.sh stack (RUN_ID 20261129T153415Z), all 30 checks PASS
 UTC start 2026-11-29T15:34:15Z  end 2026-11-29T15:38:10Z (whole chain unit -> image -> stack)
