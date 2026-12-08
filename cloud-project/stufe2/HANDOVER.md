@@ -37,7 +37,9 @@ into `cloud-project`). Nothing new runs in the cloud yet; Stage 1
 
 ## Shared secrets (password-protected Proton Drive)
 
-Never in git, chat or the team doc. Get these from the Proton Drive folder:
+Never in git, chat or the team doc. The Proton Drive folder holds `team02-shared.env`
+(S3 keys, state passphrase, owner token, placeholders for your own CloudStack keys)
+and a note with the ntfy topic and the Grafana admin login:
 
 | Item | Needed for |
 |---|---|
@@ -63,7 +65,9 @@ environment secrets; nobody needs them by hand.
    (CloudMonkey binary from github.com/apache/cloudstack-cloudmonkey/releases into
    `~/.local/bin/cmk`). The test scripts fall back to pinned containers for most
    tools, but tofu, aws and cmk are used directly against the cloud.
-3. A local env file outside the repo, mode 600, e.g. `~/.config/team02/env`:
+3. A local env file outside the repo, mode 600: copy `team02-shared.env` from the
+   Proton Drive to `~/.config/team02/env` and fill in your own CloudStack keys. It
+   looks like this:
    ```sh
    export CLOUDSTACK_API_URL=https://cloud.dibse.at/client/api
    export CLOUDSTACK_API_KEY='<your API key>'
