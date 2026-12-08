@@ -86,8 +86,10 @@ environment secrets; nobody needs them by hand.
 ## Your SSH key on the VMs
 
 **Before the first apply (Task 16), every team member's key must be in
-`infra/team-keys/`.** Right now only `clemens.pub` is there; if the VMs are created
-with only that key, nobody else can log in and nobody can add the others.
+`infra/team-keys/`.** Right now `clemens.pub`, `brackettz.pub` and `chrispl01.pub` are there (the
+latter two taken from their public GitHub keys on 09.12.; if you use another key,
+replace your file). Everyone else: add yours before the first apply, or a
+teammate with access adds you later with `team_users.sh`.
 
 Add `infra/team-keys/<user>.pub` (lower-case user name, not root/deploy/runner/ubuntu)
 in a pull request. After that, team keys don't rebuild VMs:
