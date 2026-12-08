@@ -126,6 +126,9 @@ changes in `CHANGELOG.md`.
   `/opt/actions-runner` is where cloud-init installed the runner, owned by the user
   `runner`; `config.sh` refuses root and works in its own directory, `svc.sh` needs
   root and that directory, and installs a service that runs as `runner`.
+  `read -rs` keeps the registration token out of your shell history; while
+  `config.sh` runs, the token is briefly visible in the process list and sudo's log
+  on ops. That is acceptable: it works once and expires after one hour.
 - **Deploy jobs before the runner exists:** every push to `cloud-project` that
   touches the server or `deploy/` starts the delivery, and its self-hosted jobs
   wait in the queue until the runner is registered; GitHub cancels a job after

@@ -1,79 +1,95 @@
 # State: Stufe 2 Implementation Plan
 
-Plan: `cloud-project/stufe2/PLAN.md` (spec: `DESIGN.md`, same folder; committed on `stufe2` since 03.12. for the team review)
-Milestone: "Manual setup done" reached except the open settings; Task 16 Step 1 done (task 16 of 23)
+Plan: `cloud-project/stufe2/PLAN.md` (spec: `DESIGN.md`, same folder). Handover
+guide for the team: `HANDOVER.md` (read that first).
+Position (08.12.): Tasks 0–14 done, Task 15 done except the backup key pair, Task 16
+Step 1 (plan) done but stale; next is Task 16 Step 2 (first apply).
 
 ## Completed task IDs
-- 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 (executed in order 0–9, 11, 10, 12, 13), 14; 15 partly; 16 Step 1
+- 0–13 (executed in order 0–9, 11, 10, 12, 13), 14
+- 15 except M3 (backup key pair); the lecturer mail (M6) is skipped
+- 16: Step 1 (plan p1 reviewed on 03.12.) and Step 4b (BackupMissing gate)
 
 ## What's done
-- All of Phase 0 is on local branch `stufe2`, from `a3c9c19` to `c4abe96`: 34 commits,
-  pushed with PR #76 on 02.12. Every task was reviewed until clean. The whole-branch final review
-  found nothing critical; its fix round `b3f595a..c4abe96` was re-reviewed and
-  approved. Two parked minors are now PLAN Task 16 Step 4b (BackupMissing gate, typo).
-- Test levels: unit, image, stack, full and boot pass; faults passed (about 50 min,
-  budget 60 min).
-- Team doc "Labyrinth Stage 2: implementation notes":
-  https://claude.ai/artifact/6p9gjhzUCR2JUyfWJXdJ8v. Tasks 0–13 are Done and each has
-  a row in "What was implemented"; it is at rev 22.
-- Ledger with every ruling (R1–R36), deferred minor and fact for later tasks:
-  `.superpowers/sdd/PLAN/progress.md` (local working copy; snapshot in
-  `cloud-project/stufe2/implementation/progress.md`). Trust it and `git log` over memory.
+- Phase 0 (Tasks 0–13): built and tested locally, every task reviewed until clean,
+  whole-branch final review clean. Test levels unit, image, stack, full, faults and
+  boot pass; CI is green on PR #76.
+- Task 14: RC-01 PASS (the Stage 1 autoscaler matches lobby entries only by
+  `ws://172.16.20.14:`); Stage 1 baseline snapshot taken.
+- Task 15:
+  - the S3 buckets exist (bucket default encryption removed, because the object
+    store has no key for it);
+  - the GitHub environments and secrets are set; the repo variable
+    `DELIVERY_ENABLED=true` is set; deployment branches, secret scanning, push
+    protection and fork approval are set;
+  - production has no required reviewers (user decision).
+- Handover preparation (08.12.):
+  - team keys no longer rebuild VMs; `infra/scripts/team_users.sh` syncs users on
+    running VMs;
+  - VM host keys go into `infra/known_hosts`; `collect_host_keys.sh` checks the ops
+    fingerprint against the console login screen;
+  - the deploy pulls the image with the job token, so the package can stay private;
+  - prod deploy jobs run only when `deploy/envs/prod.json` has `live: true`;
+  - corrected runner registration steps.
+- Ledger with every ruling (R1–R40), finding and fact for later tasks:
+  `implementation/progress.md`.
 
-## What's next
-- Status 03.12.: PR #76 (stufe2 → cloud-project) is open with CI green and holds
-  the planning docs for the team review. Task 14 is done: RC-01 PASS, the Stage 1
-  baseline is taken, and the first team key is committed. Task 15 is done except
-  the open settings listed below. Task 16 Step 1 is done: plan p1 has 10 creates,
-  the guard passes, and nothing is applied.
-- **Before the first apply (Task 16 Step 2):**
-  - team review and merge of PR #76;
-  - teammates' SSH public keys in `infra/team-keys/` (adding one later replaces
-    every VM);
-  - re-plan, then the user's OK on the plan.
-- **GitHub settings (M4):** deployment branch `cloud-project` on the three
-  environments, secret scanning with push protection and fork approval for all
-  external contributors are set (03.12., via `gh api`). Required reviewers on
-  production are deliberately not set (user decision).
-- **Other open items:**
-  - team age key pair, then commit `deploy/db/backup/age.pub` (before prod);
-  - real-client checks and the phone ntfy test (staging);
-  - GHCR visibility after the first build;
-  - the lecturer mail is skipped (user decision): no RAM increase and no
-    team02.app.dibse.at DNS.
-- **Checks added to later tasks:**
-  - Task 16 Step 3: user data starts with `1f 8b`, cloud-init done, second plan
-    clean, disk `delete_protection` decision;
-  - Task 16 Step 4b: BackupMissing gate and a typo fix;
-  - Task 17 Step 4: idle cold start at cpus 0.5;
-  - Task 18: set prod `live` to true.
-  - The first staging deploy needs `--no-drain` or no running game.
+## What's next (order and owners in HANDOVER.md)
+1. **Team review** of PR #76 (code and docs), then merge into `cloud-project`.
+2. **Every teammate's SSH key** in `infra/team-keys/` before the first apply. With
+   only `clemens.pub`, nobody else could log in or add the others.
+3. **Backup key pair (M3):** private key into the shared Proton Drive; commit only
+   `deploy/db/backup/age.pub` (before prod).
+4. **Task 16:** re-plan (p1 is stale since the handover changes), `plan_guard.sh`
+   exit 0, team look at the plan, apply. Then:
+   - `tofu plan` shows no changes;
+   - Stage 1 snapshot unchanged;
+   - `public_ip` into `deploy/envs/*.json`;
+   - `collect_host_keys.sh` → `infra/known_hosts`;
+   - runner registration with the owner token from the Proton Drive;
+   - ops deploy.
+   - Step 3 checks: user data starts with `1f 8b`, `cloud-init status` done, second
+     plan clean, decide `delete_protection` on the data disks.
+5. **Task 17:** staging proof. The first staging deploy needs `--no-drain` or no
+   running game. Also: real-client game, restore drill, phone ntfy test, idle cold
+   start at cpus 0.5.
+6. **Task 18:** apply #2 with `-var enable_prod=true`, then one commit with
+   `live: true` + `public_ip` + `age.pub` → that push deploys prod.
+7. **Tasks 19–22:** game day and evidence, runbook and data protection record,
+   report, presentation (17.12.).
+
+Owner-only GitHub actions (runner token, environment secrets) use the fine-grained
+token from the Proton Drive, as HANDOVER.md describes.
 
 ## Decisions / deviations since the plan was written
-- Until 03.12. the planning docs and this state file were local only; since then
+- The planning docs and this state file were local only until 03.12.; since then
   they are committed for the team review (user decision).
 - Execution was subagent-driven. Branch model: Tasks 0–13 on `stufe2` with one PR
-  into `cloud-project`; Tasks 14–22 from `cloud-project`.
-- The Task 1 confirmation gate moved to before the merge (R8). Manual steps are
-  collected for one session (R6).
-- Values changed during execution (already applied in PLAN/DESIGN):
+  into `cloud-project`; the rest from `cloud-project` after the merge.
+- The Task 1 confirmation gate (brackettz's OK on dropping player names) is a merge
+  gate (R8).
+- Values changed during execution (already applied in PLAN and DESIGN):
   - Hikari `CONNECTIONTIMEOUT=3000`;
-  - `UNHEALTHY_BEFORE_RESTART=30`, paused counts as unhealthy;
+  - `UNHEALTHY_BEFORE_RESTART=30`, and paused counts as unhealthy;
   - Alertmanager critical alerts have `group_wait 5s`;
-  - LogsDropped also counts Alloy rate-limit drops, and Alloy is scraped on every
-    VM;
+  - LogsDropped also counts Alloy rate-limit drops, and Alloy is scraped on every VM;
   - faults budget is 60 min;
-  - cpus 0.5 confirmed under load, with a final check on staging.
+  - cpus 0.5 is confirmed under load, with a final check on staging.
 - Infrastructure added beyond the plan text:
-  - `deploy` has sudo for exactly two root helpers: `team02-install-units` and the
+  - `deploy` has sudo for exactly two root helpers, `team02-install-units` and the
     read-only `team02-host-facts`;
   - user data is shipped as base64gzip;
-  - an env `live` flag gates prod monitoring targets;
-  - a `DELIVERY_ENABLED` repo variable gates the self-hosted jobs.
+  - `live` in `deploy/envs/<env>.json` gates monitoring targets and prod deploys;
+  - `DELIVERY_ENABLED` gates the self-hosted jobs (set to true);
+  - team keys are excluded from the VM replacement hash.
 - Accepted residual risks:
   - a newline in a player name can't be masked;
   - masking depends on Spring Boot's default log pattern;
-  - no per-connection message rate limit;
+  - there is no per-connection message rate limit;
   - the Spring Boot 4 migration is open (2 CVEs accepted until 31.01.2027);
-  - DISCONNECT-then-close double AI conversion (game code frozen);
-  - BackupMissing for prod warns until prod exists.
+  - a DISCONNECT followed by a close converts a player to AI twice (game code is
+    frozen);
+  - a removed team key stays usable on running VMs until the next
+    `team_users.sh` run;
+  - whether the CloudStack console shows `/etc/issue.d` is checked only at the
+    first apply.

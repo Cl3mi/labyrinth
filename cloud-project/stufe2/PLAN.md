@@ -1,6 +1,6 @@
 # Stufe 2 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Milestone markers follow `context-management:milestone-checkpoints` (state file: `cloud-project/stufe2/PLAN.state.md`, local only like this plan, see Global Constraints → Repo and planning docs).
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Milestone markers follow `context-management:milestone-checkpoints` (state file: `cloud-project/stufe2/PLAN.state.md`; team handover: `cloud-project/stufe2/HANDOVER.md`).
 
 **Goal:** Turn the Stage 1 single-VM game server into a system that is:
 - containerized and provisioned by IaC;
@@ -173,9 +173,9 @@ Alertmanager on ops alert to ntfy.sh.
 
 **Repo and planning docs**
 - `DESIGN.md`, `PLAN.md`, `PLAN.state.md`, `REVIEW.md` and `REVIEW-BRIEF.md` in
-  `cloud-project/stufe2/` are **local only** (decision 28.11.): listed in
-  `.git/info/exclude`, never staged, and the local `.git/hooks/pre-push` rejects any
-  push whose commits touch them.
+  `cloud-project/stufe2/` were local only from 28.11. to 03.12.; since 03.12. they are
+  committed (with `implementation/` and `HANDOVER.md`) so the team can review and
+  continue the plan. They never hold secrets; the CI secret scan checks them too.
 - Committed files never cite them: no "see DESIGN D7" in code comments, READMEs,
   RUNBOOK, CHANGELOG, evidence or the report. Every committed document states the
   reasons its reader needs.
