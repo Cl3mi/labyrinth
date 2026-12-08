@@ -12,3 +12,8 @@ output "vm_ips" {
   description = "Internal address of each VM."
   value       = { for k, v in cloudstack_instance.vm : k => v.ip_address }
 }
+
+output "user_data_hash" {
+  description = "SHA-256 of each VM's user data without the team users; a change replaces the VM."
+  value       = { for k, v in terraform_data.user_data : k => v.input }
+}

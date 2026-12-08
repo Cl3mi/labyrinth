@@ -5,6 +5,12 @@
 # printed, and the refusals: a tag instead of a digest, the committed public_ip
 # placeholder, a missing or empty secret, prod without deploy/db/backup/age.pub or
 # with one that holds no age public key line.
+# Registry login (private image): with GHCR_TOKEN the activate step gets
+# --ghcr-login <GHCR_USER> and the token on its stdin, through a stub ssh that
+# records every command line; the token is never in a command line or the output.
+# Without the token activate runs as before (public image).
+# with_deploy_key.sh: host keys from SSH_KNOWN_HOSTS when set and not empty, else
+# from infra/known_hosts, refused when neither has an entry.
 # Prod runs from a copy of the needed repo parts with a test age.pub (the repo
 # has none yet).
 set -euo pipefail
@@ -94,6 +100,76 @@ if run_with_age prod "$digest" --dry-run >"$tmp/r.out" 2>&1; then ok "prod with 
 else cat "$tmp/r.out"; bad "prod with a bare recipient line in age.pub"; fi
 if grep -q 'WARNING: deploy/db/backup/age.pub' "$tmp/staging.out"; then ok "staging without age.pub: warning only"; else bad "staging without age.pub: warning"; fi
 if [ -z "$(find "$tmp/t" -mindepth 1 -print -quit)" ]; then ok "no rendered file left after the refusals"; else bad "files left after a refusal"; fi
+
+echo "== registry login"
+GHCR_TEST_TOKEN=s2t-ghcr-token-secret
+GHCR_TOKEN=$GHCR_TEST_TOKEN GHCR_USER=s2t-actor run staging "$digest" --dry-run >"$tmp/ghcr-dry.out" 2>&1 \
+  || { cat "$tmp/ghcr-dry.out"; bad "staging dry run with GHCR_TOKEN exits 0"; }
+if grep -q "^\[app-staging\] .*host_steps.sh activate --ghcr-login 's2t-actor' node-exporter (token on stdin)$" "$tmp/ghcr-dry.out"; then
+  ok "dry run with GHCR_TOKEN: activate with --ghcr-login"
+else bad "dry run with GHCR_TOKEN: activate line: $(grep activate "$tmp/ghcr-dry.out")"; fi
+expect_refusal "GHCR_TOKEN without a valid GHCR_USER" "GHCR_USER" \
+  env GHCR_TOKEN=x GHCR_USER="a;b" TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$HERE/deploy.sh" staging "$digest" --dry-run
+
+# a stub ssh: records each command line and the stdin of the activate call, and
+# fails the agents step, so the deploy stops right after activate
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/ssh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "ssh \$*" >>"$tmp/ssh.argv"
+case "\$*" in
+  *"host_steps.sh activate"*) cat >"$tmp/activate.stdin" ;;
+  *"host_steps.sh agents"*) exit 1 ;;
+  *) cat >/dev/null ;;
+esac
+exit 0
+STUB
+chmod +x "$tmp/bin/ssh"
+: >"$tmp/key"
+real_run() {
+  rm -f "$tmp/ssh.argv" "$tmp/activate.stdin"
+  PATH="$tmp/bin:$PATH" DEPLOY_SSH_KEY_FILE="$tmp/key" DEPLOY_KNOWN_HOSTS="$tmp/key" "$@" \
+    TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$HERE/deploy.sh" staging "$digest" </dev/null >"$tmp/real.out" 2>&1 || true
+}
+real_run env GHCR_TOKEN="$GHCR_TEST_TOKEN" GHCR_USER=s2t-actor
+if grep -q "host_steps.sh activate --ghcr-login 's2t-actor' node-exporter$" "$tmp/ssh.argv"; then ok "with GHCR_TOKEN: activate runs with --ghcr-login"
+else bad "with GHCR_TOKEN: activate command: $(grep activate "$tmp/ssh.argv")"; fi
+if [ "$(cat "$tmp/activate.stdin" 2>/dev/null)" = "$GHCR_TEST_TOKEN" ]; then ok "with GHCR_TOKEN: the token reaches activate on stdin"
+else bad "with GHCR_TOKEN: activate stdin: [$(cat "$tmp/activate.stdin" 2>/dev/null)]"; fi
+if grep -q "$GHCR_TEST_TOKEN" "$tmp/ssh.argv" "$tmp/real.out"; then bad "the token appears in an ssh command line or the output"
+else ok "token never in an ssh command line or the output"; fi
+real_run env -u GHCR_TOKEN -u GHCR_USER
+if grep -q "host_steps.sh activate node-exporter$" "$tmp/ssh.argv" && [ ! -s "$tmp/activate.stdin" ]; then
+  ok "without GHCR_TOKEN: activate as before, nothing on stdin"
+else bad "without GHCR_TOKEN: activate command: $(grep activate "$tmp/ssh.argv"), stdin [$(cat "$tmp/activate.stdin" 2>/dev/null)]"; fi
+if [ -z "$(find "$tmp/t" -mindepth 1 -print -quit)" ]; then ok "no rendered file left after the stubbed deploys"; else bad "files left after the stubbed deploys"; fi
+
+echo "== host keys for with_deploy_key.sh"
+# kh_case <name> <expected known_hosts content or REFUSED> <env assignments...>
+printf '# header only\n\n' >"$tmp/kh-empty"
+printf '# header\napp-staging ssh-ed25519 AAAAfile\n' >"$tmp/kh-file"
+# shellcheck disable=SC2016 # the variables expand in the command's shell
+kh_case() {
+  local name=$1 want=$2 got rc=0
+  shift 2
+  got=$(env "$@" DEPLOY_SSH_KEY=k "$HERE/with_deploy_key.sh" sh -c 'cat "$DEPLOY_KNOWN_HOSTS"' 2>"$tmp/kh.err") || rc=$?
+  if [ "$want" = REFUSED ]; then
+    if [ "$rc" -ne 0 ] && grep -q 'no host keys' "$tmp/kh.err"; then ok "known hosts: $name: refused"
+    else bad "known hosts: $name: expected a refusal, got exit $rc [$got]"; fi
+  elif [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then ok "known hosts: $name"
+  else bad "known hosts: $name: expected [$want], actual [$got] (exit $rc: $(cat "$tmp/kh.err"))"; fi
+}
+kh_case "variable set wins over the file" "app-staging ssh-ed25519 AAAAvar" \
+  SSH_KNOWN_HOSTS="app-staging ssh-ed25519 AAAAvar" DEPLOY_KNOWN_HOSTS_FILE="$tmp/kh-file"
+kh_case "variable empty: the file" "$(cat "$tmp/kh-file")" SSH_KNOWN_HOSTS= DEPLOY_KNOWN_HOSTS_FILE="$tmp/kh-file"
+kh_case "variable unset: the file" "$(cat "$tmp/kh-file")" -u SSH_KNOWN_HOSTS DEPLOY_KNOWN_HOSTS_FILE="$tmp/kh-file"
+kh_case "variable empty, file without entries" REFUSED SSH_KNOWN_HOSTS= DEPLOY_KNOWN_HOSTS_FILE="$tmp/kh-empty"
+kh_case "variable empty, no file" REFUSED SSH_KNOWN_HOSTS= DEPLOY_KNOWN_HOSTS_FILE="$tmp/none"
+kh_case "the committed infra/known_hosts while it has no entry" REFUSED SSH_KNOWN_HOSTS=
+# shellcheck disable=SC2016 # the variables expand in the command's shell
+if env DEPLOY_SSH_KEY=k SSH_KNOWN_HOSTS="x ssh-ed25519 A" "$HERE/with_deploy_key.sh" sh -c 'stat -c %a "$DEPLOY_KNOWN_HOSTS" "$DEPLOY_SSH_KEY_FILE"; [ -z "${DEPLOY_SSH_KEY:-}" ] && echo unset' >"$tmp/kh.modes" 2>/dev/null \
+   && [ "$(paste -sd' ' "$tmp/kh.modes")" = "600 600 unset" ]; then ok "key and known hosts files 0600, DEPLOY_SSH_KEY unset for the command"
+else bad "file modes / unset: $(paste -sd' ' "$tmp/kh.modes")"; fi
 
 [ "$fails" -eq 0 ] || { echo "test_deploy: $fails check(s) failed"; exit 1; }
 echo "test_deploy: all checks passed"

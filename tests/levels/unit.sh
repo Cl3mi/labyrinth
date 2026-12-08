@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Level unit: Maven build and tests, Python unit tests, alert rule tests and ops
 # configuration checks, shell lint, infrastructure (tofu fmt/validate/test with
-# the mock provider, plan guard fixtures, Stage 1 snapshot normalisation, no
-# Stage 1 identifier under infra/ or deploy/).
+# the mock provider, plan guard fixtures, Stage 1 snapshot normalisation, the
+# team user and host key scripts against stubs, no Stage 1 identifier under
+# infra/ or deploy/).
 # MANAGEMENT_API_URL points at a dead address so no test server registers in the
 # shared lobby.
 
@@ -34,6 +35,14 @@ unit_shellcheck() {
   local files
   mapfile -t files < <(find tests deploy tools infra -name '*.sh' -not -path '*/.terraform/*' -not -path 'tests/out/*' | sort)
   shellcheck -x "${files[@]}"
+  # the part of team_users.sh that runs on the VMs is a heredoc: checked on its own
+  local remote="$REPO_ROOT/tests/out/shellcheck-team-users-remote.sh"
+  mkdir -p "$REPO_ROOT/tests/out"
+  { echo '#!/usr/bin/env bash'; echo "KEYS=''"
+    sed -n "/^  cat <<'REMOTE'\$/,/^REMOTE\$/p" infra/scripts/team_users.sh | sed '1d;$d'; } >"$remote"
+  [ "$(wc -l <"$remote")" -gt 50 ] || { echo "remote part of team_users.sh not found" >&2; rm -f "$remote"; return 1; }
+  shellcheck "${remote#"$PWD"/}" || { rm -f "$remote"; return 1; }
+  rm -f "$remote"
 }
 
 # Every alert rule against its promtool test (deploy/ops/prometheus/rules/tests).
@@ -70,6 +79,10 @@ unit_plan_guard() {
 
 unit_prepare_data() {
   "$REPO_ROOT/infra/cloud-init/test_prepare_data.sh"
+}
+
+unit_team_users() {
+  "$REPO_ROOT/infra/scripts/test_team_users.sh"
 }
 
 unit_stage1_snapshot() {
@@ -149,6 +162,7 @@ level_unit() {
   check plan-guard unit_plan_guard
   check prepare-data unit_prepare_data
   check stage1-snapshot unit_stage1_snapshot
+  check team-users unit_team_users
   check stage1-id-check unit_stage1_ids
   check compose unit_compose
   check deploy-dry-run unit_deploy_dry_run

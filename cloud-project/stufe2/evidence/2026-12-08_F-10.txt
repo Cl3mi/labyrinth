@@ -1,0 +1,120 @@
+F-10: VM boot without data volume
+=================================
+
+Criterion and negative control: evidence/INDEX.md, entry F-10.
+
+------------------------------------------------------------------------
+Run 2026-12-08T17:58:34Z .. 2026-12-08T18:00:54Z (F-10, RUN_ID 20261208T175327Z)
+Command:   tests/boot/boot_local.sh db --no-data-disk; checks over SSH; tests/boot/boot_local.sh --attach-data db; tests/boot/assert_host.sh db
+Criterion: without the volume docker.service stays inactive and nothing of Postgres exists or runs; negative control: with the volume (hot-plugged) Docker starts and assert_host.sh db passes
+Git:       5fafb8d + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8299 MiB available at the start
+
+  boot_local: db (db-prod) booting, 2048 MB, data disk 0, ssh 127.0.0.1:22203
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 50 s: status: done 
+  == without the data volume (60 s after cloud-init: four retries of team02-data.service)
+  fd0  disk    4K
+  sr0  rom   376K
+  sr1  rom  1024M
+  vda  disk   12G
+       Active: activating (auto-restart) (Result: exit-code) since Tue 2026-12-08 18:00:11 UTC; 14s ago
+      Process: 3106 ExecStart=/usr/local/sbin/prepare-data.sh db-prod (code=exited, status=1/FAILURE)
+     Main PID: 3106 (code=exited, status=1/FAILURE)
+          CPU: 101ms
+  prepare-data: no data volume (no filesystem labelled team02-data and no blank disk): Docker stays stopped
+  prepare-data: no data volume (no filesystem labelled team02-data and no blank disk): Docker stays stopped
+  prepare-data: no data volume (no filesystem labelled team02-data and no blank disk): Docker stays stopped
+  ok   docker.service
+  ok   docker.service condition
+  ok   /srv/data mounted
+  ok   Postgres directory
+  ok   postgres processes
+  ok   docker ps as deploy
+  ok   data service retrying
+  == the volume is hot-plugged (as CloudStack attaches it after a replaced VM booted)
+  boot_local: data disk hot-plugged into db
+  ok   docker.service after the volume appeared
+  docker started 16 s after the hot-plug
+  prepare-data: no data volume (no filesystem labelled team02-data and no blank disk): Docker stays stopped
+  prepare-data: formatting the blank disk /dev/vdb as ext4, label team02-data
+  prepare-data: mounted the new volume /dev/vdb at /srv/data, marker .team02-db-prod
+  prepare-data: ok
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   ufw rule for 12345 (Alloy) on db-prod
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/postgres
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  assert_host db: all checks passed
+  boot_local: db stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-08T18:00:54Z .. 2026-12-08T18:02:32Z (F-10, RUN_ID 20261208T175327Z)
+Command:   tests/boot/boot_local.sh db --no-data-disk --extra-disk signature.img --extra-disk random.img; checks over SSH; sha256 of the first 8 MiB before/after
+Criterion: foreign disks: with a swap-signature disk and a random-bytes disk (no signature) and no data volume, nothing is formatted, Docker stays inactive and both disks are byte-identical afterwards
+Git:       5fafb8d + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 6879 MiB available at the start
+
+  boot_local: db (db-prod) booting, 2048 MB, data disk 0, ssh 127.0.0.1:22203
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 49 s: status: done 
+  fd0  disk    4K
+  sr0  rom   376K
+  sr1  rom  1024M
+  vda  disk   12G
+  vdb  disk    2G
+  vdc  disk    2G
+  /dev/vdb: ENDIANNESS="LITTLE" FSBLOCKSIZE="4096" FSSIZE="2147479552" UUID="bd82ea4c-330d-408e-a816-f19daca27a34" VERSION="1" TYPE="swap" USAGE="other"
+        4 prepare-data: the first MiB of /dev/vdc is not zero: it holds data, not formatting
+  ok   docker.service
+  ok   /srv/data mounted
+  ok   refusal of the random disk logged
+  ok   mkfs never ran
+  boot_local: db stopped, disks removed
+  ok   first 8 MiB of both disks unchanged (sha256)
+  ok   swap signature still there
+
+Result: PASS

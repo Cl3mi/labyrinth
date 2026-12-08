@@ -30,6 +30,12 @@
 # A trap removes the autoscaler pause file, the local rendered files and the
 # master connections, also on failure or interrupt.
 #
+# Private game image: with GHCR_TOKEN set (the job's GITHUB_TOKEN, packages:
+# read) and GHCR_USER (github.actor), the activate step logs in to ghcr.io on the
+# VM before its pulls and logs out right after them, also when they fail. The
+# token travels on the step's stdin over SSH: never in a command line, an env
+# file or the log. Without GHCR_TOKEN the image is pulled anonymously (public).
+#
 # --dry-run renders the env files (so a missing secret or an unset public IP
 # fails here as well) and prints every remote step instead of running it.
 # DEPLOY_ENVS_DIR (local tests only) replaces deploy/envs.
@@ -60,6 +66,15 @@ if [ "$env" = ops ]; then
   if [ -n "$digest" ] || [ -n "$no_drain" ]; then usage; fi
 else
   [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "deploy: digest must be sha256:<64 hex>, got '$digest'" >&2; exit 2; }
+fi
+
+# the registry token stays in this shell only (not exported to any child process)
+ghcr_token=${GHCR_TOKEN:-}
+ghcr_user=${GHCR_USER:-}
+unset GHCR_TOKEN
+if [ -n "$ghcr_token" ] && ! [[ $ghcr_user =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$ ]]; then
+  echo "deploy: GHCR_TOKEN is set, but GHCR_USER is not a GitHub user name: '$ghcr_user'" >&2
+  exit 2
 fi
 
 case $env in
@@ -176,6 +191,23 @@ copy_to() {
 
 steps() { local vm=$1; shift; remote "$vm" "$REMOTE_DIR/scripts/host_steps.sh $*"; }
 
+# activate <vm> <agent>...: the pulls, with a registry login when GHCR_TOKEN is set
+# (the token on stdin; printf is a shell builtin, so it is in no process's argv)
+activate() {
+  local vm=$1
+  shift
+  if [ -z "$ghcr_token" ]; then
+    steps "$vm" activate "$@"
+    return
+  fi
+  local cmd="$REMOTE_DIR/scripts/host_steps.sh activate --ghcr-login '$ghcr_user' $*"
+  if [ "$dry" = 1 ]; then
+    printf '[%s] %s (token on stdin)\n' "$vm" "$cmd"
+  else
+    printf '%s\n' "$ghcr_token" | on_vm "$vm" "$cmd"
+  fi
+}
+
 # units of a VM: the autoscaler on app VMs, backup and prune where the database
 # runs. Without deploy/db/backup/age.pub there is no backup: prod refuses to deploy
 # (checked before any VM is touched), staging deploys with a warning.
@@ -225,7 +257,7 @@ for vm in "${vms[@]}"; do
   log "== $vm"
   copy_to "$vm"
   # shellcheck disable=SC2086 # AGENTS is a list of services
-  steps "$vm" activate $AGENTS
+  activate "$vm" $AGENTS
   # shellcheck disable=SC2086
   steps "$vm" agents $AGENTS
   case $vm in

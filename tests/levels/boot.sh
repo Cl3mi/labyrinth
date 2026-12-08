@@ -3,6 +3,10 @@
 # Stage 2 VM boots locally in QEMU from the Ubuntu 24.04 cloud image
 # (tests/boot/boot_local.sh) and is checked over SSH (tests/boot/assert_host.sh).
 #   B-01 ops, B-02 app (app-prod), B-03 db (db-prod): assert_host.sh passes
+#   B-05 app: infra/scripts/collect_host_keys.sh and team_users.sh against the
+#        running VM: host keys collected; a second team user added (login, sudo,
+#        same setup as the cloud-init user), removed (login refused), re-added
+#        (tests/boot/team_users_local.sh)
 #   F-10 db without data volume: Docker and Postgres stay down; the volume
 #        hot-plugged afterwards: mounted, Docker started, assert_host.sh passes;
 #        and with two disks that hold something (swap signature, random bytes)
@@ -84,6 +88,19 @@ boot_b02() {
 boot_b03() {
   _boot_evidence B-03 "boot of the db profile (db-prod)" "assert_host.sh db passes" \
     "tests/boot/boot_local.sh db && tests/boot/assert_host.sh db" _b03
+}
+
+_b05() {
+  local rc=0
+  "$BOOT_DIR/boot_local.sh" app || rc=$?
+  [ "$rc" -ne 0 ] || "$BOOT_DIR/team_users_local.sh" app || rc=$?
+  "$BOOT_DIR/boot_local.sh" --stop app
+  return "$rc"
+}
+boot_b05() {
+  _boot_evidence B-05 "team users and host keys on a running VM (app profile)" \
+    "collect_host_keys.sh writes the VM's own host key (a wrong ops fingerprint is refused); team_users.sh adds a second user who then logs in with sudo, set up like the cloud-init user, AllowUsers = team users + deploy; after its key is removed its login fails; negative control: before the sync the new user's login is refused" \
+    "tests/boot/boot_local.sh app && tests/boot/team_users_local.sh app" _b05
 }
 
 _f10() {
@@ -199,6 +216,7 @@ level_boot() {
   check boot-b01-ops boot_b01
   check boot-b02-app boot_b02
   check boot-b03-db boot_b03
+  check boot-b05-team-users boot_b05
   check boot-f10-no-data-disk boot_f10
   check boot-f10-foreign-disks boot_f10_foreign
   check boot-b04-staging-1g boot_b04

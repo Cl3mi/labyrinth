@@ -8,7 +8,8 @@ name: Delivery
 # after the runner is registered and no Stage 2 instance can be mistaken for the
 # Stage 1 servers). They check out the pushed commit of cloud-project, never PR
 # code. Secrets: GitHub environment secrets of staging / production (see
-# deploy/README.md).
+# deploy/README.md); the image is pulled on the VMs with the job's own
+# GITHUB_TOKEN, so the package may stay private.
 
 on:
   push:
@@ -115,6 +116,11 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
     environment: staging
+    # packages: read lets the job's GITHUB_TOKEN pull the (private) game image;
+    # deploy.sh logs in on the VM only for the pulls
+    permissions:
+      contents: read
+      packages: read
     timeout-minutes: 40
     steps:
       - name: Checkout
@@ -126,7 +132,10 @@ jobs:
           DIGEST: ${{ needs.build.outputs.digest }}
           NO_DRAIN: ${{ inputs.no_drain && '--no-drain' || '' }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # optional override; empty: the committed infra/known_hosts
           SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DB_OWNER_PASSWORD: ${{ secrets.DB_OWNER_PASSWORD }}
           DB_APP_PASSWORD: ${{ secrets.DB_APP_PASSWORD }}
           DB_MONITOR_PASSWORD: ${{ secrets.DB_MONITOR_PASSWORD }}
@@ -158,6 +167,11 @@ jobs:
     runs-on: [self-hosted, team02, ops]
     # required reviewers on this environment (repository settings)
     environment: production
+    # packages: read lets the job's GITHUB_TOKEN pull the (private) game image;
+    # deploy.sh logs in on the VM only for the pulls
+    permissions:
+      contents: read
+      packages: read
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -169,7 +183,10 @@ jobs:
           DIGEST: ${{ needs.build.outputs.digest }}
           NO_DRAIN: ${{ inputs.no_drain && '--no-drain' || '' }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # optional override; empty: the committed infra/known_hosts
           SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DB_OWNER_PASSWORD: ${{ secrets.DB_OWNER_PASSWORD }}
           DB_APP_PASSWORD: ${{ secrets.DB_APP_PASSWORD }}
           DB_MONITOR_PASSWORD: ${{ secrets.DB_MONITOR_PASSWORD }}

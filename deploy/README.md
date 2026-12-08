@@ -109,24 +109,43 @@ Only **environment** secrets, no repository secrets. Values never go into the re
 
 | Environment | Secrets | Variables |
 |---|---|---|
-| `staging` | `DEPLOY_SSH_KEY`, `DB_OWNER_PASSWORD`, `DB_APP_PASSWORD`, `DB_MONITOR_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SSH_KNOWN_HOSTS` |
-| `production` (required reviewers) | `DEPLOY_SSH_KEY`, `DB_OWNER_PASSWORD`, `DB_APP_PASSWORD`, `DB_MONITOR_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SSH_KNOWN_HOSTS` |
-| `ops` | `DEPLOY_SSH_KEY`, `NTFY_TOPIC`, `GRAFANA_ADMIN_USER` (never `admin`), `GRAFANA_ADMIN_PASSWORD` | `SSH_KNOWN_HOSTS` |
-| repository | – (the build job uses the built-in `GITHUB_TOKEN` with `packages: write`) | `DELIVERY_ENABLED` (`true` once the runner is registered) |
+| `staging` | `DEPLOY_SSH_KEY`, `DB_OWNER_PASSWORD`, `DB_APP_PASSWORD`, `DB_MONITOR_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SSH_KNOWN_HOSTS` (optional) |
+| `production` (required reviewers) | `DEPLOY_SSH_KEY`, `DB_OWNER_PASSWORD`, `DB_APP_PASSWORD`, `DB_MONITOR_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `SSH_KNOWN_HOSTS` (optional) |
+| `ops` | `DEPLOY_SSH_KEY`, `NTFY_TOPIC`, `GRAFANA_ADMIN_USER` (never `admin`), `GRAFANA_ADMIN_PASSWORD` | `SSH_KNOWN_HOSTS` (optional) |
+| repository | – (the jobs use the built-in `GITHUB_TOKEN`: `packages: write` to push, `packages: read` to pull) | `DELIVERY_ENABLED` (already `true`; the deploy jobs still need the registered runner) |
+
+In this personal repository only the owner may set environment secrets and
+variables or create a runner registration token. Teammates do that with the
+fine-grained token kept on the team's shared drive (e.g. `gh secret set NAME
+--env staging`, `gh variable set ...`), never with a token in the repo.
 
 - `DEPLOY_SSH_KEY`: the private half of the environment's deploy key (public halves
   in `infra/deploy-keys/`; the key works only from 10.1.2.10 and only for commands).
-- `SSH_KNOWN_HOSTS`: one line per VM of the environment, keyed by VM name, e.g.
-  `app-staging ssh-ed25519 AAAA...` (`ssh-keyscan` on ops after the VM booted,
-  checked against the VM's console). Host keys are always checked.
-- The game image must be pullable by the VMs: make the GHCR package
-  `labyrinth-server` public (the repository is public), or the VMs need a pull
-  token.
+- Host keys: the committed `infra/known_hosts` (one line per VM keyed by VM
+  name, e.g. `app-staging ssh-ed25519 AAAA...`; written by
+  `infra/scripts/collect_host_keys.sh` after an apply or rebuild, see
+  `infra/README.md`). `with_deploy_key.sh` uses the environment variable
+  `SSH_KNOWN_HOSTS` instead when it is set and not empty, and refuses when
+  neither has an entry. Host keys are always checked; a rebuilt VM needs a new
+  `known_hosts` commit before its next deploy.
+- The game image may stay private: the deploy jobs have `packages: read` and
+  pass their `GITHUB_TOKEN` (`GHCR_TOKEN`) and `github.actor` (`GHCR_USER`) to
+  `deploy.sh`. On each VM the activate step runs `docker login ghcr.io
+  --password-stdin` with the token on stdin over SSH (never in a command line,
+  an env file or the log), pulls, and runs `docker logout ghcr.io` right after,
+  also when a pull fails. The token is the job's own and expires with the job.
+  The package must grant this repository read access, which it has when this
+  repository's workflow pushed it (package settings → "Manage Actions access").
+  Without `GHCR_TOKEN` the pull is anonymous (public package).
 
 ## Local tests
 
 - `deploy/scripts/test_deploy.sh` (level unit): `deploy.sh --dry-run` step order,
-  trap, refusals.
+  trap, refusals; the registry login through a stub `ssh` (token only on the
+  activate step's stdin); the host key source of `with_deploy_key.sh`.
+- `deploy/scripts/test_host_steps.sh` (level unit): the host steps with stubbed
+  docker, including login before the pulls and logout after them on success and
+  failure.
 - `deploy/scripts/test_rollout.py` (level unit): the rollout decisions, including a
   spoofed idle duplicate of an instance in a game (F-07).
 - `tests/boot/deploy_local.sh` (level boot, D-03): two real deploys onto the QEMU

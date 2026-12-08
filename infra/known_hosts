@@ -1,0 +1,7 @@
+# SSH host keys of the Stage 2 VMs, one line per VM, keyed by VM name:
+#   <vm name> <key type> <key>        e.g. app-staging ssh-ed25519 AAAA...
+# Public data. Written by infra/scripts/collect_host_keys.sh after an apply or a
+# VM rebuild (a rebuilt VM has new host keys), then committed. Read by the deploy
+# (deploy/scripts/with_deploy_key.sh; the GitHub environment variable
+# SSH_KNOWN_HOSTS overrides it when set) and by infra/scripts/team_users.sh.
+# No entries until the VMs exist.

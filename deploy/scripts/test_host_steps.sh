@@ -6,6 +6,9 @@
 #   - pause fails when an autoscaler pass is still running after the wait;
 #   - activate: a failed pull discards .env.new and leaves .env untouched; a good
 #     pull makes .env.new the .env, also when no agent is named (nothing to pull);
+#     with --ghcr-login: docker login ghcr.io (token from stdin) before the pulls,
+#     docker logout ghcr.io after them on success and on failure (also when the
+#     login fails), the token never in a command line or the calls log;
 #   - agents: Alloy is restarted when its configuration file changed (or no hash
 #     was recorded yet), not otherwise, and not when it is not deployed;
 #   - db: Postgres re-reads its configuration after `up` (pg_hba.conf); a pg_hba
@@ -40,6 +43,9 @@ run_step() {
     docker() {
       echo "docker $*" >>"$CALLS"
       case "$*" in
+        login*)
+          cat >"$tmp/login_stdin"
+          [ "${STUB_LOGIN_FAIL:-0}" = 1 ] && return 1; return 0 ;;
         *" pull "*) [ "${STUB_PULL_FAIL:-0}" = 1 ] && return 1; return 0 ;;
         *"ps --status running"*) tr ' ' '\n' <<<"${STUB_RUNNING:-}" ;;
         *"ps -aq traefik"*) echo "${STUB_TRAEFIK_ID-abc123}" ;;
@@ -88,6 +94,37 @@ expect "activate without agents (nothing to pull for them)" 0 "$(run_step step_a
 expect ".env after activate without agents" "IMAGE='newer'" "$(cat "$HOST_STEPS_DIR/.env")"
 expect "without agents: only the stack is pulled" "1 0" \
   "$(grep -c -- '--env-file .env.new pull' "$CALLS") $(grep -c -- '-p agents.* pull' "$CALLS")"
+
+echo "== activate with a registry login (private image)"
+TOKEN=s2t-ghcr-token-secret
+echo "IMAGE='old'" >"$HOST_STEPS_DIR/.env"
+echo "IMAGE='new'" >"$HOST_STEPS_DIR/.env.new"
+: >"$CALLS"
+expect "activate with login and good pulls" 0 "$(printf '%s\n' "$TOKEN" | run_step step_activate --ghcr-login s2t-actor node-exporter)"
+expect ".env after login + good pulls" "IMAGE='new'" "$(cat "$HOST_STEPS_DIR/.env")"
+expect "login, stack pull, agents pull, logout in this order" "login|pull|pull|logout" \
+  "$(sed -n 's/^docker \(login\|logout\).*/\1/p; s/^docker .* pull .*/pull/p' "$CALLS" | paste -sd'|')"
+expect "login command" "docker login ghcr.io -u s2t-actor --password-stdin" "$(grep '^docker login' "$CALLS")"
+expect "logout command" "docker logout ghcr.io" "$(grep '^docker logout' "$CALLS")"
+expect "token reached docker login on stdin" "$TOKEN" "$(cat "$tmp/login_stdin")"
+expect "agents named after the login are pulled" 1 "$(grep -c -- '-p agents.* pull --quiet node-exporter$' "$CALLS")"
+echo "IMAGE='newer'" >"$HOST_STEPS_DIR/.env.new"
+: >"$CALLS"
+expect "activate with login and a failed pull fails" 1 "$(printf '%s\n' "$TOKEN" | STUB_PULL_FAIL=1 run_step step_activate --ghcr-login s2t-actor node-exporter)"
+expect "failed pull: logged out anyway" 1 "$(grep -c '^docker logout ghcr.io' "$CALLS")"
+expect "failed pull: .env unchanged" "IMAGE='new'" "$(cat "$HOST_STEPS_DIR/.env")"
+echo "IMAGE='newer'" >"$HOST_STEPS_DIR/.env.new"
+: >"$CALLS"
+expect "failed login fails the step" 1 "$(printf '%s\n' "$TOKEN" | STUB_LOGIN_FAIL=1 run_step step_activate --ghcr-login s2t-actor node-exporter)"
+expect "failed login: no pull, logout anyway" "0 1" "$(grep -c ' pull ' "$CALLS") $(grep -c '^docker logout' "$CALLS")"
+expect "failed login: .env.new discarded, .env unchanged" "absent IMAGE='new'" \
+  "$([ -e "$HOST_STEPS_DIR/.env.new" ] && echo present || echo absent) $(cat "$HOST_STEPS_DIR/.env")"
+expect "login without a user name refused" 1 "$(printf '%s\n' "$TOKEN" | run_step step_activate --ghcr-login)"
+echo "IMAGE='new'" >"$HOST_STEPS_DIR/.env.new"
+: >"$CALLS"
+expect "activate without login (public image)" 0 "$(run_step step_activate node-exporter)"
+expect "without login: neither login nor logout" 0 "$(grep -c '^docker log\(in\|out\)' "$CALLS")"
+if grep -rq "$TOKEN" "$CALLS" "$tmp/out"; then bad "the token appears in the calls log or the output"; else ok "token never in the calls log or the output"; fi
 
 echo "== agents: Alloy restart on a changed configuration"
 echo "a: 1" >"$HOST_STEPS_DIR/agents/alloy/config.alloy"

@@ -649,6 +649,33 @@ client). `tests/check.sh boot` runs all of them, one VM at a time.
   the sudo and installer checks and the gzipped user data; B-04 PASS: game to
   `GAME_OVER` in 6.8 s, MemAvailable 409 MiB, no OOM.
 
+## B-05: team users and host keys on a running VM
+
+- **Goal:** 8
+- **Check:** `boot_local.sh app`, then `tests/boot/team_users_local.sh app`: the
+  laptop scripts run against the VM through their test hooks (forwarded SSH
+  port, no bastion), as the cloud-init team user `tester`.
+  `infra/scripts/collect_host_keys.sh` with a wrong `--ops-fingerprint`, then with
+  the right one (ops and the VM: `ssh-keyscan` from "ops", here the VM itself);
+  every later connection is checked strictly against the collected file.
+  `infra/scripts/team_users.sh` with a second key `newbie`: `--dry-run`, the real
+  run, a second run; then `newbie.pub` removed and the script run; then added
+  again.
+- **Pass:** the wrong fingerprint is refused and nothing is written; the
+  collected lines for ops and the VM equal the VM's
+  `/etc/ssh/ssh_host_ed25519_key.pub`; the dry run creates nothing and leaves
+  `AllowUsers` unchanged; after the sync `newbie` logs in and `sudo -n` works, its
+  groups, shell, locked password, expiry, home/`~/.ssh`/`authorized_keys` owners
+  and modes and its sudo rule equal tester's (made by cloud-init), `AllowUsers` =
+  `newbie tester deploy`, `visudo -c` passes, a second run changes nothing; after
+  the removal `newbie`'s login is refused, `tester` still logs in, `AllowUsers` =
+  `tester deploy`, the account is expired, `authorized_keys` is empty, the home
+  exists, no sudo rule; after the re-add login and sudo work again, no expiry.
+- **Negative control:** before the sync, `newbie`'s login is refused (so the
+  login check can fail); the wrong `--ops-fingerprint` is refused.
+- **Task:** handover (team keys without VM replacement, host keys in the repo)
+- **Evidence:** `2026-12-08_B-05.txt`
+
 ## F-10: VM boot without data volume
 
 - **Goal:** 4

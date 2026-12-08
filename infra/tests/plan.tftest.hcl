@@ -180,10 +180,22 @@ run "prod_enabled" {
     condition     = alltrue([for k, v in cloudstack_instance.vm : v.user_data == base64gzip(module.cloud_init[k].user_data) && length(v.user_data) <= 32768])
     error_message = "instance user_data must be base64gzip of the cloud-config and at most 32768 characters: ${jsonencode({ for k, v in cloudstack_instance.vm : k => length(v.user_data) })}"
   }
-  # the user data hash that replaces the VM when it changes
+  # the user data hash that replaces the VM when it changes: the user data
+  # rendered without team keys (team users are synced on running VMs by
+  # scripts/team_users.sh), while the instance itself gets every current key
   assert {
-    condition     = alltrue([for k, v in cloudstack_instance.vm : terraform_data.user_data[k].input == sha256(module.cloud_init[k].user_data)])
-    error_message = "terraform_data.user_data must hold sha256 of each VM's user data"
+    condition     = alltrue([for k, v in cloudstack_instance.vm : terraform_data.user_data[k].input == sha256(module.cloud_init_hash[k].user_data)])
+    error_message = "terraform_data.user_data must hold sha256 of each VM's user data rendered without team keys"
+  }
+  assert {
+    condition = alltrue([for k, m in module.cloud_init_hash :
+      !strcontains(m.user_data, "fixture-alice") && !strcontains(m.user_data, "fixture-bob") && strcontains(m.user_data, "AllowUsers deploy")
+    && strcontains(module.cloud_init[k].user_data, "fixture-alice") && strcontains(module.cloud_init[k].user_data, "AllowUsers alice bob deploy")])
+    error_message = "the hashed user data must not contain the team keys, the instance's user data must contain all of them"
+  }
+  assert {
+    condition     = output.user_data_hash == { for k, v in terraform_data.user_data : k => v.input }
+    error_message = "output user_data_hash must show each VM's replacement hash"
   }
   # host firewall: the game ports per environment, as ufw writes them
   assert {
@@ -217,4 +229,60 @@ run "no_team_keys_fails" {
   }
 
   expect_failures = [cloudstack_instance.vm]
+}
+
+# Baseline for the two runs below: the hashes alone, applied against the mock
+# provider, so the output is a known value (a plan-only run hands its outputs on
+# as unknown). Only terraform_data is targeted: nothing with prevent_destroy is
+# created, so the test can clean up.
+run "hash_baseline" {
+  command = apply
+
+  variables {
+    enable_prod = true
+  }
+
+  plan_options {
+    target = [terraform_data.user_data]
+  }
+}
+
+# Adding or removing a team key never replaces a VM: the hash stays the same
+# (scripts/team_users.sh brings running VMs up to date), while the instances'
+# user data carries the current keys for new or rebuilt VMs.
+run "team_keys_change_keeps_hash" {
+  command = plan
+
+  variables {
+    enable_prod   = true
+    team_keys_dir = "tests/fixtures/team-keys-one"
+    baseline_hash = run.hash_baseline.user_data_hash
+  }
+
+  assert {
+    condition     = output.user_data_hash == var.baseline_hash
+    error_message = "removing a team key changed the user data hash (would replace VMs): ${jsonencode(output.user_data_hash)} vs ${jsonencode(var.baseline_hash)}"
+  }
+  assert {
+    condition = length(module.cloud_init) == 4 && alltrue([for k, m in module.cloud_init :
+    strcontains(m.user_data, "AllowUsers alice deploy") && strcontains(m.user_data, "fixture-alice") && !strcontains(m.user_data, "fixture-bob")])
+    error_message = "the user data the instances get must carry exactly the current team keys (alice only)"
+  }
+}
+
+# Any other change of the user data still changes the hash (here: other deploy
+# keys), so the VM is replaced as before.
+run "other_change_changes_hash" {
+  command = plan
+
+  variables {
+    enable_prod     = true
+    deploy_keys_dir = "tests/fixtures/deploy-keys-alt"
+    baseline_hash   = run.hash_baseline.user_data_hash
+  }
+
+  assert {
+    condition     = length(output.user_data_hash) == 4 && alltrue([for k, h in output.user_data_hash : h != var.baseline_hash[k]])
+    error_message = "a changed deploy key must change every VM's user data hash: ${jsonencode(output.user_data_hash)} vs ${jsonencode(var.baseline_hash)}"
+  }
 }

@@ -5,9 +5,11 @@
 #   DEPLOY_SSH_KEY_FILE  private key of the environment's deploy key (in CI written
 #                        from the environment secret DEPLOY_SSH_KEY to a 0600 file)
 #   DEPLOY_KNOWN_HOSTS   known_hosts file with one line per VM, keyed by VM name
-#                        ("app-staging ssh-ed25519 AAAA..."; in CI from the
-#                        environment variable SSH_KNOWN_HOSTS). Host keys are
-#                        always checked; an unknown or changed key stops the run.
+#                        ("app-staging ssh-ed25519 AAAA..."; in CI
+#                        with_deploy_key.sh writes it from the environment
+#                        variable SSH_KNOWN_HOSTS or the committed
+#                        infra/known_hosts). Unset: infra/known_hosts. Host keys
+#                        are always checked; an unknown or changed key stops the run.
 #   DEPLOY_SSH_OPTS      extra ssh options (local tests: "-p 22202")
 #   DEPLOY_HOST_<VM>     address override per VM (local tests: DEPLOY_HOST_APP_STAGING=127.0.0.1)
 #   DEPLOY_CTL_DIR       directory of the control sockets (one master connection
@@ -15,6 +17,8 @@
 #
 # The deploy key only works from ops (10.1.2.10) and only for commands
 # (no-pty, no forwarding): the runner on ops is where these scripts run.
+
+SSH_LIB_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # vm_address <vm>: the VM's internal address (or its DEPLOY_HOST_<VM> override).
 vm_address() {
@@ -36,11 +40,11 @@ on_vm() {
   local vm=$1 addr
   shift
   addr=$(vm_address "$vm") || return
-  : "${DEPLOY_SSH_KEY_FILE:?DEPLOY_SSH_KEY_FILE is not set}" "${DEPLOY_KNOWN_HOSTS:?DEPLOY_KNOWN_HOSTS is not set}"
-  : "${DEPLOY_CTL_DIR:?DEPLOY_CTL_DIR is not set}"
+  : "${DEPLOY_SSH_KEY_FILE:?DEPLOY_SSH_KEY_FILE is not set}" "${DEPLOY_CTL_DIR:?DEPLOY_CTL_DIR is not set}"
+  local known=${DEPLOY_KNOWN_HOSTS:-$SSH_LIB_REPO/infra/known_hosts}
   # shellcheck disable=SC2086 # DEPLOY_SSH_OPTS is a list of options
   ssh -i "$DEPLOY_SSH_KEY_FILE" -o IdentitiesOnly=yes -o BatchMode=yes \
-    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$DEPLOY_KNOWN_HOSTS" -o HostKeyAlias="$vm" \
+    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" -o HostKeyAlias="$vm" \
     -o ControlMaster=auto -o ControlPath="$DEPLOY_CTL_DIR/%C" -o ControlPersist=600 \
     -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR \
     ${DEPLOY_SSH_OPTS:-} "deploy@$addr" "$@"

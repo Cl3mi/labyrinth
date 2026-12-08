@@ -4,11 +4,17 @@
 # uploaded the new env file as .env.new). deploy.sh calls them over SSH, one step
 # per call:
 #
-#   activate <agent>...         pull every image the new env file names (the stack
+#   activate [--ghcr-login <user>] <agent>...
+#                               pull every image the new env file names (the stack
 #                               of this VM and these agents) with .env.new, and only
 #                               when all pulls succeeded make it .env; on a failed
 #                               pull .env.new is removed and the running .env, and
-#                               with it the autoscaler, stay as they were
+#                               with it the autoscaler, stay as they were.
+#                               --ghcr-login: the game image is private; first
+#                               `docker login ghcr.io` as <user> with the token read
+#                               from stdin (never an argument or a file of ours),
+#                               and `docker logout ghcr.io` right after the pulls,
+#                               also when they or the login fail
 #   agents <service>...         monitoring agents (project agents); Alloy is
 #                               restarted when its configuration file changed
 #   db <env> [--exporter]       Postgres up (healthy), configuration reloaded (a
@@ -67,14 +73,38 @@ file_sum() { sha256sum "$1" | cut -d' ' -f1; }
 changed_since_deploy() { [ "$(cat ".state/$1.sha256" 2>/dev/null || true)" != "$(file_sum "$2")" ]; }
 record_deployed() { mkdir -p .state; file_sum "$2" >".state/$1.sha256"; }
 
+# the registry credentials docker login stored for deploy are removed again
+ghcr_logout() { docker logout ghcr.io >/dev/null 2>&1 || log "WARNING: docker logout ghcr.io failed"; }
+
 step_activate() {
+  local login_user=""
+  if [ "${1:-}" = --ghcr-login ]; then
+    login_user=${2:-}
+    [ -n "$login_user" ] || die "--ghcr-login needs a user name"
+    shift 2
+  fi
   [ -f .env.new ] || die "$DIR/.env.new missing"
   chmod 0600 .env.new
+  if [ -n "$login_user" ]; then
+    # logout on every way out of this step: failure, interrupt, lost connection
+    trap ghcr_logout EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    if ! docker login ghcr.io -u "$login_user" --password-stdin >/dev/null; then
+      rm -f .env.new
+      die "docker login ghcr.io failed: the new env file was discarded, .env is unchanged"
+    fi
+  fi
   # no agents named: nothing to pull for them (not a failure)
   if ! docker compose --env-file .env.new pull --quiet \
      || { [ $# -gt 0 ] && ! docker compose -p agents --env-file .env.new -f agents/compose.yml pull --quiet "$@"; }; then
     rm -f .env.new
     die "pull failed: the new env file was discarded, .env is unchanged"
+  fi
+  if [ -n "$login_user" ]; then
+    ghcr_logout
+    trap - EXIT HUP INT TERM
   fi
   mv .env.new .env
   log "images pulled, new env file active"

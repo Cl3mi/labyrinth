@@ -154,7 +154,8 @@ Alertmanager on ops alert to ntfy.sh.
   - the autoscaler runs on the host.
 - **Hosts:**
   - SSH key-only, `PermitRootLogin no`, `AllowUsers` = team users + `deploy`
-    (+ `runner` on ops);
+    (+ `runner` on ops); team users on running VMs synced by
+    `infra/scripts/team_users.sh`, host keys committed in `infra/known_hosts`;
   - unattended-upgrades;
   - ufw default deny inbound;
   - deploy keys restricted with
@@ -1050,6 +1051,9 @@ agents and ops stacks since Tasks 7–9. Scripts need Linux or WSL2.
   `ip_address`; `expunge = true`; `user_data` = rendered template;
   `terraform_data.user_data[each.key]` holds `sha256(rendered)`;
   `lifecycle { replace_triggered_by = [terraform_data.user_data[each.key]] }`.
+  *(rev. 08.12.)* The hash is taken over the user data rendered without team keys
+  (`module.cloud_init_hash`), so a team key change never replaces a VM; running
+  VMs are synced with `infra/scripts/team_users.sh` (boot check B-05).
 - **`volumes.tf`:** `cloudstack_disk` (`attach = true`, `d1.10`/`d1.20`),
   `prevent_destroy = true`.
 - **`snapshots.tf`:** `cloudstack_snapshot_policy` for the db-prod and app-staging
@@ -1240,14 +1244,17 @@ Evidence `S-22`.
   - `cmk list projects` resource counts → the new virtual router isn't counted as a
     team VM.
 
-  Commit `public_ip` into `deploy/envs/{staging,prod}.json`.
+  Commit `public_ip` into `deploy/envs/{staging,prod}.json`. Then
+  `infra/scripts/collect_host_keys.sh --ops-fingerprint <ED25519 fingerprint from
+  the ops console>` → commit `infra/known_hosts` (the deploy reads it; the
+  `SSH_KNOWN_HOSTS` variable stays empty unless an override is needed).
 - [ ] **Step 3: S-20.** `cmk list firewallrules` / `portforwardingrules` for `<s2-ip>` → exactly the Global Constraints set. On ops and app-staging: `/var/lib/cloud/instance/user-data.txt` starts with `1f 8b` (gzip), `cloud-init status` is `done`, and a second `tofu plan` shows no `user_data` or disk diff. Decide `delete_protection` on the data disks (depends on the CloudStack version).
-- [ ] **Step 4: ⚠ M7.** Get a runner token, then **one** SSH session to `<s2-ip>:22`:
+- [ ] **Step 4: ⚠ M7.** Get a runner token (owner only; teammates use the fine-grained token from the team's shared drive with `gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token`), then **one** SSH session to `<s2-ip>:22`:
   - as user `runner`: `config.sh --unattended --url https://github.com/Cl3mi/labyrinth --token … --labels team02,ops --name team02-ops`;
   - `svc.sh install runner && svc.sh start`.
 
   The runner shows "Idle" in GitHub.
-- [ ] **Step 4b: BackupMissing gate.** Before the first ops deploy, gate the prod branch of `BackupMissing` on prod existing (e.g. `and on() count(up{job="node",env="prod"}) > 0`) plus a promtool case (no prod target → silent); fix "; The" → "; the" in `evidence/2026-11-29_R-02-local.txt`.
+- [x] **Step 4b: BackupMissing gate.** (done 08.12., before the first apply) Before the first ops deploy, gate the prod branch of `BackupMissing` on prod existing (e.g. `and on() count(up{job="node",env="prod"}) > 0`) plus a promtool case (no prod target → silent); fix "; The" → "; the" in `evidence/2026-11-29_R-02-local.txt`.
 - [ ] **Step 5: Ops stack.** Dispatch `ops.yml` → Grafana on `<s2-ip>:3000` (VPN) with the renamed admin. Create personal Grafana accounts (RUNBOOK). Prometheus targets for ops and staging are up.
 
 ### Task 17: Staging live and proven

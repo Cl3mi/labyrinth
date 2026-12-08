@@ -9,6 +9,8 @@ Creates the Stage 2 part of the team's CloudStack project and nothing else:
 | `volumes.tf` | data volumes: ops 20 GB (`d1.20`), app-staging and db-prod 10 GB (`d1.10`) |
 | `snapshots.tf` | daily volume snapshots of the two database volumes, 03:30 Vienna, 7 kept |
 | `firewall.tf`, `portforward.tf` | on the Stage 2 IP only, `managed = true`, source `10.98.0.0/16`: 9082–9091 → app-prod, 9182 → app-staging, 22 and 3000 → ops |
+| `known_hosts` | SSH host keys of the VMs keyed by VM name (public; `scripts/collect_host_keys.sh` writes it) |
+| `scripts/team_users.sh`, `scripts/collect_host_keys.sh` | from a team laptop: sync team users on running VMs; collect host keys |
 | `backend.tf` | state in S3 `team02-tfstate/stufe2/terraform.tfstate` (lock file), encrypted by OpenTofu (state and plan) |
 
 Stage 1 (its VM, network, IP and rules) is not referenced anywhere. The
@@ -23,8 +25,14 @@ identifiers that must never appear are listed in `../tools/stage1-ids.txt`;
 - **User data is immutable.** `terraform_data.user_data[<vm>]` holds the hash of
   each VM's rendered cloud-init and replaces the VM when it changes; the instance
   ignores in-place changes of `user_data` (they would stop and start the VM). A
-  changed template, team key or deploy key therefore shows up as a replacement in
-  the plan. **This includes every file embedded in the user data**:
+  changed template or deploy key therefore shows up as a replacement in the plan.
+  **Team keys are the exception:** the hash is taken over the user data rendered
+  without team users (`module.cloud_init_hash`), so adding or removing a file in
+  `team-keys/` never replaces a VM. The instances still get the user data with
+  every current key, so a new or rebuilt VM has the whole team;
+  running VMs are synced with `scripts/team_users.sh` (`team-keys/README.md`).
+  The output `user_data_hash` shows each VM's hash.
+  **The hash includes every file embedded in the user data**:
   `cloud-init/*` (templates, `setup.sh`, `prepare-data.sh`, `install-units.sh`,
   `host-facts.sh`, `install-runner.sh`), `deploy/agents/rootfs_metrics.sh` with its
   `labyrinth-rootfs-metrics.service`/`.timer`, and the game ports and exporter
@@ -97,8 +105,31 @@ A deliberate VM replacement names the resource, e.g.
 `ALLOW_DELETE='cloudstack_instance.vm["app-staging"]' plan_guard.sh tfplan`; for a
 prod VM also `ALLOW_PROD_VM='cloudstack_instance.vm["app-prod"]'`.
 
+After an apply that created or rebuilt a VM, collect its SSH host keys into
+`known_hosts` and commit the file (the deploy and `team_users.sh` check every
+connection against it; the GitHub environment variable `SSH_KNOWN_HOSTS`
+overrides it only when set):
+
+```bash
+infra/scripts/collect_host_keys.sh --ops-fingerprint SHA256:...   # all four VMs
+git add infra/known_hosts && git commit -m "Host keys after apply"
+```
+
+Trust starts at ops. While `known_hosts` has no `ops` line (first apply, or ops
+was rebuilt: delete its line first), the script reads ops's key with
+`ssh-keyscan` and accepts it only if its fingerprint equals the ED25519 line
+cloud-init printed on the ops console at first boot (CloudStack UI → the
+instance → console or console log, between `BEGIN SSH HOST KEY FINGERPRINTS` and
+`END SSH HOST KEY FINGERPRINTS`); pass it as `--ops-fingerprint` or confirm when
+asked. The other VMs' keys are then read with `ssh-keyscan` from ops over the
+internal network, through the checked connection. A VM that does not answer
+(not created yet) keeps its old line.
+
 After the first apply of ops, register the runner by hand (it is installed and
-checksum-verified, but registration needs a one-time code from GitHub):
+checksum-verified, but registration needs a one-time code from GitHub). Only the
+repository owner can create that code; teammates do it with the fine-grained
+token from the team's shared drive:
+`gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token`, then
 `sudo -u runner /opt/actions-runner/config.sh --url ... --token ...`.
 
 ## What cloud-init sets up (`cloud-init/`)
@@ -106,7 +137,8 @@ checksum-verified, but registration needs a one-time code from GitHub):
 `main.tf` is a module that renders one VM's cloud-config from `app.yaml.tftpl`,
 `db.yaml.tftpl` or `ops.yaml.tftpl`; the boot tests render it the same way.
 
-- Users: team users from `team-keys/` (sudo, key only), `deploy` (the
+- Users: team users from `team-keys/` (sudo, key only; on running VMs kept in
+  sync by `scripts/team_users.sh`), `deploy` (the
   environment's key from `deploy-keys/`, restricted to ops; group `docker`, no
   sudo), on ops `runner` (no Docker group, no sudo, no key). No password for
   anyone, no default `ubuntu` user.
@@ -151,9 +183,14 @@ Nothing secret is in the user data; `tests/plan.tftest.hcl` fails if it matches
   (`scripts/test_plan_guard.sh`), `prepare-data.sh` against stubbed disk tools
   (`cloud-init/test_prepare_data.sh`), the snapshot normalisation
   (`scripts/test_stage1_snapshot.sh`) and the Stage 1 identifier check.
+- `tests/check.sh unit` also runs `scripts/test_team_users.sh`:
+  `team_users.sh` and `collect_host_keys.sh` against stubbed `ssh` and
+  `ssh-keyscan` (refusals, connection paths, host key options).
 - `tests/check.sh boot`: boots each profile in QEMU and checks it
-  (`tests/boot/`), including the boot without data volume (F-10) and the staging
-  profile in 1 GB with a game (B-04). Run it before every apply.
+  (`tests/boot/`), including the boot without data volume (F-10), the staging
+  profile in 1 GB with a game (B-04), and `team_users.sh` / `collect_host_keys.sh`
+  against a running VM (B-05: a user added, removed, added again). Run it before
+  every apply.
 
 Versions: OpenTofu ≥ 1.10 (tests use 1.13.10), provider `cloudstack/cloudstack`
 0.7.0 (lock file committed, with the `zh:` hashes of every platform the

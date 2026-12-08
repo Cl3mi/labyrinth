@@ -15,13 +15,33 @@ module "cloud_init" {
   deploy_key = local.deploy_keys[each.value.deploy_env]
 }
 
-# Holds the hash of each VM's user data. User data is applied once at the first
-# boot, so a change must replace the VM (replace_triggered_by below) rather than
-# be patched in place; the plan then shows a replacement, which plan_guard.sh
-# refuses for the prod VMs unless explicitly allowed.
+# The same user data without the team users, only for the hash below. Team users
+# (infra/team-keys/) change whenever someone joins or leaves; replacing every VM
+# for that would cost the data on it and a maintenance window. Running VMs get
+# them from scripts/team_users.sh instead; new or rebuilt VMs get every current
+# key from the instance's user data above.
+module "cloud_init_hash" {
+  source   = "./cloud-init"
+  for_each = local.active_vms
+
+  name       = each.key
+  template   = each.value.template
+  env        = each.value.env
+  vm_ip      = each.value.ip
+  data_disk  = each.value.data_disk != null
+  swap       = each.value.swap
+  team_keys  = {}
+  deploy_key = local.deploy_keys[each.value.deploy_env]
+}
+
+# Holds the hash of each VM's user data (without the team users, see above). User
+# data is applied once at the first boot, so a change must replace the VM
+# (replace_triggered_by below) rather than be patched in place; the plan then
+# shows a replacement, which plan_guard.sh refuses for the prod VMs unless
+# explicitly allowed.
 resource "terraform_data" "user_data" {
   for_each = local.active_vms
-  input    = sha256(module.cloud_init[each.key].user_data)
+  input    = sha256(module.cloud_init_hash[each.key].user_data)
 }
 
 resource "cloudstack_instance" "vm" {

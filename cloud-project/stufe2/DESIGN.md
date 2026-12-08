@@ -165,6 +165,20 @@ cloud-init does not re-run its per-instance modules. Every instance therefore ge
 `terraform_data` holds the SHA-256 of the rendered template. A config change then
 shows up as a planned replacement.
 
+*(rev. 08.12., team handover)* **Team keys are the one exception.** The hash is
+taken over the user data rendered **without** team users (a second module
+instance with an empty key map), so adding or removing a file in
+`infra/team-keys/` never plans a replacement; the instance's `user_data` still
+carries every current key, so a new or rebuilt VM gets the whole team. Running VMs
+are synced by `infra/scripts/team_users.sh` (run from a laptop by any team user
+through ops): it creates the users exactly as cloud-init does, rewrites
+`AllowUsers` in the cloud-init sshd drop-in (`sshd -t`, reload), and locks,
+expires and empties the keys of users whose file is gone (homes kept). It refuses
+to remove the last team user or the invoking one. Cost: a removed key stays usable
+on running VMs until the next sync. Reason: teammates join and leave during the
+semester, and replacing every VM (prod included) for that would cost a maintenance
+window each time.
+
 *(rev. R-M3)* Data volumes are mounted **fail-closed**:
 - the docker and compose units get `RequiresMountsFor=/srv/data`;
 - a marker file `/srv/data/.team02-<role>` is written when the volume is first
@@ -285,9 +299,12 @@ Details:
   documented time window.
 
 **D8 – Repo.** → everything in `Cl3mi/labyrinth` (public): Dockerfile, deploy files,
-`infra/`, workflows. Image `ghcr.io/cl3mi/labyrinth-server`, public. Reason: no extra
-repos; a public image needs no pull token and contains only code that is already
-public. Evidence files are scrubbed of secrets **and** personal data (NetBird IPs,
+`infra/`, workflows. Image `ghcr.io/cl3mi/labyrinth-server`. Reason: no extra
+repos. *(rev. 08.12.)* The package may stay private (only the repo owner can change
+its visibility): the deploy jobs get `packages: read`, and `deploy.sh` logs in on
+each VM with the job's `GITHUB_TOKEN` (token on stdin over SSH) just for the pulls
+and logs out right after, also on failure. Cost: one more short-lived secret in
+transit per deploy. Evidence files are scrubbed of secrets **and** personal data (NetBird IPs,
 player names) before commit. Exception (decision 28.11.): the planning documents
 (`DESIGN.md`, `PLAN.md`, `PLAN.state.md`, `REVIEW.md`, `REVIEW-BRIEF.md`) stay local
 and are never committed. They are in `.git/info/exclude`, and a local pre-push hook
@@ -763,6 +780,11 @@ Otherwise:
    - block force pushes.
 7. Alternative to all of the above: the `gh secret set` / `gh api` commands from
    `infra/scripts/github_setup.md`, run with `! <command>`.
+8. *(rev. 08.12.)* The repository is personal: only the owner may set environment
+   secrets and variables or create runner registration tokens. Teammates do these
+   with the fine-grained token kept on the team's shared drive. The repository
+   variable `DELIVERY_ENABLED` is already `true`. `SSH_KNOWN_HOSTS` is optional:
+   the deploy reads the committed `infra/known_hosts` when the variable is empty.
 
 #### ⚠ MANUAL M5 – ntfy on your phone
 Install the **ntfy** app → **+** → **Subscribe to topic** → server `ntfy.sh` (default) → topic = value of `NTFY_TOPIC`. Optional: add teammates.
@@ -781,11 +803,16 @@ To Stefan Gschirr (contact for platform issues). Draft in `infra/scripts/mail_le
    and port forwards, snapshot policy for staging. cloud-init brings each VM up
    without SSH. Afterwards: `tofu plan` = no changes, Stage 1 unchanged, and the
    project's VM count shows that the new virtual router is not counted against our
-   VMs. Commit the public IP to `deploy/envs/*.json`.
+   VMs. Commit the public IP to `deploy/envs/*.json`. *(rev. 08.12.)* Then
+   `infra/scripts/collect_host_keys.sh --ops-fingerprint <ED25519 fingerprint
+   from the ops console>` writes the VMs' SSH host keys to `infra/known_hosts`;
+   commit it (public data; the deploy and `team_users.sh` check every connection
+   against it; a rebuilt VM needs a new commit).
 
 #### ⚠ MANUAL M7 – Register the self-hosted runner
 The registration token is valid for 1 h and is a secret, so it is not put into
-cloud-init. Either:
+cloud-init. Only the repo owner may create it; teammates use the fine-grained token
+from the team's shared drive for the `gh api` call below. Either:
 - **GitHub UI:** repo **Settings** → **Actions** → **Runners** → **New self-hosted runner** → Linux x64 → copy the token from the `./config.sh --url ... --token XXXX` line, **or**
 - `gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token`.
 

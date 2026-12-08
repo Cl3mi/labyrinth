@@ -43,6 +43,7 @@ jobs:
       - name: deploy.sh ops
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # optional override; empty: the committed infra/known_hosts
           SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           GRAFANA_ADMIN_USER: ${{ secrets.GRAFANA_ADMIN_USER }}
