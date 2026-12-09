@@ -88,18 +88,23 @@ Credentials only in the environment: `CLOUDSTACK_API_URL`, `CLOUDSTACK_API_KEY`,
 and `TF_VAR_state_passphrase` (state encryption, at least 16 characters).
 
 ```bash
-tests/check.sh boot                                  # cloud-init boots locally (QEMU)
+tests/check.sh boot          # recommended when cloud-init or an embedded file changed (QEMU, ~20 min)
 cd infra
 tofu init
-../infra/scripts/stage1_snapshot.sh before
-tofu plan -out=tfplan                                # add -var enable_prod=true for prod
-../infra/scripts/plan_guard.sh tfplan                # exit 0 required
-tofu apply tfplan
-../infra/scripts/stage1_snapshot.sh after
-diff ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-before.json \
-     ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-after.json
-tofu output public_ip                                # -> deploy/envs/*.json public_ip
+../infra/scripts/stage1_snapshot.sh before-p1        # label per apply: p1 first apply, p2 prod, ...
+tofu plan -var enable_prod=false -out p1             # -var enable_prod=true once prod exists or for apply #2
+../infra/scripts/plan_guard.sh p1                    # exit 0 required
+tofu apply p1
+tofu plan -var enable_prod=false                     # "No changes."
+../infra/scripts/stage1_snapshot.sh after-p1
+diff ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-before-p1.json \
+     ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-after-p1.json
+tofu output public_ip                                # -> deploy/envs/{staging,prod}.json public_ip
 ```
+
+The snapshot files are named by the UTC date; if the date changed between before
+and after, diff the two files by name. `HANDOVER.md` (in `cloud-project/stufe2/`)
+has the full first-apply sequence, including the host keys and the runner.
 
 A deliberate VM replacement names the resource, e.g.
 `ALLOW_DELETE='cloudstack_instance.vm["app-staging"]' plan_guard.sh tfplan`; for a
@@ -247,7 +252,9 @@ Nothing secret is in the user data; `tests/plan.tftest.hcl` fails if it matches
   (`tests/boot/`), including the boot without data volume (F-10), the staging
   profile in 1 GB with a game (B-04), and `team_users.sh` / `collect_host_keys.sh`
   against a running VM (B-05: a user added, removed, added again). Run it before
-  every apply.
+  an apply that changes cloud-init or a file embedded in the user data
+  (recommended, not required when only docs or team keys changed since the last
+  green run).
 
 Versions: OpenTofu ≥ 1.10 (tests use 1.13.10), provider `cloudstack/cloudstack`
 0.7.0 (lock file committed, with the `zh:` hashes of every platform the

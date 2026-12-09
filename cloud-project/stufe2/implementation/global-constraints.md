@@ -148,6 +148,12 @@
   are Task 1 and Task 2.
 
 **Repo and planning docs**
+- *(rev. 09.12., overrides the next two bullets)* Since 03.12. the planning docs
+  are committed for the team, and citing DESIGN sections and decision IDs
+  (D1–D15) in committed documents is fine. Each document still states the reasons
+  its reader needs; the report explains every decision in its own words. The age
+  private key lives on team laptops and in the team's own private channel
+  (`../HANDOVER.md`). Current rules: `../PLAN.md` → Global Constraints.
 - `DESIGN.md`, `PLAN.md`, `PLAN.state.md`, `REVIEW.md` and `REVIEW-BRIEF.md` in
   `cloud-project/stufe2/` are **local only** (decision 28.11.): listed in
   `.git/info/exclude`, never staged, and the local `.git/hooks/pre-push` rejects any

@@ -252,10 +252,13 @@ restore lookup and then serves games without persistence (fault test F-03).
 - GitHub-hosted runners build, test and scan the image and push it to GHCR.
 - The `ops` runner deploys to staging and runs smoke tests and checks.
 - A manual approval follows (GitHub Environment `production` with a required
-  reviewer), then the deploy to prod. *(rev. 08.12., user decision)* No required
-  reviewers: a green staging run deploys prod. The gate is the commit that sets
-  `"live": true` in `deploy/envs/prod.json` (job `prod-gate`); until then runs end
-  after staging. "Approval" below means that commit or a manual run.
+  reviewer), then the deploy to prod. *(rev. 08.12., decision of the repo owner,
+  09.12. ruling R41)* No required reviewers: a green staging run deploys prod. The
+  "approval" before prod is the reviewed, merged pull request (1 approving review
+  by a teammate other than the author, CI green) plus `"live": true` in
+  `deploy/envs/prod.json` (job `prod-gate`); until `live` is set, runs end after
+  staging. A rollback is timed from its workflow dispatch. Cost: no human
+  checkpoint between staging and prod within one run.
 
 Reasons: the app VMs get no deploy agent with Docker rights; there is a visible gate
 before prod; `ops` is also the bastion and monitoring host. Pull-based delivery was
@@ -311,8 +314,9 @@ transit per deploy. Evidence files are scrubbed of secrets **and** personal data
 player names) before commit. The planning documents
 (`DESIGN.md`, `PLAN.md`, `PLAN.state.md`, `REVIEW.md`, `REVIEW-BRIEF.md`) were kept
 local at first (decision 28.11.); since 03.12. they are committed on purpose, so the
-team can review and continue the plan (`HANDOVER.md`). Code comments, READMEs and
-evidence still state their own reasons instead of citing them.
+team can review and continue the plan (`HANDOVER.md`). *(rev. 09.12.)* Committed
+documents may cite DESIGN sections and D-IDs; each still states the reasons its
+reader needs, and the report explains every decision in its own words.
 
 **D9 – Where `tofu` runs.** → from a person's laptop with personal API keys; state in
 the S3 bucket `team02-tfstate` with lock file and OpenTofu state encryption
@@ -596,7 +600,7 @@ the run, and failed runs stay in the evidence. The full test catalogue with IDs 
 | 4 Recoverable | DB VM + data volume, fail-closed mount, encrypted dumps with Object Lock (compliance), snapshots; recovery targets per kind of data (D6) | Restore drill on staging from a laptop, checksums equal, < 30 min; delete of a backup version refused; VM without data disk does not start Postgres; kill test continues the same game |
 | 5 Secure | VPN-only firewall, bastion, ufw as single host firewall, DB role split, environment secrets with scoped deploy keys, state encryption, Traefik limits, Tomcat caps, container hardening, Trivy, CodeQL, Dependabot, gitleaks | API rule listing + nmap from VPN and from inside; DB reachable only from app-prod (L4 and L7); Trivy 0 CRITICAL on the deployed digest; GitHub settings via API; flood and malformed-input tests |
 | 6 Data protection | data inventory (D12); no usernames stored (V3), snapshots deleted at game end and cleaned up after 24 h, results kept 90 days, dumps without snapshot rows, log level + redaction, no client IPs, Loki 7 d, backups 14 d, record of processing activities | `\d player_result`; cleanup test R-07; dump scope R-08; Loki search for test names and NetBird IPs → 0 hits; processing record |
-| 7 Controlled delivery | build → test → scan → push → deploy staging → smoke → approval → deploy prod; branch protection; rollback = previous digest | GitHub run with approval; rollback rehearsal timed |
+| 7 Controlled delivery | build → test → scan → push → deploy staging → smoke → gate → deploy prod; the gate *(rev. 09.12.)* is the reviewed, merged PR (1 approval + green CI) plus `"live": true` in `deploy/envs/prod.json`, no required reviewers; branch protection; rollback = previous digest | the reviewed PR and the GitHub run through `prod-gate` to prod; rollback rehearsal timed from the dispatch |
 | 9 Observable | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket probe | Alert received on a phone during a kill test; probe fails when a game behind Traefik is down |
 | 2 Performance | Traefik + limits; k6 load test from two laptops | p95 < 200 ms at 10 games / 40 players; stress test reports the breaking point |
 | SRE basics | SLOs, error budget, burn-rate alerts, runbooks, one game day with a blameless postmortem | Grafana SLO panel; postmortem document |
@@ -614,7 +618,7 @@ the run, and failed runs stay in the evidence. The full test catalogue with IDs 
 | Game progress lost on a container crash | at most the last move (snapshot after every change) |
 | Game after a VM reboot | game state kept; players can rejoin within 30 s after the restore, otherwise the AI plays on |
 | Data lost on DB failure / restore time | ≤ 24 h / < 30 min |
-| Rollback of a bad release (from approval to all instances on the previous digest) | < 5 min |
+| Rollback of a bad release (from the workflow dispatch to all instances on the previous digest) | < 5 min |
 
 ## 7. Repository layout (`cloud-project` branch of `Cl3mi/labyrinth`)
 
@@ -732,12 +736,12 @@ Otherwise:
    - **Policy:** `Private`
    - → **OK**
 4. Second bucket, same dialog: **Name** `team02-backups`, **Quota** `10`, **Versioning** on, **Encryption** off, **Object Lock on** (only possible at creation), **Policy** `Private` → **OK**.
-5. Click `team02-tfstate` → in the details panel copy **Access Key** and **API Secret Key** (the same pair for all buckets of the project) into your password manager.
+5. Click `team02-tfstate` → in the details panel copy **Access Key** and **API Secret Key** (the same pair for all buckets of the project). *(rev. 09.12.)* The team keeps them in `team02-shared.env` on the shared, password-protected Proton Drive (`HANDOVER.md`).
 6. Add to your local env file:
    ```sh
    export AWS_ACCESS_KEY_ID=<Access Key>
    export AWS_SECRET_ACCESS_KEY=<API Secret Key>
-   export TF_VAR_state_passphrase=<new random passphrase, ≥ 16 chars, store in the team password manager>
+   export TF_VAR_state_passphrase=<new random passphrase, ≥ 16 chars; kept in team02-shared.env on the shared Proton Drive>
    ```
 7. Set the default retention, compliance mode, 14 days (needs the AWS CLI; it was tested against a local RustFS container in Phase 0 first):
    ```sh
@@ -751,8 +755,8 @@ Otherwise:
 
 #### ⚠ MANUAL M3 – Backup key pair (your laptop, offline)
 1. `age-keygen -o team02-backup.key` (package `age`).
-2. Put the **whole file** into the team password manager. It is the only way to read backups. It never goes onto a VM, into GitHub or into the repo.
-3. Commit only the line `# public key: age1...` as `deploy/db/backup/age.pub`.
+2. Keep the **whole file** in the team's own private channel (*rev. 09.12.:* not the shared Proton Drive, which teammates most likely can only download from; e.g. a Proton Drive folder owned by whoever creates the key, shared with the others; at least two teammates must be able to open it; `HANDOVER.md`). It is the only way to read backups. It never goes onto a VM, into GitHub, into the repo or into a chat.
+3. Commit only the line `# public key: age1...` as `deploy/db/backup/age.pub`, **before the first staging deploy**: without it the deploy installs no backup units on staging (a warning only) and prod refuses to deploy.
 
 #### ⚠ MANUAL M4 – GitHub settings, environments and secrets (GitHub UI or `gh`)
 1. https://github.com/Cl3mi/labyrinth → **Settings** → **Environments** → **New environment** → `staging` → **Configure environment**:
@@ -779,9 +783,15 @@ Otherwise:
    - "Allow GitHub Actions to create and approve pull requests" → **off**
 5. **Settings → Code security:** enable **Secret scanning** and **Push protection**.
 6. **Settings → Branches → Add branch ruleset** for `cloud-project`:
-   - require a pull request before merging;
-   - require the status checks `ci` (all jobs) to pass;
-   - block force pushes.
+   - require a pull request before merging, with 1 approving review;
+   - require the status checks "Build & Test" and "Lint" (the job names in
+     `.github/workflows/ci.yml`) to pass;
+   - block force pushes and deletion.
+
+   *(rev. 09.12., S-22)* The ruleset exists with exactly these rules, but its
+   branch condition is empty, so it applies to no branch; only the classic
+   branch protection (1 approval, no force push, no deletion) is in force. Fix:
+   target `refs/heads/cloud-project` (owner token, `HANDOVER.md`).
 7. Alternative to all of the above: the `gh secret set` / `gh api` commands from
    `infra/scripts/github_setup.md`, run with `! <command>`.
 8. *(rev. 08.12.)* The repository is personal: only the owner may set environment
@@ -793,7 +803,8 @@ Otherwise:
 #### ⚠ MANUAL M5 – ntfy on your phone
 Install the **ntfy** app → **+** → **Subscribe to topic** → server `ntfy.sh` (default) → topic = value of `NTFY_TOPIC`. Optional: add teammates.
 
-#### ⚠ MANUAL M6 – Mail to the lecturers (outside the cloud)
+#### ⚠ MANUAL M6 – Mail to the lecturers (outside the cloud) — *skipped (decision 03.12.)*
+*Not sent: no RAM increase needed and no DNS name for now, so §5.2 applies unchanged; TLS stays out of Stage 2.*
 To Stefan Gschirr (contact for platform issues). Draft in `infra/scripts/mail_lecturers.md`. Two requests:
 1. Enable `team02.app.dibse.at` and `*.team02.app.dibse.at` → `<s2-ip>` (for TLS later; Stage 2 works without it).
 2. A temporary RAM increase (e.g. +4 GB until 04.02.) while the Stage 1 VM is kept as fallback next to Stage 2. If refused, §5.2 applies unchanged.
@@ -828,7 +839,7 @@ session to a new VM during the bootstrap.
    laptop, kill test with phone alert, rollback drill, VM replacement drill.
 4. `tofu apply` #2: db-prod, app-prod, snapshot policy for db-prod (only after
    staging is proven).
-5. Pipeline → approval → prod. Prod instances appear in the lobby as
+5. Pipeline → `prod-gate` (`"live": true`, set in a reviewed PR) → prod. Prod instances appear in the lobby as
    `Team02 Prod #N` next to Stage 1's `Team02 Cloud / Autoscale #N`. The
    availability measurement starts.
 6. SLO load test on prod (10 games / 40 players, two laptops) in a documented
@@ -842,7 +853,7 @@ Storage → Volumes → `team02-db-prod-data` → button **Recurring Snapshots**
 ### Phase 3 – Verification, game day, report
 All tests from the catalogue in `PLAN.md`, logged with date and result in
 `evidence/INDEX.md`, which is report chapter 4. Each INDEX entry repeats its
-catalogue row, because `PLAN.md` stays local (D8). One game day: the team attacks its
+catalogue row, so INDEX reads on its own. One game day: the team attacks its
 own prod system like on 04.02. (announced window, only our own IP, using our public
 source), then writes a blameless postmortem.
 
@@ -860,7 +871,7 @@ Recovery for new VMs is "replace via `tofu`", by design.
 
 | Failure | Action | Time |
 |---|---|---|
-| Bad release | re-run the deploy with the previous digest (`no_drain`, batches of 2) | < 5 min after approval |
+| Bad release | re-run the deploy with the previous digest (`no_drain`, batches of 2) | < 5 min from the dispatch |
 | Broken app VM | `tofu apply -replace=...` | ~5 min |
 | VM replaced, data volume not attached | services refuse to start (marker file); re-attach with the `cmk` step in RUNBOOK | ~10 min |
 | Broken DB | restore the latest dump from S3 into a fresh DB volume (from a laptop) | < 30 min |

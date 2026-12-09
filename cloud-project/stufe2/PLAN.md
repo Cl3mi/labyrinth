@@ -31,7 +31,8 @@ Alertmanager on ops alert to ntfy.sh.
   rollout, `render_env`, lobby-exporter and smoke client.
 
 **Spec:** `cloud-project/stufe2/DESIGN.md` (decision IDs D1–D15; review findings in
-`REVIEW.md`, mapped in DESIGN §12). All three are local only and never committed.
+`REVIEW.md`, mapped in DESIGN §12). All three were local only until 03.12.; since
+then they are committed for the team review and the handover (`HANDOVER.md`).
 
 ## Global Constraints
 
@@ -139,7 +140,8 @@ Alertmanager on ops alert to ntfy.sh.
 - **Secrets:** only GitHub **environment** secrets (`staging`, `production`, `ops`;
   names in DESIGN §8 M4), no repository secrets. Nothing secret in the repo, User
   Data, tofu state, logs, CI output or evidence files. The age private key never
-  leaves a team laptop or the password manager.
+  leaves team laptops and the team's own private channel for it (`HANDOVER.md`,
+  "Shared secrets").
 - **Networking:**
   - no container publishes a port on a non-loopback address;
   - services reachable from the network use `network_mode: host`, so ufw is the
@@ -176,12 +178,14 @@ Alertmanager on ops alert to ntfy.sh.
   `cloud-project/stufe2/` were local only from 28.11. to 03.12.; since 03.12. they are
   committed (with `implementation/` and `HANDOVER.md`) so the team can review and
   continue the plan. They never hold secrets; the CI secret scan checks them too.
-- Committed files never cite them: no "see DESIGN D7" in code comments, READMEs,
-  RUNBOOK, CHANGELOG, evidence or the report. Every committed document states the
-  reasons its reader needs.
+- *(rev. 09.12.)* Citing DESIGN sections and decision IDs (D1–D15) in committed
+  documents is fine now that the planning docs are in the repo. Each document
+  still states the reasons its reader needs; the report explains every decision
+  in its own words (a D-number alone is not a reason). Code comments keep their
+  own explanations.
 - **Branch model (decision 29.11.):** Tasks 0–13 are built on the branch `stufe2`
   (from `cloud-project` at `a3c9c19`), one reviewed commit per task. When Task 13 is
-  done and the user agrees, `stufe2` is pushed and opened as a PR into
+  done and the repo owner agrees (done 02.12.), `stufe2` is pushed and opened as a PR into
   `cloud-project`; CI runs on the PR, the team reviews it, then it is merged. Tasks
   14–22 run from `cloud-project`, because self-hosted deploy jobs only run on pushes
   to `cloud-project` (Security baseline → Runner). From Task 13 on, a push to
@@ -206,8 +210,11 @@ Alertmanager on ops alert to ntfy.sh.
 - **SSH budget:**
   - Stage 1: Task 14 only (read-only, one multiplexed connection);
   - ops: Task 16 (runner registration);
-  - restore drill: one session in Task 17 (laptop → ops → app-staging).
-  - Everything else goes through the runner.
+  - Task 17 drills from a laptop through ops (team user, `infra/README.md` SSH
+    config): backup trigger, fingerprints, restore, crash and hang tests
+    (*rev. 09.12.:* no workflow does these on staging; `RUNBOOK.md` §8);
+  - team user syncs with `team_users.sh`.
+  - Deploys and their checks go through the runner.
 - **Changelog:** every cloud-side change gets a line in
   `cloud-project/stufe2/CHANGELOG.md` (date, what, why, command).
 - **Evidence:** every verification writes an evidence file (Test & Evidence
@@ -220,34 +227,43 @@ Alertmanager on ops alert to ntfy.sh.
 - **Execution (decision 29.11.):** subagent-driven, one implementer and one reviewer
   per task, in the order 0–9, 11, 10, 12, 13 (Task 10 uses `game.js` from Task 11).
   `./mvnw` in a step means `mvn25`. Steps that need a person (real client, phone)
-  are listed in the task report and done with the user in one session; the task
+  are listed in the task report and done with the team in one session; the task
   still completes.
 
 ## Schedule and owners
 
-Owners are proposals based on who built what so far; the team confirms them.
-Phase 1 (Tasks 14–15) runs in parallel with Phase 0.
+*(rev. 09.12.: replaces the schedule of 28.11., whose dates have passed.)* Tasks 0–15
+are done (Task 15 except the backup key pair). People are **suggestions by role;
+the team confirms them** (roster and roles: `HANDOVER.md` → "Team"). Thomas = Thomas
+Klammer, Chris = Chris Plattner, Fabian = Fabian Egger, Miralem = Miralem
+Djedovic, Romed = Romed Kelmer; Clemens is absent until the hand-in.
 
-| Task | Owner (proposed) | Done by |
+| Day | Cloud and code (apply operator, backup key holder, reviewers) | Report, docs, presentation |
 |---|---|---|
-| 1 Player names · 7 DB stack and backups | Thomas | Sun 29.11. · Wed 02.12. |
-| 0 Build loop · 2 Metrics · 4 Image + gates · 6 App stack · 13 Pipelines · 15 Manual steps | Clemens | Sun 29.11. · Sun 29.11. · **Mon 30.11. (gate)** · Tue 01.12. · Thu 03.12. · Tue 01.12. |
-| 3 Fake lobby · 11 Load tests · 10 E2E (coordination) | 5th member | Sun 29.11. · Thu 03.12. · Thu 03.12. |
-| 5 Autoscaler + lobby lib · 12 IaC · 14 Recon · 16 Apply #1 | Romed | Tue 01.12. · Thu 03.12. · Mon 30.11. · Fri 04.12. |
-| 8 Agents · 9 Ops stack · 20 Runbook + data protection | Fabian | Tue 01.12. · Wed 02.12. · Fri 11.12. |
-| 17 Staging proven | all | Sun 06.12. |
-| 18 Prod live (availability clock starts) | Romed + Clemens | **Mon 07.12.** |
-| 19 SLO verification, game day | all | Fri 11.12. |
-| 21 Report (draft Thu 10.12., QM review Sat 12.12.) | Clemens + QM role | **Sun 13.12.**, submit Mon 14.12. |
-| 22 Presentation + demo (rehearsal Wed 16.12.) | all | Thu 17.12. |
+| Wed 09.12. | review PR #76, Thomas confirms the player-name gate (Task 1 Step 0), approve, merge; fix the ruleset (owner token, S-22); key PRs (Fabian, Miralem, Romed); age key pair + `age.pub` PR (backup key holder) | report skeleton read by everyone, roles confirmed |
+| Thu 10.12. | Task 16: apply #1 (apply operator, e.g. Chris or Thomas), `public_ip` + `known_hosts` PR, runner, ops deploy, S-20 | report ch. 2 and 3 from local evidence (`IMPLEMENTED.md`, DESIGN) |
+| Fri 11.12. | Task 17: staging deploy (C-02), restore drill (R-02/R-03), crash test + phone alert (F-11, O-01), cold start, rollback (D-01), scans, S-03 with two laptops | start RUNBOOK + DATENSCHUTZ final versions from the drafts |
+| Sat 12.12. | Task 18: apply #2, `live: true` PR, prod deploy (C-03), G-01/G-02; A-01 starts; P-01 load test; K-01 | full report draft |
+| Sun 13.12. | R-05 (first nightly prod backup), A-01 read at 20:00 | QM review: every claim has an evidence ID; final report |
+| Mon 14.12. | – | **submit the report** |
+| Tue 15.12. – Wed 16.12. | short game day (GD-01/PM-01) if prod runs; record fallback clips | deck, DEMO.md, rehearsal Wed 16.12. |
+| Thu 17.12. | – | **presentation** |
+
+**Plan B if the cloud slips:** keep the dates for the report and the presentation.
+The report states each goal as "teilweise erreicht" with its local evidence and
+lists the cloud steps that did not run as open points (chapter 5). Never claim a
+result without evidence; a failed or skipped cloud check is reported as such.
 
 **Cut list,** first to last: `tofu test` mocks (keep `plan_guard.sh` + I-05) → QEMU
-boot tests (keep `cloud-init schema` + B-04 run once) → R-06 snapshot restore →
-teammate reproduction beyond restore and kill → 3 runs for the reboot test → P-04.
+boot tests (keep `cloud-init schema` + B-04 run once; `tests/check.sh boot` is
+recommended before an apply that changes cloud-init or embedded files, not
+required for docs-only changes) → R-06 snapshot restore → P-04 → teammate
+reproduction beyond restore and kill → 3 runs for the reboot test → game day
+(GD-01) if prod is live too late.
 
-**Never cut:** restore drill, kill test with phone alert, pipeline with approval,
-Trivy, gitleaks, API rule check + scans, SLO load test, G-01, DATENSCHUTZ, RUNBOOK,
-report, rehearsal.
+**Never cut:** restore drill, kill test with phone alert, pipeline with gate
+(reviewed PR + `live`), Trivy, gitleaks, API rule check + scans, SLO load test,
+G-01, DATENSCHUTZ, RUNBOOK, report, rehearsal.
 
 ## Test & Evidence Strategy
 
@@ -319,7 +335,7 @@ Rules:
 - **Pass criteria fixed in advance.** The criterion and the **negative control**
   (the deliberate fault the check must detect) are written into `evidence/INDEX.md`
   before the run. Each INDEX entry copies its catalogue row (goal, check, pass,
-  negative control), because this plan is not in the repo. Negative controls run at
+  negative control), so INDEX reads on its own. Negative controls run at
   least once.
 - **Failed runs stay** and appear in the report.
 - **3 runs for SLO measurements**; the report states all three and the median.
@@ -347,7 +363,7 @@ Rules:
 | F-08 | 4 | Hung container (`docker pause` and SIGSTOP) | restarted < 90 s; `ContainerUnhealthy` fires | – | 10 |
 | F-09 | 2 | Idle client 5 min in lobby and in game via Traefik | still connected | – (the run decides the `readTimeout` value) | 6 |
 | F-10 | 4 | VM boot without data disk | docker/Postgres not started | with disk: started | 12 |
-| F-11 | 9 | Kill test on staging | < 12 s + ntfy alert on a phone | – | 17 |
+| F-11 | 9 | Kill test on staging: JVM crash (`kill -SEGV 1` in game-1; `docker kill` is a manual stop) + phone alert from O-01 (a crash healing in < 12 s is shorter than `GameInstanceDown`'s 1 min) | routable < 12 s + ntfy alert on a phone | – | 17 |
 | F-12 | 4 | Server restart during the lobby (2 players joined, no game started) | reconnect with the old token → `ACTION_ERROR` `PLAYER_NOT_FOUND`; `CONNECT` with a name → both back in `LOBBY_STATE` | – (pins known behaviour) | 10 |
 | F-21..23 | 4 | Reboot app-prod | in lobby < 60 s | – | 19 |
 | S-01/S-02 | 5 | Flood 200 conns from one IP; malformed input (invalid JSON, unknown type, 1 MB) | ≤ limit accepted, other ports fine; container stays up | limit off: all accepted | 11 |
@@ -361,7 +377,7 @@ Rules:
 | S-19 | 5 | Limit semantics: same IP on two entry points | documented per router or global | – | 6 |
 | S-20 | 5 | `cmk list firewallrules/portforwardingrules` for `<s2-ip>` | exactly the §5.3 set | – | 16 |
 | S-21 | 5 | gitleaks over full history; grep tofu state for secret names | clean | planted fake secret on a branch: found | 20 |
-| S-22 | 7 | `gh api`: fork approval, branch ruleset, env reviewers, no repo secrets | as M4 | – | 15 |
+| S-22 | 7 | `gh api`: fork approval, branch rules that apply to `cloud-project`, env branch policies (production without required reviewers, team decision), secret names, no repo secrets | as M4 (rev. 08.12.) | – | 15 |
 | G-01 | 6 | Loki search for test player names and `10\.98\.` after a game | 0 hits | same search on raw Docker logs: hits | 10, 18 |
 | G-02 | 6 | `\d player_result` | no `username` | – | 18 |
 | R-02 | 4 | Backup → download → decrypt → restore into local Postgres | fingerprints equal | corrupted object: restore refuses | 17 |
@@ -375,8 +391,8 @@ Rules:
 | I-05 | 8 | Stage 1 snapshot before and after every apply | diff empty | – | 16–18 |
 | B-01..B-03 | 8 | Boot ops / app / db profiles locally | `assert_host.sh` PASS | – | 12 |
 | B-04 | 11 | Staging profile in a 1 GB VM, protocol smoke game | ≥ 100 MB available, no OOM | – | 12 |
-| C-01..C-03 | 7 | CI green; staging run; prod run with approval | green | failing test blocks the run | 13, 17, 18 |
-| D-01 | 7 | Rollback to the previous digest | < 5 min after approval | – | 17 |
+| C-01..C-03 | 7 | CI green; staging run; prod run after the gate (reviewed merged PR + `live: true`) | green | failing test blocks the run | 13, 17, 18 |
+| D-01 | 7 | Rollback to the previous digest | < 5 min from the workflow dispatch | – | 17 |
 | D-02 | 10 | A teammate follows RUNBOOK "replace VM" + "rotate DB password" | works from the doc alone | – | 20 |
 | D-03 | containers | All game containers incl. stopped on the deployed digest | yes | stop one, deploy without recreate: found | 13, 17 |
 | O-01 | 9 | `docker stop game-2` → alert on a phone | received < 2 min | – | 10, 17 |
@@ -384,7 +400,7 @@ Rules:
 | P-00 | 2 | `game.js GAMES=2` locally | thresholds met | – | 11 |
 | P-01..P-03 | 2 | `game.js GAMES=10 PLAYERS=4` on prod from 2 laptops | p95 < 200 ms (median of 3) | – | 19 |
 | P-04 | 2 | Stress: raise the message rate until p95 > 200 ms or errors > 1 % | breaking point reported | – | 19 |
-| A-01 | SRE | Player-visible availability go-live → 13.12. 20:00 | ≥ 99.5 % | stop the staging game for 5 min: the staging SLI drops | 19 |
+| A-01 | SRE | Player-visible availability go-live → 13.12. 20:00 (about 1 day; report the measured window and its length) | ≥ 99.5 % | stop the staging game for 5 min: the staging SLI drops | 19 |
 | K-01 | 11 | `quotaSummary` + `quotaStatement` | cost table | – | 19 |
 | RC-01 | anti-goal | Stage 1 autoscaler ignores Stage 2 names | confirmed by code line | – | 14 |
 | GD-01, PM-01 | SRE | Game day; blameless postmortem | document exists, actions tracked | – | 19 |
@@ -1139,7 +1155,9 @@ agents and ops stacks since Tasks 7–9. Scripts need Linux or WSL2.
      - `tests/check.sh remote staging` (smoke and `--game` against `10.1.2.30:9182`, probe);
      - `host_audit.sh app-staging`;
      - lobby lists `Team02 Staging #1` with URI `ws://<s2-ip>:9182`.
-  4. **deploy-prod:** `environment: production`, required reviewers.
+  4. **deploy-prod:** `environment: production`. *(rev. 08.12.)* No required
+     reviewers; runs only when `prod-gate` reads `"live": true` from
+     `deploy/envs/prod.json` (the gate is the reviewed merged PR plus `live`).
   5. **verify-prod:** the same checks against prod.
 
   Concurrency group per environment, `cancel-in-progress: false`.
@@ -1185,7 +1203,7 @@ agents and ops stacks since Tasks 7–9. Scripts need Linux or WSL2.
   - `test_empty_when_nothing_eligible`
   - `test_no_drain_returns_batch_ascending`
 - [ ] **Step 2–4:** fail → implement → pass.
-- [ ] **Step 5:** `actionlint` clean. Then, after the user agrees: push `stufe2` and open the PR into `cloud-project` → CI green on the PR. Delivery jobs only start after the merge; with no runner yet, cancel them then. Evidence `C-01` (CI run URL).
+- [ ] **Step 5:** `actionlint` clean. Then, after the repo owner agrees (done 02.12.): push `stufe2` and open the PR into `cloud-project` → CI green on the PR. Delivery jobs only start after the merge; with no runner yet, cancel them then. Evidence `C-01` (CI run URL).
 - [ ] **Step 6: Commit** `"Delivery pipeline: deploy by digest, migration job, drain rollout, host audit"`
 
 > **Milestone: Phase 0 complete** - state must be checkpointed here before continuing.
@@ -1208,26 +1226,33 @@ agents and ops stacks since Tasks 7–9. Scripts need Linux or WSL2.
   After review (no secrets), the output goes into `evidence/<date>_RC-01.txt`.
 - [ ] **Step 3: Gate RC-01.** Quote the lines where the Stage 1 autoscaler matches lobby entries.
   - Pass: it can't match `Team02 Prod #N`, `Team02 Staging #N` or `Team02 Local #N`.
-  - Fail: stop and present name options to the user. No Stage 2 instance
+  - Fail: stop and present name options to the team. No Stage 2 instance
     registers in the real lobby until this passes.
 - [ ] **Step 4: Baseline.** `infra/scripts/stage1_snapshot.sh baseline` (read-only API). Evidence `I-05-baseline`.
 - [ ] **Step 5: Wrap up.** Team keys → `infra/team-keys/<user>.pub`; autoscaler diff → CHANGELOG; rerun `boot_local.sh` with the real keys; commit `"Recon of stage 1 (read-only)"`.
 
 ### Task 15: ⚠ Manual break point – M1 … M6
 
-Hand over to the user with DESIGN §8 M1–M6. Continue only after all of these pass:
+Hand over to the team with DESIGN §8 M1–M6. Continue only after all of these pass:
 - `cmk list projects` works (one read-only call);
 - `aws s3api list-buckets` lists both buckets;
 - `get-object-lock-configuration` shows `COMPLIANCE`, 14 days;
 - `gh api repos/Cl3mi/labyrinth/environments` lists `staging`, `production`, `ops`
-  with their protection rules;
+  with their branch policies (production without required reviewers, decision
+  08.12.);
 - `gh secret list --env <e>` lists the M4 names, and `gh secret list` (repository
   level) is empty;
-- the fork approval and branch ruleset are visible via `gh api`;
-- `deploy/db/backup/age.pub` and `infra/deploy-keys/*.pub` are committed;
-- the M6 mail is sent.
+- the fork approval and the rules that apply to `cloud-project` are visible via
+  `gh api` (`rules/branches/cloud-project`, not only the ruleset list);
+- `infra/deploy-keys/*.pub` are committed; `deploy/db/backup/age.pub` is committed
+  **before the first staging deploy** (without it the deploy installs no backup
+  units on staging and the restore drill has nothing to restore);
+- ~~the M6 mail is sent~~ **skipped** (decision 03.12.: no RAM increase needed, no
+  DNS name, so DESIGN §5.2 applies unchanged).
 
-Evidence `S-22`.
+Evidence `S-22`: `evidence/2026-12-09_S-22.txt` (read-only `gh api`; FAIL in part:
+the ruleset applies to no branch, so the required checks are not enforced; fix
+with the owner token, `HANDOVER.md`, then repeat).
 
 > **Milestone: Manual setup done** - state must be checkpointed here before continuing.
 
@@ -1237,23 +1262,27 @@ Evidence `S-22`.
 
 ### Task 16: Bootstrap apply #1 (network, ops, staging)
 
-- [ ] **Step 1: Plan.** `tofu init` → `tofu plan -var enable_prod=false -out p1` → `plan_guard.sh p1` exit 0 → `stage1_snapshot.sh before-p1` → show the plan to the user. Evidence `I-01` (plan text, scrubbed).
+- [ ] **Step 0: Prerequisites.** PR #76 merged (with Thomas' OK, Task 1 Step 0); every team key that should be on the new VMs merged; `deploy/db/backup/age.pub` merged (it must be there before the first staging deploy, Task 17 Step 3 depends on it).
+- [ ] **Step 1: Plan.** (done 03.12., stale: re-plan.) Exact command block: `HANDOVER.md` → "Task 16". `tofu init` → `stage1_snapshot.sh before-p1` → `tofu plan -var enable_prod=false -out p1` → `plan_guard.sh p1` exit 0 → the team looks at the plan (`tofu show p1`). Evidence `I-01` (plan text, scrubbed).
 - [ ] **Step 2: Apply.** `tofu apply p1`; CHANGELOG with resource ids. Immediately afterwards:
   - `tofu plan` → "No changes" (I-02);
   - `stage1_snapshot.sh after-p1` → diff with `before-p1` empty (I-05);
   - `cmk list projects` resource counts → the new virtual router isn't counted as a
     team VM.
 
-  Commit `public_ip` into `deploy/envs/{staging,prod}.json`. Then
-  `infra/scripts/collect_host_keys.sh --ops-fingerprint <SHA256:…>` → commit
-  `infra/known_hosts` (the deploy reads it; the `SSH_KNOWN_HOSTS` variable stays
-  empty unless an override is needed). The fingerprint: open the VM console in the
-  CloudStack UI (Compute → Instances → `team02-ops` → View console) and read the
-  ED25519 line above the login prompt (`/etc/issue.d/team02-hostkey.issue`).
-  Deploy jobs queued before this commit fail on the unknown host key or wait for
-  the runner (Step 4); after Steps 4 and 5 re-run the delivery once.
+  Then **one PR, merged before the runner is registered (Step 4):** `public_ip` in
+  `deploy/envs/{staging,prod}.json` and `infra/known_hosts` from
+  `infra/scripts/collect_host_keys.sh --ops-fingerprint <SHA256:…>` (it reads the
+  IP from `staging.json`, so set that first; the deploy reads `known_hosts`; the
+  `SSH_KNOWN_HOSTS` variable stays empty unless an override is needed). The
+  fingerprint: CloudStack UI → Compute → Instances → `team02-ops` → View console,
+  the ED25519 line above the login prompt (`/etc/issue.d/team02-hostkey.issue`).
+  If the console does not show it, never accept an unverified key: the fallbacks
+  are in `HANDOVER.md`. Deploy jobs queued before this PR fail on the unknown host
+  key; after Step 4 cancel that run and let the newest one run (or re-run the
+  delivery and the ops workflow once).
 - [ ] **Step 3: S-20.** `cmk list firewallrules` / `portforwardingrules` for `<s2-ip>` → exactly the Global Constraints set. On ops and app-staging: `/var/lib/cloud/instance/user-data.txt` starts with `1f 8b` (gzip), `cloud-init status` is `done`, and a second `tofu plan` shows no `user_data` or disk diff. Decide `delete_protection` on the data disks (depends on the CloudStack version).
-- [ ] **Step 4: ⚠ M7.** Get a runner registration token (owner only; teammates use the fine-grained token from the team's shared drive as `HANDOVER.md` shows, which keeps it out of the shell history), then **one** SSH session `ssh <you>@<s2-ip>` (the runner is in `/opt/actions-runner`, owned by `runner`):
+- [ ] **Step 4: ⚠ M7.** Get a runner registration token (owner only; teammates use the fine-grained token from the shared Proton Drive as `HANDOVER.md` shows, which keeps it out of the shell history), then **one** SSH session `ssh <you>@<s2-ip>` (the runner is in `/opt/actions-runner`, owned by `runner`):
   - `read -rs RUNNER_TOKEN` (paste the token);
   - `sudo -u runner bash -c 'cd /opt/actions-runner && ./config.sh --unattended --url https://github.com/Cl3mi/labyrinth --token "$0" --labels team02,ops --name team02-ops' "$RUNNER_TOKEN"; unset RUNNER_TOKEN` (`config.sh` refuses root and works in its own directory);
   - `sudo bash -c 'cd /opt/actions-runner && ./svc.sh install runner && ./svc.sh start'` (`svc.sh` needs root and the runner directory as working directory; the service runs as `runner`).
@@ -1266,12 +1295,12 @@ Evidence `S-22`.
 
 - [ ] **Step 1: C-02, D-03.** Dispatch `delivery.yml` → staging green including `protocol_smoke.py`, `host_audit.sh` and the digest check.
 - [ ] **Step 2: S-03.** One game with the real client on staging. Laptop A opens limit+1 connections to 9182 → the extra one is refused while laptop B connects. If both share one counter, source IPs are masked: fix and recheck.
-- [ ] **Step 3: R-02, R-03, S-18.**
-  1. `backup.sh staging` (via the runner) → an object appears in `team02-backups/staging/`.
+- [ ] **Step 3: R-02, R-03, S-18.** *(rev. 09.12.: no workflow runs backups or faults on staging; these steps run from a laptop over SSH as a team user. Exact commands: `RUNBOOK.md` §7 and §8 Step 3.)*
+  1. Start the backup unit on app-staging (`ssh team02-app-staging sudo systemctl start labyrinth-backup.service`, installed by the deploy only if `age.pub` was committed) → an object appears in `team02-backups/staging/`.
   2. On a laptop: download, decrypt, restore into a local Postgres → fingerprints match. This proves the backup without SSH.
-  3. The one SSH session: drop a table on staging → `restore_from_laptop.sh staging latest <key> app-staging` → fingerprints match. Timed.
+  3. Fingerprint of staging (`tools/db_fingerprint.sql` run as `labyrinth_owner` over SSH, RUNBOOK §7) → drop `player_result` → `tools/restore_from_laptop.sh staging latest <key> team02-app-staging` (host alias from the `infra/README.md` SSH config) → fingerprints match. Timed.
   4. Delete the object's version by ID, also with the bypass header → refused.
-- [ ] **Step 4: F-11, O-01, D-01.** `tests/faults/kill_container.sh` on staging (via the runner) → < 12 s plus an ntfy alert on a phone. Also the idle cold start: with the DB down on an otherwise idle staging VM at `cpus 0.5`, restart game-1 → healthy < 15 s and routable < 12 s; otherwise set `cpus 1.0` (laptop idle start was 13.93 s). Rollback drill: dispatch `delivery.yml` with the previous digest + `no_drain` → < 5 min after approval.
+- [ ] **Step 4: F-11, O-01, D-01.** *(rev. 09.12.: `kill_container.sh` is wired to the local stack; the staging form is in `RUNBOOK.md` §8 Step 4.)* (a) Crash the JVM of game-1 over SSH (`docker exec … kill -SEGV 1`; `docker kill` counts as a manual stop and is not restarted) and time from a laptop until the WebSocket handshake answers 101 → < 12 s, 3 runs. (b) Phone alert: stop the autoscaler timer, hang game-1 (`docker kill --signal=STOP`), `GameInstanceDown` on a phone < 2 min, then resume both (a crash healing in < 12 s never pages: the alert waits 1 min). (c) Idle cold start: with the DB down on an otherwise idle staging VM at `cpus 0.5`, restart game-1 → healthy < 15 s and routable < 12 s; otherwise set `cpus 1.0` (laptop idle start was 13.93 s). (d) Rollback drill: Actions → Delivery → Run workflow with `digest` = the previous digest and `no_drain` → < 5 min from the dispatch.
 - [ ] **Step 5: S-11, S-12.** `flood.js` and `malformed.js` against `<s2-ip>:9182` → as locally.
 - [ ] **Step 6: S-13, S-14, S-15.**
   - `nmap -Pn -p- <s2-ip>` from the VPN → only 22, 3000, 9082–9091, 9182;
@@ -1284,7 +1313,7 @@ Evidence `S-22`.
 
 ### Task 18: Prod (apply #2 + deploy)
 
-- [ ] **Step 1: I-04, I-05.** `tofu plan -var enable_prod=true -out p2` → guard → only creates → show the user → snapshot before → apply → `tofu plan` "No changes" → snapshot after, diff empty.
+- [ ] **Step 1: I-04, I-05.** `stage1_snapshot.sh before-p2` → `tofu plan -var enable_prod=true -out p2` → guard → only creates → the team looks at it → apply → `tofu plan -var enable_prod=true` "No changes" → `stage1_snapshot.sh after-p2`, diff empty.
 - [ ] **Step 2: R-04.** `cmk list snapshotpolicies` shows both data volumes.
 - [ ] **Step 3: C-03, S-16.**
   - First prod deploy: after Step 1, commit in **one** commit `deploy/envs/prod.json` with `"live": true` and the
@@ -1315,14 +1344,14 @@ Evidence `S-22`.
 - [ ] **Step 2: P-04.** Stress: ramp `ROTATIONS` until p95 > 200 ms or errors > 1 %. Report the breaking point and which resource saturated first.
 - [ ] **Step 3: F-21..23.** `cmk reboot virtualmachine` app-prod → back in the lobby < 60 s, 3 runs.
 - [ ] **Step 4: GD-01, PM-01.** Game day, 1 h, announced: the team attacks prod like on 04.02., using only our own IP and our public source (flood, malformed input, reconnect storms). Spoofing tests stay on the fake lobby; never write fake entries into the shared lobby. Write `POSTMORTEM.md` (blameless: timeline, impact on SLIs, causes, actions) for the most significant finding.
-- [ ] **Step 5: A-01.** At 13.12. 20:00: `avg_over_time(labyrinth:joinable:bool{env="prod"}[<window>])` ≥ 99.5 %; platform outages listed separately under the rule in DESIGN §6. Negative control (once, on staging): stop the staging game container for 5 min → the staging SLI drops accordingly.
+- [ ] **Step 5: A-01.** At 13.12. 20:00: `avg_over_time(labyrinth:joinable:bool{env="prod"}[<window>])` ≥ 99.5 %; platform outages listed separately under the rule in DESIGN §6. With go-live around 12.12. the window is about one day, not the 7 days DESIGN targets: report the measured window and its length. Negative control (once, on staging): stop the staging game container for 5 min → the staging SLI drops accordingly.
 - [ ] **Step 6: K-01.** `quotaSummary` + `quotaStatement` (since go-live) → cost table per resource, Stage 1 vs Stage 2, with a justification.
 - [ ] **Step 7:** A teammate reproduces the restore drill and the kill test. Marked in INDEX.
-- [ ] **Step 8: Screenshots:** GitHub run with approval, Grafana overview + SLO, the ntfy alert, `tofu plan` "No changes", Trivy and CodeQL results.
+- [ ] **Step 8: Screenshots:** the merged PR with its approval and the GitHub run through `prod-gate` to prod, Grafana overview + SLO, the ntfy alert, `tofu plan` "No changes", Trivy and CodeQL results.
 
 ### Task 20: Documentation for operation
 
-**Files:** Create `cloud-project/stufe2/{RUNBOOK.md,DATENSCHUTZ.md,architektur_stufe2.png}`; finish `CHANGELOG.md` and `evidence/INDEX.md`; link from `README.md`.
+**Files:** Create `cloud-project/stufe2/{RUNBOOK.md,DATENSCHUTZ.md,architektur_stufe2.png}`; finish `CHANGELOG.md` and `evidence/INDEX.md`; link from `README.md`. *(09.12.: drafts of RUNBOOK (English, like the other repo docs) and DATENSCHUTZ (German, it feeds the report) exist; values only known after the apply are marked TODO.)*
 
 - **RUNBOOK covers:**
   - deploy, rollback, restore from a laptop;
@@ -1344,11 +1373,11 @@ Evidence `S-22`.
 
 - [ ] **Step 1: D-02.** A fresh agent or teammate follows RUNBOOK "replace a VM" and "rotate the DB app password" on staging using only the doc → it works.
 - [ ] **Step 2: S-21.** `gitleaks detect` over the whole repo history → clean; `tofu state pull | grep -E 'PASSWORD|SECRET|PRIVATE'` → no hit. Negative control: a planted fake secret on a scratch branch is found.
-- [ ] **Step 3: Commit** `"Stage 2: runbook, data protection record and evidence"`; push only after the user agrees.
+- [ ] **Step 3: Commit** `"Stage 2: runbook, data protection record and evidence"` through a reviewed PR.
 
 ### Task 21: Report (Stufe 2, German, 4–8 pages)
 
-**Files:** Create `cloud-project/stufe2/bericht_stufe2.md` (+ PDF export)
+**Files:** Create `cloud-project/stufe2/bericht_stufe2.md` (+ PDF export). *(09.12.: skeleton with the goals table pre-filled from local evidence exists.)*
 
 Structure from the assignment slides, one source each:
 1. **Zielerreichung:** a table of the 11 goals with Stage 2 scope, measured value
@@ -1372,7 +1401,7 @@ Structure from the assignment slides, one source each:
 
 - **`DEMO.md`** has timed steps:
   1. architecture (2 min);
-  2. push → pipeline → approval → rolling deploy (or the recording);
+  2. reviewed PR merged → pipeline → staging verified → `prod-gate` (`live`) → rolling deploy (or the recording);
   3. kill a game container → phone alert → the client reconnects to the same game;
   4. the restore evidence and the Object Lock refusal;
   5. the goals table with measured values;
@@ -1384,5 +1413,5 @@ Structure from the assignment slides, one source each:
 
 > **Milestone: Stage 2 complete** - state must be checkpointed here before continuing.
 
-Cutover (DESIGN Phase 4) is **not** part of this plan; it is decided together with
-the user.
+Cutover (DESIGN Phase 4) is **not** part of this plan; it is decided together by
+the team.

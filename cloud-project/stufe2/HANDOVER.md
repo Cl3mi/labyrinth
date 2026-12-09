@@ -1,74 +1,135 @@
 # Stage 2: how to continue (team handover)
 
-Where things stand, what you need on your laptop, and how to continue the plan
-without the person who started it. Read this first, then `PLAN.state.md` (current
-position) and `PLAN.md` (the tasks).
+**Start here.** This is the single entry point for finishing Stage 2 without
+Clemens, who started it and is unavailable until the hand-in. It says who is in
+the team, what is graded when, where things stand, what you need on your laptop
+and in which order to work. Long procedures live in `RUNBOOK.md`, the tasks in
+`PLAN.md`, the current position in `PLAN.state.md`.
 
-## Where we are
+Rule for everything you write (report, evidence, slides): **no result without an
+evidence ID** from `evidence/INDEX.md`.
+
+## Grading and deadlines
+
+| When | What | Weight |
+|---|---|---|
+| **Mon 14.12.** | Report Stage 2, German, 4–8 pages (skeleton: `bericht_stufe2.md`) | 10 % |
+| **Thu 17.12.** | Presentation, 15 min, with demo (rehearsal Wed 16.12.) | 15 % |
+
+Report outline (course slides): 1 Zielerreichung, 2 Umsetzung und
+Entscheidungen, 3 Architektur, 4 Verifikation, 5 Offene Punkte und Reflexion.
+What counts is quality and traceability, not length: every claim traceable to a
+measured result with its evidence ID, failed runs included, "erreicht" only
+where the evidence exists. The day-by-day plan, with plan B if the cloud slips,
+is in `PLAN.md` → "Schedule and owners".
+
+## Team
+
+| Person | GitHub | CloudStack | SSH key in repo |
+|---|---|---|---|
+| Clemens Huber (absent until the hand-in) | Cl3mi (repo owner) | c.huber | `clemens.pub` |
+| Thomas Klammer | brackettz | th.klammer | `brackettz.pub` |
+| Chris Plattner | chrispl01 | ch.plattner | `chrispl01.pub` |
+| Fabian Egger | fabi-egger | fa.egger | – (add yours) |
+| Miralem Djedovic | miralemd10 | m.djedovic | – (add yours) |
+| Romed Kelmer | MCIkero | r.kelmer | – (add yours) |
+
+All six have write access on GitHub. (Sudashiii is a collaborator on the repo,
+not a team member.)
+
+**Roles are suggestions; the team confirms them in its first meeting.** The
+course requires Gruppenmanagement, Schriftführung and Qualitätsmanagement; the
+work needs the others.
+
+| Role | Does | Suggested |
+|---|---|---|
+| Gruppenmanagement | runs the schedule, decides what is cut | TODO (team) |
+| Apply operator | Task 16/18 applies, host keys, runner registration; needs CloudStack project membership, VPN, a merged key, the env file | Chris or Thomas (their keys are already in the repo) |
+| Backup key holder | creates the age key pair, keeps the private key, runs the restore drill | TODO (team) |
+| Reviewer of the day | approves PRs (never their own) | rotating |
+| Schriftführung / report lead | `bericht_stufe2.md`, collects evidence IDs | TODO (team) |
+| Qualitätsmanagement | QM review of the report on Sun 13.12.: every claim has an evidence ID | TODO (team), not the report lead |
+| Presentation | deck, demo, fallback clips | TODO (team) |
+
+## Where we are (09.12.2026)
 
 | Part | Tasks | Status |
 |---|---|---|
-| Everything built and tested locally | 0–13 | done, reviewed, CI green |
-| Read-only recon of Stage 1 | 14 | done (RC-01 pass: the Stage 1 autoscaler can't take Stage 2 lobby entries) |
-| Manual setup (keys, buckets, GitHub) | 15 | done except the backup key pair |
-| First apply: network, ops, staging | 16 | plan reviewed (10 creates, guard OK), **not applied** |
+| Everything built and tested locally | 0–13 | done, reviewed, CI green (C-01) |
+| Read-only recon of Stage 1 | 14 | done (RC-01 pass) |
+| Manual setup (keys, buckets, GitHub) | 15 | done except the backup key pair; S-22 found one GitHub gap (see "Pull requests") |
+| First apply: network, ops, staging | 16 | plan reviewed 03.12. (10 creates, guard OK), **not applied**; re-plan needed |
 | Staging live and proven | 17 | – |
 | Prod | 18 | – |
 | SLO check, game day, evidence | 19 | – |
-| Runbook, data protection record | 20 | – |
-| Report (German, 4–8 pages) | 21 | – |
+| Runbook, data protection record | 20 | drafts: `RUNBOOK.md`, `DATENSCHUTZ.md` |
+| Report | 21 | skeleton: `bericht_stufe2.md` |
 | Presentation and demo | 22 | 17.12. |
 
-All Stage 2 work is on branch `stufe2` ([PR #76](https://github.com/Cl3mi/labyrinth/pull/76)
-into `cloud-project`). Nothing new runs in the cloud yet; Stage 1
-(`team02-game-01`) is untouched and stays the fallback.
+All Stage 2 work is on branch `stufe2`
+([PR #76](https://github.com/Cl3mi/labyrinth/pull/76) into `cloud-project`).
+Nothing new runs in the cloud yet; Stage 1 (`team02-game-01`) is untouched and
+stays the fallback.
 
 ## What to read
 
 | File | What it is |
 |---|---|
+| `RUNBOOK.md` | operating Stage 2: SSH, health, every alert → action, deploy, rollback, backup and restore, **the staging proof step by step**, team members, secrets, VM replacement |
+| `bericht_stufe2.md` | German report skeleton, goals table pre-filled from today's evidence |
+| `DATENSCHUTZ.md` | record of processing activities (German draft) |
+| `evidence/INDEX.md` | every test: criterion, negative control, result; goal → evidence overview at the top; the cloud checks pre-registered at the end |
+| `PLAN.md` | tasks 0–22 step by step, the test catalogue, the schedule 09.–17.12. |
+| `PLAN.state.md` | current position, what's next |
 | `DESIGN.md` | what Stage 2 is and why (architecture, ports, data protection, manual steps in §8) |
-| `PLAN.md` | the tasks 0–22 step by step, with test IDs and pass criteria |
-| `PLAN.state.md` | the current position and what's next |
-| `implementation/IMPLEMENTED.md` | per task: what was built, where it lives and why (start here for the code) |
-| `implementation/progress.md` | how Tasks 0–13 were built: review findings, fixes and every decision taken on the team's behalf (R1–R39, each with its cost if wrong) |
-| `evidence/INDEX.md` | every test with its pass criterion and measured result |
+| `implementation/IMPLEMENTED.md` | per task: what was built, where, why (start here for the code) |
+| `implementation/progress.md` | the ledger: review findings, fixes and every decision taken on the team's behalf (R1–R41, each with its cost if wrong) |
 | `CHANGELOG.md` | what changed where and why |
-| `../../infra/README.md`, `../../deploy/README.md` | how to run tofu and the deploy |
+| `../../infra/README.md`, `../../deploy/README.md`, `../../infra/team-keys/README.md` | tofu, the deploy, team keys |
 
-## Shared secrets (password-protected Proton Drive)
+## Shared secrets
 
-Never in git, chat or the team doc. The Proton Drive folder holds `team02-shared.env`
-(S3 keys, state passphrase, owner token, placeholders for your own CloudStack keys)
-and a note with the ntfy topic and the Grafana admin login:
+Never in git, chat or the team doc.
+
+**Clemens' Proton Drive folder.** He shares it as a password-protected link; if
+you don't have link and password, ask a teammate who has them (in person or by
+private message, never in the team doc). It is most likely **download-only**: you
+can read it, you probably cannot upload. It holds `team02-shared.env` (S3 keys,
+state passphrase, the owner token commented out, placeholders for your own
+CloudStack keys) and a note with the ntfy topic and the Grafana admin login.
 
 | Item | Needed for |
 |---|---|
-| S3 access key and secret key of the project (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) | tofu state, restore drill |
+| S3 access key and secret key (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`) | tofu state, backups, restore drill |
 | tofu state passphrase (`TF_VAR_state_passphrase`) | any tofu command against the real state |
 | ntfy topic | subscribe in the ntfy app (server ntfy.sh) to get alerts |
-| Grafana admin user and password | first Grafana login, then create personal accounts |
-| age backup private key (`team02-backup.key`, once created) | reading backups (restore drill); never onto a VM or into git |
-| `GH_OWNER_TOKEN`: fine-grained GitHub token for owner-only actions | runner registration, environment secrets and variables (see below) |
+| Grafana admin user and password | first Grafana login, then personal accounts |
+| `GH_OWNER_TOKEN` (commented out in the env file) | owner-only GitHub actions (last section). Expires 2027-03-08; Clemens is asked to shorten it to just after the hand-in or revoke it then |
+
+**The age backup private key does not go there** (you probably can't upload).
+The team picks one private channel of its own for it, e.g. a Proton Drive folder
+owned by whoever creates the key, shared with the others. Note in the team doc
+*where* it is, never the key itself. Whoever creates it makes sure at least two
+teammates can open it.
 
 Not shared, each person has their own:
 - **CloudStack API keys:** cloud.dibse.at → your user name → Profile → Generate
-  keys (generating new keys invalidates your old ones).
-- **SSH key:** your own; put the public half in `infra/team-keys/<user>.pub` (see below).
+  keys (this invalidates your old pair).
+- **SSH key:** your own; the public half goes into `infra/team-keys/<user>.pub`.
 
-The DB passwords, deploy keys and the other pipeline secrets exist only as GitHub
+The DB passwords, deploy keys and other pipeline secrets exist only as GitHub
 environment secrets; nobody needs them by hand.
 
 ## Laptop setup
 
 1. VPN: NetBird connected (`netbird up`).
-2. Tools: `docker`, `tofu` (OpenTofu), `aws` (AWS CLI), `age`, `gh`, `cmk`
+2. Tools: `docker`, `tofu` (OpenTofu ≥ 1.10), `aws` (AWS CLI), `age`, `gh`, `cmk`
    (CloudMonkey binary from github.com/apache/cloudstack-cloudmonkey/releases into
-   `~/.local/bin/cmk`). The test scripts fall back to pinned containers for most
-   tools, but tofu, aws and cmk are used directly against the cloud.
-3. A local env file outside the repo, mode 600: copy `team02-shared.env` from the
-   Proton Drive to `~/.config/team02/env` and fill in your own CloudStack keys. It
-   looks like this:
+   `~/.local/bin/cmk`), `curl`, `nmap`. The test scripts fall back to pinned
+   containers for k6, trivy, aws, age and others; tofu and cmk are used directly
+   against the cloud.
+3. Env file outside the repo, mode 600: copy `team02-shared.env` to
+   `~/.config/team02/env` and fill in your own CloudStack keys:
    ```sh
    export CLOUDSTACK_API_URL=https://cloud.dibse.at/client/api
    export CLOUDSTACK_API_KEY='<your API key>'
@@ -77,92 +138,169 @@ environment secrets; nobody needs them by hand.
    export AWS_SECRET_ACCESS_KEY='<from Proton Drive>'
    export TF_VAR_state_passphrase='<from Proton Drive>'
    ```
-   Single quotes matter: unquoted special characters break the file.
-4. `cmk set url "$CLOUDSTACK_API_URL"; cmk set apikey ...; cmk set secretkey ...`,
-   then `cmk list projects` shows `team02`.
-5. Check: `tests/check.sh unit` passes (about 1–2 min), and with the env file
-   loaded `cmk list projects` shows `team02` (if not, you are not a member of the
-   CloudStack project yet).
+   Single quotes matter (unquoted special characters break the file). Load it
+   with `. ~/.config/team02/env`.
+4. `cmk set url "$CLOUDSTACK_API_URL"; cmk set apikey …; cmk set secretkey …`;
+   `cmk list projects` must show `team02` (if not, you are not a member of the
+   CloudStack project yet: ask the lecturers).
+5. `tests/check.sh unit` passes (1–2 min).
+6. Once the VMs exist: the `~/.ssh/config` block from `infra/README.md` ("SSH
+   from your laptop").
 
 ## Your SSH key on the VMs
 
-**Before the first apply (Task 16), every team member's key must be in
-`infra/team-keys/`.** Right now `clemens.pub`, `brackettz.pub` and `chrispl01.pub` are there (the
-latter two taken from their public GitHub keys on 09.12.; if you use another key,
-replace your file). Everyone else: add yours before the first apply, or a
-teammate with access adds you later with `team_users.sh`.
+Put your public key into `infra/team-keys/<user>.pub` (lower-case user name, one
+key line, not root/deploy/runner/ubuntu) in a pull request. `brackettz.pub` and
+`chrispl01.pub` were taken from your public GitHub keys on 09.12.; if you use
+another key, replace your file. **Fabian, Miralem, Romed: add yours before the
+first apply,** then the new VMs have you from the start. Later works too: a
+member with access adds you with `infra/scripts/team_users.sh` (order in
+`RUNBOOK.md` §9). Key changes never rebuild a VM.
 
-Add `infra/team-keys/<user>.pub` (lower-case user name, not root/deploy/runner/ubuntu)
-in a pull request. After that, team keys don't rebuild VMs:
-- VMs created after the merge get every key from cloud-init;
-- running VMs get new or removed keys with `infra/scripts/team_users.sh <vm>...`, run
-  by any team member who already has access (see `infra/team-keys/README.md`).
-  The order: **adding** someone, sync from the pull request's branch before
-  merging, then merge; **removing** someone, merge, sync right after, then re-run
-  the delivery (the deploy's host audit compares `AllowUsers` with
-  `infra/team-keys/`).
+## Pull requests (every change)
 
-For everyday SSH to the VMs (through ops, host keys checked against
-`infra/known_hosts`), use the `~/.ssh/config` snippet in `infra/README.md`
-("SSH from your laptop").
+Once PR #76 is merged, all work goes through small PRs into `cloud-project`:
+- **one approving review by a teammate who is not the author** (GitHub enforces
+  this; Clemens can't approve while absent);
+- **CI green: "Build & Test" and "Lint" must pass before you merge.** GitHub does
+  *not* enforce this today: S-22 (09.12.) found that the ruleset listing these
+  checks applies to no branch. Treat it as a hard team rule, and fix the ruleset
+  with the owner token (last section);
+- the key PRs, the `public_ip` + `known_hosts` PR and the `"live": true` PR need
+  that approval too: **the reviewed, merged PR plus `live` is the only gate
+  before prod** (production has no required reviewers, a team decision).
 
-## How to continue the plan
+Record results in `evidence/` and `evidence/INDEX.md`, cloud-side changes in
+`CHANGELOG.md` (date, what, why, command).
 
-Work in small pull requests into `cloud-project` once PR #76 is merged (the branch
-ruleset requires a PR and green CI). Each task in `PLAN.md` lists its steps, test IDs
-and evidence files; record results in `evidence/` and `evidence/INDEX.md`, and
-changes in `CHANGELOG.md`.
+## Order of work
 
-- **Task 16 (first apply):** follow `PLAN.md` Task 16 and `infra/README.md`:
-  `stage1_snapshot.sh before` → `tofu plan -var enable_prod=false -out p1` →
-  `plan_guard.sh p1` (must exit 0) → review the plan together → `tofu apply p1` →
-  `tofu plan` shows no changes → `stage1_snapshot.sh after` identical. Then commit the
-  public IP into `deploy/envs/{staging,prod}.json`, collect the VM host keys with
-  `infra/scripts/collect_host_keys.sh --ops-fingerprint SHA256:…` and commit
-  `infra/known_hosts`. The fingerprint: open the VM console in the CloudStack UI
-  (Compute → Instances → `team02-ops` → View console) and read the ED25519 line
-  above the login prompt.
-  Then register the runner (Task 16 Step 4), as your team user on ops:
-  ```sh
-  ssh <you>@<s2-ip>
-  read -rs RUNNER_TOKEN          # paste the registration token (see below), Enter
-  sudo -u runner bash -c 'cd /opt/actions-runner && ./config.sh --unattended --url https://github.com/Cl3mi/labyrinth --token "$0" --labels team02,ops --name team02-ops' "$RUNNER_TOKEN"
-  unset RUNNER_TOKEN
-  sudo bash -c 'cd /opt/actions-runner && ./svc.sh install runner && ./svc.sh start'
-  ```
-  `/opt/actions-runner` is where cloud-init installed the runner, owned by the user
-  `runner`; `config.sh` refuses root and works in its own directory, `svc.sh` needs
-  root and that directory, and installs a service that runs as `runner`.
-  `read -rs` keeps the registration token out of your shell history; while
-  `config.sh` runs, the token is briefly visible in the process list and sudo's log
-  on ops. That is acceptable: it works once and expires after one hour.
-- **Deploy jobs before the runner exists:** every push to `cloud-project` that
-  touches the server or `deploy/` starts the delivery, and its self-hosted jobs
-  wait in the queue until the runner is registered; GitHub cancels a job after
-  24 h of waiting. A deploy also needs the host keys in `infra/known_hosts`; a run
-  that started before that commit fails at the first SSH connection. So once the
-  runner is registered and `known_hosts` is committed, re-run the delivery and the
-  ops workflow once (Actions → workflow → Run workflow on `cloud-project`).
-- **Task 17–19:** staging deploy through the pipeline, real-client game, restore
-  drill, fault tests on staging, then prod and the game day.
-- **Task 20–22:** runbook, data protection record, report, presentation; the
-  evidence index and the changelog hold most of the material.
+Who does what when: `PLAN.md` → "Schedule and owners". The order matters:
 
-### Order and who can work in parallel
+1. **Merge PR #76.**
+   - Thomas (brackettz) confirms in the PR that nothing planned needs stored
+     player names (the V3 migration drops them; `PLAN.md` Task 1 Step 0). This
+     is a merge gate.
+   - A teammate reviews (code and docs) and approves; CI green; merge.
+   - The merge starts a delivery run whose deploy jobs wait for the runner; that
+     is expected (step 5).
+2. **Before the first apply, one PR or several:**
+   - the missing team keys;
+   - **the backup public key, merged before the first staging deploy.** Without
+     `deploy/db/backup/age.pub` the deploy installs no backup units on staging
+     (it only warns), so the restore drill has nothing to restore; prod refuses
+     to deploy without it. The backup key holder runs
+     `age-keygen -o team02-backup.key`, keeps the whole file in the team's
+     private channel (above), and commits only its line `# public key: age1…`
+     as `deploy/db/backup/age.pub`.
+3. **Task 16, the first apply** (apply operator, below). One person runs tofu at a
+   time (the state is locked while a command runs).
+4. **One PR with `public_ip` and the host keys, merged before the runner is
+   registered** (below).
+5. **Register the runner** (below); then the queued delivery deploys staging.
+6. **Then in parallel:** Task 17 staging proof (`RUNBOOK.md` §8; needs the real
+   client, two laptops and a phone), report draft, slides, RUNBOOK and
+   DATENSCHUTZ.
+7. **After staging is proven:** Task 18 (prod), Task 19 (SLO load test, game day,
+   A-01 until 13.12. 20:00).
 
-1. **Now, everyone:** review PR #76 (code and these docs), add your key to
-   `infra/team-keys/`, then merge.
-2. **One person:** create the backup key pair (`age-keygen -o team02-backup.key`),
-   put the whole file into the Proton Drive, commit only the `# public key: age1…`
-   line as `deploy/db/backup/age.pub` (prod refuses to deploy without it).
-3. **One person with the env file and VPN:** Task 16 (apply, host keys, runner with
-   the token). Only one person runs tofu at a time (the state is locked while a
-   command runs).
-4. **Then in parallel:** Task 17 (staging proof; needs the real client and a phone
-   for the alert test), report and presentation drafts (Tasks 21–22), runbook
-   (Task 20).
-5. **After staging is proven:** Task 18 (prod, second apply with
-   `-var enable_prod=true`), Task 19 (game day), final evidence.
+### Task 16: the first apply, command by command
+
+Before: `tests/check.sh boot` (QEMU, 20 min) is **recommended before an apply that
+changes cloud-init or a file embedded in it, not required for docs-only
+changes.** The last boot run passed on 08.12. with today's cloud-init (commit
+789851b; evidence B-01..B-05, F-10, D-03 dated 2026-12-08); since then only team
+key files changed, and the boot test uses its own test key instead.
+
+```sh
+. ~/.config/team02/env
+git switch cloud-project && git pull
+cd infra
+tofu init
+../infra/scripts/stage1_snapshot.sh before-p1          # evidence/<date>_I-05-before-p1.json
+tofu plan -var enable_prod=false -out p1                # the plan of 03.12. is stale
+../infra/scripts/plan_guard.sh p1                       # must exit 0; no ALLOW_* overrides here
+tofu show p1 | less                                     # the team looks at it: only creates
+tofu apply p1
+tofu plan -var enable_prod=false                        # must say "No changes." (I-02)
+../infra/scripts/stage1_snapshot.sh after-p1
+diff ../cloud-project/stufe2/evidence/<date>_I-05-before-p1.json \
+     ../cloud-project/stufe2/evidence/<date>_I-05-after-p1.json   # must be empty (I-05)
+tofu output public_ip
+```
+The snapshot files carry the UTC date (a `before-p1` file from 03.12. already
+exists; yours gets today's date; if midnight UTC passes between the two, the
+dates differ). Save the plan text, scrubbed, as `evidence/<date>_I-01.txt`, and
+the resource IDs in CHANGELOG. Then, on a branch:
+
+1. Put the `public_ip` value into `deploy/envs/staging.json` **and**
+   `deploy/envs/prod.json` (today `"public_ip": "s2-ip-unset"`).
+2. Read the ops host key fingerprint on the console: CloudStack UI → Compute →
+   Instances → `team02-ops` → View console; the ED25519 line above the login
+   prompt, `256 SHA256:… root@team02-ops (ED25519)` (press Enter if the prompt
+   was drawn before it).
+3. From the repo root: `infra/scripts/collect_host_keys.sh --ops-fingerprint SHA256:…`.
+   It reads the IP from `deploy/envs/staging.json` (so step 1 first) and writes
+   `infra/known_hosts` for ops and app-staging.
+4. Commit both JSON files and `infra/known_hosts` in **one PR**; a teammate
+   approves; merge.
+
+**If the console does not show the fingerprint, do not accept an unverified key.**
+In this order:
+- press Enter on the console again; give cloud-init a few minutes (the file is
+  written at first boot);
+- ask the platform staff (Stefan Gschirr) to read
+  `/etc/issue.d/team02-hostkey.issue` or the host key from the platform side;
+- only if neither works in time: two teammates each run, from their own laptop
+  and VPN connection, `ssh-keyscan -t ed25519 <s2-ip> | ssh-keygen -lf -` and
+  compare over a separate channel. Equal values rule out an attacker on one
+  laptop's path, **not** one on the platform side. The key is then
+  **unverified**: say so in CHANGELOG, in the I-01 evidence and in the report.
+
+### Register the runner (Task 16 Step 4)
+
+Needs the owner token (last section) for a registration code valid one hour, and
+one SSH session to ops as your team user:
+```sh
+read -rs GH_TOKEN && export GH_TOKEN && gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token -q .token; unset GH_TOKEN
+ssh <you>@<s2-ip>
+read -rs RUNNER_TOKEN          # paste the registration code, Enter
+sudo -u runner bash -c 'cd /opt/actions-runner && ./config.sh --unattended --url https://github.com/Cl3mi/labyrinth --token "$0" --labels team02,ops --name team02-ops' "$RUNNER_TOKEN"
+unset RUNNER_TOKEN
+sudo bash -c 'cd /opt/actions-runner && ./svc.sh install runner && ./svc.sh start'
+```
+At the first silent prompt paste the owner token; `gh` prints the registration
+code; paste that at the `RUNNER_TOKEN` prompt on ops. `config.sh` refuses root
+and works in its own directory (owned by `runner`); `svc.sh` needs root and
+installs a service that runs as `runner`. `read -rs` keeps both tokens out of
+your shell history; while `config.sh` runs, the code is briefly in the process
+list and sudo's log on ops, which is acceptable (it works once and expires after
+an hour).
+
+**What happens next:** the queued deploy jobs start. The oldest run (from the
+PR #76 merge) predates `known_hosts` and fails at its first SSH connection;
+cancel it (Actions → the run → Cancel run) and the newest waiting run starts with
+everything. If no run is left waiting (GitHub cancels jobs after 24 h in the
+queue), start one: Actions → Delivery → Run workflow on `cloud-project`, and the
+same for "Ops stack". The first staging deploy needs no `no_drain`: the deploy
+refuses to recreate Traefik only while a game runs, and nothing runs on a fresh
+VM. Then the rest of Task 16 (`PLAN.md`): S-20, the Step 3 user-data checks, the
+`delete_protection` decision for the data disks, Grafana personal accounts
+(`RUNBOOK.md` §9).
+
+### Task 17 onwards
+
+- **Task 17:** `RUNBOOK.md` §8, step by step (pipeline proof, per-IP limit with two
+  laptops, backup and restore drill, crash test, phone alert, cold start,
+  rollback, scans, VM replacement). The pass criteria are already fixed in
+  `evidence/INDEX.md`.
+- **Task 18:** apply #2 with `-var enable_prod=true` (the block above with `p2` and
+  `before-p2`/`after-p2`), then one PR with `"live": true` in
+  `deploy/envs/prod.json` and the prod host keys
+  (`collect_host_keys.sh db-prod app-prod`); its merge deploys prod (`PLAN.md`
+  Task 18).
+- **Tasks 19–22:** `PLAN.md`. A-01's window runs from go-live to 13.12. 20:00, about
+  one day instead of seven: report the measured window and its length.
 
 ### If something fails
 
@@ -172,52 +310,58 @@ changes in `CHANGELOG.md`.
   `ALLOW_*` override.
 - `implementation/progress.md` explains why things are the way they are; search it
   before changing a design decision.
+- Plan B if the cloud slips: the report states the goals as "teilweise erreicht"
+  with the local evidence and the cloud steps as open points (`PLAN.md`).
 
 ### Working with an AI assistant
 
 The plan was executed with Claude Code. To continue that way, start a session in
 the repo and point it at this file, `PLAN.state.md` and `PLAN.md`. Keep its rules:
-no apply without a reviewed plan and guard exit 0, no secrets in prompts or files.
+no apply without a reviewed plan and guard exit 0, no secrets in prompts or files,
+no claim without evidence.
 
-## Owner-only GitHub actions (use the token from the Proton Drive)
+## Owner-only GitHub actions (owner token)
 
-Clemens is not available until the hand-in. In a personal repository, GitHub allows
-a few actions only for the owner. For these, the Proton Drive holds a fine-grained
-token (`GH_OWNER_TOKEN`) limited to this repository, valid until the hand-in. Use it
-only for these actions, and never type or paste it into a command line:
-`GH_TOKEN=<token> gh …` would put it into your shell history file (where it stays
-after the session) and, for a moment, into the process list. Read it without echo
-into a variable instead, use it, and unset it:
+In a personal repository GitHub allows a few actions only to the owner. For these
+the shared env file holds a fine-grained token (`GH_OWNER_TOKEN`, commented out)
+limited to this repository (Administration, Secrets, Variables, Environments).
+Never type or paste it into a command line: `GH_TOKEN=<token> gh …` lands in your
+shell history and, for a moment, in the process list. Read it without echo, use
+it, unset it. `export` hands it only to the environment of the `gh` process that
+follows (not its arguments).
 
-- **Runner registration token** (Task 16 Step 4), valid for one hour:
+- **Runner registration code:** above.
+- **Fix the branch ruleset (S-22; do this first):** the ruleset `cloud-project`
+  has the right rules (PR with 1 approval, required checks "Build & Test" and
+  "Lint", no force push or deletion) but an empty branch condition, so it applies
+  to nothing. Set the condition (*not run yet*; check the result):
   ```sh
-  read -rs GH_TOKEN && export GH_TOKEN && gh api -X POST repos/Cl3mi/labyrinth/actions/runners/registration-token -q .token; unset GH_TOKEN
+  read -rs GH_TOKEN && export GH_TOKEN && gh api -X PUT repos/Cl3mi/labyrinth/rulesets/28614580 --input - <<'EOF'; unset GH_TOKEN
+  {"conditions":{"ref_name":{"include":["refs/heads/cloud-project"],"exclude":[]}}}
+  EOF
+  gh api repos/Cl3mi/labyrinth/rules/branches/cloud-project -q '.[].type'
   ```
-  (paste the owner token at the silent prompt, Enter; the registration token is
-  printed, paste it into the `read -rs RUNNER_TOKEN` prompt on ops.)
-- **Change an environment secret or variable** (only if one has to change; `gh`
-  asks for the secret's value itself, so it is not in the history either):
+  The last command (your own account is enough) must list `pull_request` and
+  `required_status_checks`. Then repeat S-22 and record it.
+- **Change an environment secret or variable** (`gh` asks for a secret's value
+  itself, so it is not in the history either):
   ```sh
   read -rs GH_TOKEN && export GH_TOKEN && gh secret set <NAME> --env <staging|production|ops>; unset GH_TOKEN
   read -rs GH_TOKEN && export GH_TOKEN && gh variable set <NAME> --env <env> --body <value>; unset GH_TOKEN
   ```
-  `export` only puts it into the environment of the `gh` process that follows (not
-  into its argv); `unset` removes it from the shell right after.
 
-Everything else (pull requests, merges, re-running workflows) works with your own
-GitHub account (all of you have write access).
+Everything else (PRs, reviews, merges, re-running workflows) works with your own
+account.
 
-Already done, so no owner action is needed for it:
-- `DELIVERY_ENABLED=true` is set. The self-hosted deploy jobs start as soon as the
-  runner is registered (until then they queue, and are cancelled after 24 h), and
-  every push to `cloud-project` then deploys to staging.
-  **Production has no approval step:** after staging passes, the same run deploys to
-  prod, but only once `deploy/envs/prod.json` has `"live": true` (job
-  `prod-gate`). That commit, after the prod VMs exist and together with prod's
-  public IP, `age.pub` and the prod host keys, is the switch for the prod deploy and
-  for prod's monitoring (PLAN Task 18).
+Already done, no owner action needed:
+- `DELIVERY_ENABLED=true`: the self-hosted deploy jobs start once the runner is
+  registered, and every push to `cloud-project` then deploys staging.
+- **No approval step in the workflow before prod:** after staging passes, the same
+  run deploys prod, but only once `deploy/envs/prod.json` has `"live": true` (job
+  `prod-gate`). That PR (Task 18) switches on the prod deploy and prod's
+  monitoring.
 - The image on ghcr.io can stay private: the deploy logs in with the job's token.
-- The VM host keys live in `infra/known_hosts` in the repo, not in a GitHub variable.
+- The VM host keys live in `infra/known_hosts`, not in a GitHub variable.
 
 ## Rules that stay
 
@@ -227,3 +371,4 @@ Already done, so no owner action is needed for it:
 - Player names are never stored; logs mask them before they leave the VM.
 - Only the ports in `DESIGN.md` §5.3 are open, only from the VPN.
 - No `tofu apply` without a plan the team has looked at and `plan_guard.sh` exit 0.
+- No result in the report or the slides without an evidence ID.
