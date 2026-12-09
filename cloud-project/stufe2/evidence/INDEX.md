@@ -13,6 +13,32 @@ and state all three and the median.
 Goal numbers refer to the course's Stage 2 goals (2 = performance and scaling,
 11 = cost and capacity).
 
+## Overview: goal → evidence IDs (state 09.12.2026)
+
+What exists today and what is still open. "Done" means an entry below with a
+result; "open" means the entry is written (criterion fixed) but has not run. The
+first cloud apply has not happened yet, so every cloud check is open. A goal
+counts as "erreicht" in the report only when its open checks have passed too;
+until then it is "teilweise" with the local evidence.
+
+| Goal | Done (local, or read-only cloud) | Open (cloud) |
+|---|---|---|
+| 1 Stage 1 untouched (anti-goal) | RC-01, I-05 (baseline, before-p1) | I-05 after every apply |
+| 2 Performance | ST-00, P-00, F-09 | P-01..P-03, P-04 |
+| 4 Recoverable | F-01, F-02, F-03, F-04b, F-06, F-08, F-10, F-12, R-02 (local), R-08, S-18 (local) | F-11, F-03 staging cold start, R-02 + R-03 staging, S-18 cloud, R-04, R-05, R-06 (cut list), I-03, F-21..23 |
+| 5 Secure | S-01, S-02, S-19, F-05, F-07 | S-03, S-11/S-12, S-13, S-14, S-15, S-16, S-20, S-21; S-22 **failed in part** (required checks not enforced) |
+| 6 Data protection | R-07, R-08, G-01 (local), E2E-01 | G-01 prod, G-02 |
+| 7 Controlled delivery | C-01, D-03 (local), E2E-01 | C-02, C-03, D-01, S-22 re-run |
+| 8 IaC | I-01 (plan only), B-01..B-03, B-05 | I-02, I-03, I-04, S-20 |
+| 9 Observable | O-01 (automated part) / O-02, F-04 | O-01 phone, F-11 phone alert |
+| 10 Documented | – | D-02 |
+| 11 Cost and capacity | M-00, M-01, B-04 | K-01 |
+| Containers | ST-00, D-03 (local) | D-03 staging |
+| SRE basics | (alert rules: `promtool` unit tests in CI, no evidence entry) | A-01, GD-01 / PM-01 |
+
+The open entries are at the end of this file ("Cloud checks, pre-registered").
+How to run the staging ones: `../RUNBOOK.md` ("Staging proof").
+
 ## ST-00: container start time
 
 - **Goal:** 2
@@ -811,6 +837,12 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
 - **Result 2026-12-03:** PASS on commit 9b2997f. The first run (c4abe96) failed on the
   runner's newer shellcheck (SC2329 on indirectly called test stubs), which also
   showed that a failing check blocks the pull request.
+- **Correction 2026-12-09 (from S-22):** the red run showed a failing check, but
+  GitHub does not require the checks for a merge today: the ruleset that lists
+  "Build & Test" and "Lint" applies to no branch, and the classic protection of
+  `cloud-project` requires only one approval. "A failing check blocks the pull
+  request" is therefore not proven on GitHub; that part of the negative control
+  stays open until the ruleset is fixed and S-22 is repeated.
 
 ## I-05: Stage 1 unchanged around every apply
 
@@ -853,3 +885,353 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
   0 to destroy. The first attempt failed on the buckets' default server-side
   encryption, which the platform's object store can't serve; it was removed.
 
+
+## Cloud checks, pre-registered (written 09.12.2026, not run yet)
+
+Each entry below fixes goal, check, pass criterion and negative control **before**
+its first run, copied from the test catalogue in `../PLAN.md` and made concrete
+where the procedure is now known. The commands are in `../RUNBOOK.md` ("Staging
+proof") or in the PLAN task named. Replace "Result: open" with the dated result
+and add the evidence file; never change the criterion after seeing a result (add
+an "Amendment" line before a new run instead, as above).
+
+## S-22: GitHub settings
+
+- **Goal:** 7, 5
+- **Check:** read-only `gh api` calls: environments with branch policies, secret
+  names per environment, repository secrets and variables, secret scanning, push
+  protection, fork PR approval, workflow token permissions, the rules that apply
+  to `cloud-project`.
+- **Pass:** as DESIGN §8 M4, revised 08.12.: three environments limited to
+  `cloud-project`; production **without** required reviewers (team decision, the
+  prod gate is the reviewed merged PR plus `live`); all M4 secret names; no
+  repository secrets; secret scanning and push protection on; fork approval for
+  all outside contributors; token read-only; `cloud-project` needs a PR with one
+  approval and the checks "Build & Test" and "Lint", no force push or deletion.
+- **Negative control:** – (settings read-back).
+- **Task:** 15
+- **Evidence:** `2026-12-09_S-22.txt`
+- **Result 2026-12-09:** **FAIL in part.** Environments, secret names, no repository
+  secrets, secret scanning, push protection, fork approval and token permissions
+  as required. But the ruleset `cloud-project` has an empty branch condition and
+  applies to no branch; the branch is protected only by the classic protection
+  (1 approval, no force push, no deletion). The required checks are therefore
+  not enforced, and the owner could bypass the review (`enforce_admins` off).
+  Fix with the owner token (HANDOVER "Owner-only GitHub actions"), then repeat.
+
+## C-02: staging deploy through the pipeline
+
+- **Goal:** 7
+- **Check:** a push to `cloud-project` (or Actions → Delivery → Run workflow):
+  build → image checks → `deploy-staging` (`deploy.sh staging`, ending with
+  `host_audit.sh app-staging`) → `verify-staging` (`tests/check.sh remote
+  staging`: probe, smoke, `--game`, lobby entry).
+- **Pass:** every job green; the lobby lists `Team02 Staging #1` with
+  `ws://<s2-ip>:9182`; the run summary names the digest.
+- **Negative control:** a deliberately failing check on a scratch branch shows a
+  red run (as C-01); a staging deploy that fails (e.g. a digest the registry does
+  not have, D-03 local amendment) stops the run before any prod job.
+- **Task:** 17 · **Evidence:** `<date>_C-02.txt` (run URL, digest, job list)
+- **Result:** open.
+
+## D-03 (staging): every game container on the deployed digest
+
+- **Goal:** containers
+- **Check:** the host audit at the end of `deploy-staging`; plus the staging form of
+  the negative control (entry D-03 above).
+- **Pass:** audit PASS in the C-02 run.
+- **Negative control:** stop game-1 on app-staging, leave it on an older digest,
+  run `host_audit.sh app-staging` → found.
+- **Task:** 17 · **Evidence:** `<date>_D-03-staging.txt` · **Result:** open.
+
+## S-03: per-IP limit with real source addresses
+
+- **Goal:** 5
+- **Check:** laptop A (VPN) opens limit + 1 = 6 connections to `<s2-ip>:9182`
+  (`k6 run -e TARGET=<s2-ip> -e PORT=9182 -e OTHER_PORT=none -e CONNECTIONS=6
+  -e HOLD=60 loadtest/k6/flood.js`); while they are held, laptop B connects
+  (`protocol_smoke.py --url ws://<s2-ip>:9182/game`).
+- **Pass:** A gets at most 5 accepted, the 6th refused; B's smoke passes.
+- **Negative control:** if B is refused too, both share one counter (source
+  addresses masked by NAT): the check has found a fault; fix and repeat.
+- **Task:** 17 · **Evidence:** `<date>_S-03.txt` (source IPs redacted) · **Result:** open.
+
+## S-11 / S-12: flood and malformed input on staging
+
+- **Goal:** 5
+- **Check:** `flood.js` (`OTHER_PORT=none`, one game port on staging) and
+  `malformed.js` against `<s2-ip>:9182` from one laptop.
+- **Pass:** as locally (S-01, S-02): ≤ 5 of 200 accepted; container stays up and
+  answers a smoke afterwards.
+- **Negative control:** – (the local runs had the limit-off control).
+- **Task:** 17 · **Evidence:** `<date>_S-11.txt`, `<date>_S-12.txt` · **Result:** open.
+
+## S-13: port scan of the Stage 2 IP from the VPN
+
+- **Goal:** 5
+- **Check:** `nmap -Pn -p- <s2-ip>` from a laptop on the VPN.
+- **Pass:** open only 22, 3000 and 9182 before prod exists; 22, 3000, 9082–9091,
+  9182 after Task 18.
+- **Negative control:** – (any extra open port is the finding).
+- **Task:** 17, 18 · **Evidence:** `<date>_S-13.txt` · **Result:** open.
+
+## S-14: port scan from inside (ops → each VM)
+
+- **Goal:** 5
+- **Check:** on ops (team user), `nmap -Pn -p- 10.1.2.30` (and `.20`, `.21` after
+  Task 18); `nmap` is not installed by cloud-init: run it in a container
+  (`sudo docker run --rm --network host <pinned nmap image> ...`) or install it
+  temporarily and note that in CHANGELOG.
+- **Pass:** only the ports of the ufw table in `infra/README.md` for that VM.
+- **Negative control:** a temporary listener on app-staging
+  (`python3 -m http.server 9999`) plus a temporary `ufw allow from 10.1.2.10 to
+  any port 9999 proto tcp` → found open; both removed right after (CHANGELOG).
+- **Task:** 17, 18 · **Evidence:** `<date>_S-14.txt` · **Result:** open.
+
+## S-15: Trivy on the deployed digest
+
+- **Goal:** 5
+- **Check:** `trivy image ghcr.io/cl3mi/labyrinth-server@<digest of C-02>`
+  (`tests/lib/tools.sh` provides trivy).
+- **Pass:** 0 CRITICAL; HIGH listed.
+- **Negative control:** – (the CI gate already fails on CRITICAL).
+- **Task:** 17 · **Evidence:** `<date>_S-15.txt` · **Result:** open.
+
+## S-16: database reachable only from app-prod
+
+- **Goal:** 5
+- **Check:** TCP to `10.1.2.21:5432` from app-staging and from ops; a
+  `labyrinth_app` login from app-prod.
+- **Pass:** TCP times out from app-staging and ops; the login from app-prod works.
+- **Negative control:** a temporary ufw rule on db-prod allowing ops → the connect
+  from ops succeeds; rule removed afterwards (CHANGELOG).
+- **Task:** 18 · **Evidence:** `<date>_S-16.txt` · **Result:** open.
+
+## S-18 (cloud): Object Lock on the real backup bucket
+
+- **Goal:** 4
+- **Check:** on the first staging backup object: delete by version ID, and by
+  version ID with `--bypass-governance-retention`; plain delete.
+- **Pass:** both version deletes AccessDenied; the plain delete only adds a delete
+  marker, the version is still listed.
+- **Negative control:** the local governance bucket run (entry S-18 above).
+- **Task:** 17 · **Evidence:** `<date>_S-18-cloud.txt` · **Result:** open.
+
+## S-20: firewall and port forwarding rules via the API
+
+- **Goal:** 5, 8
+- **Check:** `cmk list firewallrules ipaddressid=<s2-ip id>` and
+  `cmk list portforwardingrules ipaddressid=<s2-ip id>`.
+- **Pass:** exactly the set in DESIGN §5.3 (22, 3000 → ops; 9182 → app-staging;
+  after Task 18 9082–9091 → app-prod), each from `10.98.0.0/16` only.
+- **Negative control:** – (any extra rule is the finding).
+- **Task:** 16 · **Evidence:** `<date>_S-20.txt` · **Result:** open.
+
+## S-21: no secrets in history or state
+
+- **Goal:** 5
+- **Check:** `gitleaks detect` over the whole history; `tofu state pull | grep -E
+  'PASSWORD|SECRET|PRIVATE'`.
+- **Pass:** gitleaks clean (allowed findings only as listed in `.gitleaksignore`);
+  no grep hit.
+- **Negative control:** a planted fake secret on a scratch branch is found.
+- **Task:** 20 · **Evidence:** `<date>_S-21.txt` · **Result:** open.
+
+## I-02: no drift after the apply
+
+- **Goal:** 8
+- **Check:** `tofu plan` right after `tofu apply p1` (and after p2).
+- **Pass:** "No changes."
+- **Negative control:** – (the guard fixtures test the plan reader).
+- **Task:** 16, 18 · **Evidence:** `<date>_I-02.txt` · **Result:** open.
+
+## I-03: VM replacement drill (app-staging)
+
+- **Goal:** 8, 4
+- **Check:** a comment change in `infra/cloud-init/app.yaml.tftpl` → plan shows a
+  **replacement** of `app-staging`; apply with
+  `ALLOW_DELETE='cloudstack_instance.vm["app-staging"]'`; redeploy through the
+  pipeline; data volume attached with its marker; fingerprint before = after.
+  Timed. Then a second plan: no disk diff. Stage 1 snapshot diff empty.
+- **Pass:** fingerprints equal, Docker started only after the volume was mounted,
+  time recorded.
+- **Negative control:** F-10 (VM without data volume does not start Docker).
+- **Task:** 17 · **Evidence:** `<date>_I-03.txt` · **Result:** open.
+
+## I-04: prod plan only creates
+
+- **Goal:** 8
+- **Check:** `tofu plan -var enable_prod=true -out p2` → `plan_guard.sh p2`.
+- **Pass:** only creates (db-prod, app-prod, their disk, rules, snapshot policy),
+  guard exit 0, Stage 1 snapshot equal.
+- **Negative control:** guard fixtures (unit level).
+- **Task:** 18 · **Evidence:** `<date>_I-04.txt` · **Result:** open.
+
+## R-02 (staging) / R-03: backup and restore drill on staging
+
+- **Goal:** 4
+- **Check:** (R-02) start the backup unit on app-staging, then on a laptop download
+  and decrypt the object and restore it into a local Postgres; (R-03) fingerprint
+  of staging → drop `player_result` → `tools/restore_from_laptop.sh staging latest
+  <key> team02-app-staging` → fingerprint. Timed from the drop to the second
+  fingerprint.
+- **Pass:** fingerprints of `game` and `player_result` equal; R-03 < 30 min.
+- **Negative control:** the corrupted-object run of R-02 local.
+- **Task:** 17 (teammate reproduction: Task 19 Step 7) · **Evidence:**
+  `<date>_R-02-staging.txt`, `<date>_R-03.txt` · **Result:** open.
+
+## R-04: snapshot policies
+
+- **Goal:** 4
+- **Check:** `cmk list snapshotpolicies volumeid=<id>` for the db-prod and
+  app-staging data volumes.
+- **Pass:** a daily policy (03:30 Europe/Vienna, keep 7) on both.
+- **Negative control:** –
+- **Task:** 18 · **Evidence:** `<date>_R-04.txt` · **Result:** open.
+
+## R-05: first nightly prod backup
+
+- **Goal:** 4
+- **Check:** the morning after the first prod deploy: object under
+  `s3://team02-backups/prod/`; `labyrinth_backup_last_success_timestamp_seconds{env="prod"}`
+  in Prometheus.
+- **Pass:** object present, `BackupTooOld` and `BackupMissing` silent.
+- **Negative control:** the `promtool` cases (an old timestamp fires the alert).
+- **Task:** 18 · **Evidence:** `<date>_R-05.txt` · **Result:** open.
+
+## R-06 (cut list): restore from a volume snapshot
+
+- **Goal:** 4
+- **Check / pass:** restore the staging data volume from its snapshot → fingerprints
+  equal. Only if time allows.
+- **Task:** 17 · **Evidence:** `<date>_R-06.txt` · **Result:** open (cut list).
+
+## F-03 (staging): idle cold start at cpus 0.5
+
+- **Goal:** 4
+- **Check:** on an idle app-staging (no game), stop Postgres
+  (`labyrinth-postgres`), restart game-1, measure from the restart until Docker
+  reports `healthy` and until the WebSocket probe from a laptop answers 101; start
+  Postgres again.
+- **Pass:** healthy < 15 s and routable < 12 s. Otherwise the CPU limit goes to 1.0
+  (laptop idle start was 13.93 s).
+- **Negative control:** – (F-03 local had `SPRING_FLYWAY_ENABLED=true`).
+- **Task:** 17 · **Evidence:** `<date>_F-03-staging.txt` · **Result:** open.
+
+## F-11: kill test on staging
+
+- **Goal:** 4, 9
+- **Check:** (a) a crash of the JVM in game-1 (`kill -SEGV 1` inside the container;
+  `docker kill` would count as a manual stop and the restart policy would not act)
+  → seconds until the WebSocket probe from a laptop answers 101 again, 3 runs;
+  (b) the phone alert comes from O-01 (below): a crash that heals in < 12 s is
+  shorter than `GameInstanceDown`'s `for: 1m`, so by design it does not page.
+- **Pass:** (a) routable < 12 s in each run (median of 3 reported); (b) as O-01.
+- **Negative control:** F-01 local (`restart: "no"`).
+- **Task:** 17 (teammate reproduction: Task 19 Step 7) · **Evidence:** `<date>_F-11.txt` · **Result:** open.
+
+## O-01 (phone, staging): alert on a phone
+
+- **Goal:** 9
+- **Check:** stop the autoscaler timer on app-staging (so it does not heal first),
+  hang game-1 (`docker kill --signal=STOP`), wait for the ntfy notification on a
+  team phone, then `--signal=CONT` and start the timer again.
+- **Pass:** `GameInstanceDown staging …` on the phone < 2 min after the hang;
+  resolved message after the recovery.
+- **Negative control:** O-02 local (a TCP probe would have stayed green).
+- **Task:** 17 · **Evidence:** `<date>_O-01-phone.txt` + screenshot · **Result:** open.
+
+## D-01: rollback to the previous digest
+
+- **Goal:** 7
+- **Check:** Actions → Delivery → Run workflow on `cloud-project` with `digest` =
+  the previous run's digest and `no_drain` ticked. Timed from the dispatch (the
+  "approval" for a rollback) until `deploy-staging` is green (and, once prod is
+  live, `deploy-prod`).
+- **Pass:** < 5 min from dispatch to every instance on the previous digest.
+- **Negative control:** – (the audit in the deploy checks every container's digest).
+- **Task:** 17 · **Evidence:** `<date>_D-01.txt` · **Result:** open.
+
+## C-03: prod deploy through the pipeline
+
+- **Goal:** 7
+- **Check:** the commit with `"live": true` (plus prod IP, `age.pub`, prod host keys)
+  merged through a reviewed PR; the push run deploys staging, verifies it, then
+  `prod-gate` → `deploy-prod` → `verify-prod`.
+- **Pass:** all jobs green; lobby lists `Team02 Prod #1`/`#2` with
+  `ws://<s2-ip>:9082/9083`; `host_audit.sh` PASS on app-prod and db-prod.
+- **Negative control:** a run with `live` false ends after staging (shown by every
+  run before Task 18).
+- **Task:** 18 · **Evidence:** `<date>_C-03.txt` · **Result:** open.
+
+## G-01 (prod) / G-02: no names in Loki, no username column
+
+- **Goal:** 6
+- **Check:** (G-01) a prod test game with players `Alice` and `Bob`, then a Loki
+  search for `Alice|Bob|10\.98\.`; (G-02) `\d player_result` on db-prod.
+- **Pass:** 0 Loki hits; no `username` column.
+- **Negative control:** (G-01) the same search over `docker logs` of that game
+  container → hits.
+- **Task:** 18 · **Evidence:** `<date>_G-01-prod.txt`, `<date>_G-02.txt` · **Result:** open.
+
+## P-01..P-03: SLO load test on prod
+
+- **Goal:** 2
+- **Check:** announced window, `game.js GAMES=10 PLAYERS=4` against prod ports
+  9082–9091 from ≥ 2 laptops (5 games each), 3 runs; Grafana screenshots.
+- **Pass:** median p95 move response < 200 ms.
+- **Negative control:** –
+- **Task:** 19 · **Evidence:** `<date>_P-01.txt` … · **Result:** open.
+
+## P-04: stress test
+
+- **Goal:** 2
+- **Check / pass:** raise `ROTATIONS` until p95 > 200 ms or errors > 1 %; report the
+  breaking point and the first saturated resource.
+- **Task:** 19 · **Evidence:** `<date>_P-04.txt` · **Result:** open (cut list).
+
+## F-21..F-23: reboot of app-prod
+
+- **Goal:** 4
+- **Check:** `cmk reboot virtualmachine id=<app-prod>`, 3 runs.
+- **Pass:** instances back in the lobby < 60 s each run.
+- **Task:** 19 · **Evidence:** `<date>_F-21.txt` · **Result:** open (cut list: 1 run).
+
+## A-01: player-visible availability
+
+- **Goal:** SRE
+- **Check:** at 13.12. 20:00, `avg_over_time(labyrinth:joinable:bool{env="prod"}[<window>])`
+  from go-live (noted here when prod goes live) to 13.12. 20:00.
+- **Pass:** ≥ 99.5 % over the measured window. **The window is short:** with prod
+  live on about 12.12., it is roughly one day, not the 7 days DESIGN §6 targets.
+  The report states the measured window and its length; platform outages only
+  excluded under the rule in DESIGN §6.
+- **Negative control:** stop the staging game container for 5 min → the staging SLI
+  drops by the matching share.
+- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** open · **Result:** open.
+
+## K-01: cost
+
+- **Goal:** 11
+- **Check:** the CloudStack quota API (`quotaSummary`, `quotaStatement` since
+  go-live) through `cmk`, read-only.
+- **Pass:** a cost table per resource, Stage 1 vs Stage 2, with a justification.
+- **Task:** 19 · **Evidence:** `<date>_K-01.txt` · **Result:** open.
+
+## GD-01 / PM-01: game day and postmortem
+
+- **Goal:** SRE
+- **Check:** one announced hour; the team attacks prod with its own IPs and public
+  source (flood, malformed input, reconnect storms; never fake lobby entries in
+  the shared lobby); blameless `POSTMORTEM.md` for the most significant finding.
+- **Pass:** the document exists with timeline, SLI impact, causes and tracked
+  actions.
+- **Task:** 19 · **Evidence:** `<date>_GD-01.txt`, `../POSTMORTEM.md` · **Result:** open.
+
+## D-02: a teammate follows the RUNBOOK
+
+- **Goal:** 10
+- **Check:** a teammate who did not write it follows `RUNBOOK.md` "Replace a VM"
+  and "Rotate the DB app password" on staging using only the doc.
+- **Pass:** both work; every place where the doc was wrong is fixed in the doc.
+- **Task:** 20 · **Evidence:** `<date>_D-02.txt` · **Result:** open.
