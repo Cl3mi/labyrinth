@@ -32,7 +32,7 @@ is in `PLAN.md` → "Schedule and owners".
 | Chris Plattner | chrispl01 | ch.plattner | `chrispl01.pub` |
 | Fabian Egger | fabi-egger | fa.egger | – (add yours) |
 | Miralem Djedovic | miralemd10 | m.djedovic | – (add yours) |
-| Romed Kelmer | MCIkero | r.kelmer | – (add yours) |
+| Romed Kelmer | MCIkero | r.kelmer | `romed.pub` |
 
 All six have write access on GitHub. (Sudashiii is a collaborator on the repo,
 not a team member.)
@@ -152,7 +152,7 @@ environment secrets; nobody needs them by hand.
 Put your public key into `infra/team-keys/<user>.pub` (lower-case user name, one
 key line, not root/deploy/runner/ubuntu) in a pull request. `brackettz.pub` and
 `chrispl01.pub` were taken from your public GitHub keys on 09.12.; if you use
-another key, replace your file. **Fabian, Miralem, Romed: add yours before the
+another key, replace your file. **Fabian, Miralem: add yours before the
 first apply,** then the new VMs have you from the start. Later works too: a
 member with access adds you with `infra/scripts/team_users.sh` (order in
 `RUNBOOK.md` §9). Key changes never rebuild a VM.
