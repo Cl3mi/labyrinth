@@ -30,6 +30,7 @@ into `cloud-project`). Nothing new runs in the cloud yet; Stage 1
 | `DESIGN.md` | what Stage 2 is and why (architecture, ports, data protection, manual steps in §8) |
 | `PLAN.md` | the tasks 0–22 step by step, with test IDs and pass criteria |
 | `PLAN.state.md` | the current position and what's next |
+| `implementation/IMPLEMENTED.md` | per task: what was built, where it lives and why (start here for the code) |
 | `implementation/progress.md` | how Tasks 0–13 were built: review findings, fixes and every decision taken on the team's behalf (R1–R39, each with its cost if wrong) |
 | `evidence/INDEX.md` | every test with its pass criterion and measured result |
 | `CHANGELOG.md` | what changed where and why |
