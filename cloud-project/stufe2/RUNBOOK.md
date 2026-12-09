@@ -225,10 +225,21 @@ Pass: A gets at most 5, B's smoke passes. If B is refused too, the per-IP limit
 sees one shared address: stop and investigate.
 
 **Step 3, R-02 / R-03 / S-18 (backup and restore drill):**
-1. Run a backup now (section 7) → a new object under `staging/`.
-2. R-02 (staging): on your laptop, download and decrypt it, and restore it into
-   a local Postgres (e.g. the local DB stack, `deploy/local/README.md`), then
-   compare its fingerprint with staging's. This proves the backup without SSH.
+1. Play one game to the end first (the backup refuses an empty database: it exits
+   1 at the cleanup step), then run a backup now (section 7) → a new object under
+   `staging/`.
+2. R-02 (staging): on your laptop, download and decrypt it and list its contents.
+   This proves the backup is complete and readable without touching staging:
+   ```sh
+   set -a; . ~/.config/team02/env; set +a
+   aws --endpoint-url https://s3.cloud.dibse.at s3 ls s3://team02-backups/staging/
+   aws --endpoint-url https://s3.cloud.dibse.at s3 cp s3://team02-backups/staging/<object> /tmp/b.age
+   age -d -i team02-backup.key /tmp/b.age > /tmp/b.dump
+   docker run --rm -i postgres:17 pg_restore -l < /tmp/b.dump | grep -E 'TABLE DATA public (game|player_result)'
+   rm /tmp/b.age /tmp/b.dump
+   ```
+   Pass: both tables listed, `game_snapshot` data not listed. The full restore with
+   fingerprints is R-03 below.
 3. R-03: fingerprint of staging (save as "before") → drop a table → restore →
    fingerprint again ("after"). Time from the drop to the second fingerprint:
    ```sh
@@ -272,6 +283,10 @@ ssh team02-app-staging 'sudo docker kill --signal=CONT "$(sudo docker ps -q --fi
 ssh team02-app-staging sudo systemctl start labyrinth-autoscaler.timer
 ```
 Wait for the "resolved" message. Do not leave the timer stopped.
+
+If a step in 4a–4d is aborted, restore the normal state before moving on:
+`ssh team02-app-staging sudo systemctl start labyrinth-autoscaler.timer`, and check
+that Postgres and all game containers run (`docker ps` on the VMs).
 
 **Step 4c, F-03 (staging) idle cold start:** with no game running:
 ```sh

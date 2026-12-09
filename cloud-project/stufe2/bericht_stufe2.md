@@ -57,7 +57,7 @@ lokalen Nachweisen vom 09.12.; Cloud-Nachweise als TODO.
 | 7 Kontrollierte Auslieferung | GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit `live: true`; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest | C-01, D-03 (lokal) · Cloud: C-02, C-03, D-01 (TODO) | teilweise | CI grün (C-01); Rollback-Zeit: TODO (< 5 min) |
 | 8 IaC | OpenTofu für Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies; cloud-init; State verschlüsselt in S3; Plan-Guard | I-01 (nur Plan), B-01..B-03, B-05, I-05 · Cloud: I-02, I-03, I-04, S-20 (TODO) | teilweise | erster Plan: 10 Ressourcen anlegen, nichts ändern (I-01); `tofu plan` nach Apply: TODO |
 | 9 Observability | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe | lokal: O-01/O-02, F-04 · Cloud: O-01 am Handy (TODO) | teilweise | Alarm 90,3 s nach Ausfall beim Empfänger (O-01 lokal) |
-| 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG | D-02 (TODO) | teilweise | TODO |
+| 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG | D-02 (offen) | nicht erreicht (offen) | – |
 | 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB) | M-00, M-01, B-04 · K-01 (TODO) | teilweise | Spitze 158,8 MiB je Container → 10 Container passen in 3,6 GB (M-00); Kostentabelle: TODO |
 | Container | Multi-Stage-Image, nicht root, read-only, Deploy nach Digest | ST-00, D-03 (lokal) · D-03 Staging (TODO) | teilweise | alle Spielcontainer auf dem deployten Digest (D-03 lokal) |
 | SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01, GD-01/PM-01 (TODO) | nicht erreicht (offen) | Verfügbarkeit: TODO, **Messfenster nur ca. 1 Tag** (Go-live bis 13.12. 20:00) |

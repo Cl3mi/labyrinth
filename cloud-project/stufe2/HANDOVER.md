@@ -44,7 +44,7 @@ work needs the others.
 | Role | Does | Suggested |
 |---|---|---|
 | Gruppenmanagement | runs the schedule, decides what is cut | TODO (team) |
-| Apply operator | Task 16/18 applies, host keys, runner registration; needs CloudStack project membership, VPN, a merged key, the env file | Chris or Thomas (their keys are already in the repo) |
+| Apply operator | Task 16/18 applies, host keys, runner registration; needs CloudStack project membership, VPN, a merged key, the env file | Chris or Thomas (their keys are already in the repo, and both are CloudStack project members, checked 09.12.) |
 | Backup key holder | creates the age key pair, keeps the private key, runs the restore drill | TODO (team) |
 | Reviewer of the day | approves PRs (never their own) | rotating |
 | Schriftführung / report lead | `bericht_stufe2.md`, collects evidence IDs | TODO (team) |
@@ -249,8 +249,8 @@ the resource IDs in CHANGELOG. Then, on a branch:
 In this order:
 - press Enter on the console again; give cloud-init a few minutes (the file is
   written at first boot);
-- ask the platform staff (Stefan Gschirr) to read
-  `/etc/issue.d/team02-hostkey.issue` or the host key from the platform side;
+- ask the platform staff (Stefan Gschirr) whether they can show the VM's console
+  or its SSH host key from the platform side;
 - only if neither works in time: two teammates each run, from their own laptop
   and VPN connection, `ssh-keyscan -t ed25519 <s2-ip> | ssh-keygen -lf -` and
   compare over a separate channel. Equal values rule out an attacker on one
@@ -334,15 +334,20 @@ follows (not its arguments).
 - **Fix the branch ruleset (S-22; do this first):** the ruleset `cloud-project`
   has the right rules (PR with 1 approval, required checks "Build & Test" and
   "Lint", no force push or deletion) but an empty branch condition, so it applies
-  to nothing. Set the condition (*not run yet*; check the result):
+  to nothing. Clemens may have fixed it before leaving, so check first (your own
+  account is enough):
   ```sh
-  read -rs GH_TOKEN && export GH_TOKEN && gh api -X PUT repos/Cl3mi/labyrinth/rulesets/28614580 --input - <<'EOF'; unset GH_TOKEN
-  {"conditions":{"ref_name":{"include":["refs/heads/cloud-project"],"exclude":[]}}}
-  EOF
   gh api repos/Cl3mi/labyrinth/rules/branches/cloud-project -q '.[].type'
   ```
-  The last command (your own account is enough) must list `pull_request` and
-  `required_status_checks`. Then repeat S-22 and record it.
+  If that lists `pull_request` and `required_status_checks`, it's done. Otherwise
+  send the whole ruleset back with the branch condition set (a full body, so no rule
+  gets lost), then run the check again:
+  ```sh
+  read -rs GH_TOKEN && export GH_TOKEN && gh api repos/Cl3mi/labyrinth/rulesets/28614580 \
+    | python3 -c 'import json,sys; d=json.load(sys.stdin); json.dump({k: d[k] for k in ("name","target","enforcement","bypass_actors","rules")} | {"conditions": {"ref_name": {"include": ["refs/heads/cloud-project"], "exclude": []}}}, sys.stdout)' \
+    | gh api -X PUT repos/Cl3mi/labyrinth/rulesets/28614580 --input - -q .conditions; unset GH_TOKEN
+  ```
+  Then repeat S-22 and record it.
 - **Change an environment secret or variable** (`gh` asks for a secret's value
   itself, so it is not in the history either):
   ```sh

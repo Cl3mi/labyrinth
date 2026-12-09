@@ -1,6 +1,6 @@
 # Stufe 2 – Engineer it for the Cloud: Design
 
-Status: draft for approval, revised after the review on 2026-11-28 (`REVIEW.md`,
+Status: draft, in team review, revised after the review on 2026-11-28 (`REVIEW.md`,
 changes listed in §12) · Team02
 Deadlines: report 14.12.2026, presentation 17.12.2026
 
@@ -533,7 +533,7 @@ The budget has no headroom, so it is checked before any IaC is written:
   - Postgres runs with `max_connections=40` and `shared_buffers=128MB`;
   - swap only where latency does not matter (staging, db-prod, ops), never on
     app-prod;
-  - the M6 mail asks the lecturers for a temporary RAM increase while Stage 1 is kept
+  - the M6 mail (skipped, 03.12.) would have asked the lecturers for a temporary RAM increase while Stage 1 is kept
     as fallback.
 
 If the gate fails, in this order:
@@ -766,7 +766,7 @@ Otherwise:
      - `S3_ACCESS_KEY`, `S3_SECRET_KEY` (from M2 step 5)
      - `DEPLOY_SSH_KEY` (private key of a key pair made only for staging deploys: `ssh-keygen -t ed25519 -N "" -C deploy-staging -f team02-deploy-staging`; commit the `.pub` to `infra/deploy-keys/staging.pub`)
 2. **New environment** `production`:
-   - **Required reviewers:** tick it, add at least two team members → **Save protection rules**. *(rev. 08.12.: not set, user decision; the prod gate is `"live": true` in `deploy/envs/prod.json`, see the delivery decision.)*
+   - **Required reviewers:** tick it, add at least two team members → **Save protection rules**. *(rev. 08.12.: not set, decision of the repo owner; the prod gate is `"live": true` in `deploy/envs/prod.json`, see the delivery decision.)*
    - **Deployment branches:** `cloud-project` only.
    - **Secrets:** the same names with **different** values, and a separate key pair `team02-deploy-prod`.
 3. **New environment** `ops`:
