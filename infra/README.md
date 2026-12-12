@@ -107,7 +107,7 @@ and after, diff the two files by name. `HANDOVER.md` (in `cloud-project/stufe2/`
 has the full first-apply sequence, including the host keys and the runner.
 
 A deliberate VM replacement names the resource, e.g.
-`ALLOW_DELETE='cloudstack_instance.vm["app-staging"]' plan_guard.sh tfplan`; for a
+`ALLOW_DELETE='cloudstack_instance.vm["app-staging"] terraform_data.port_forward' plan_guard.sh tfplan` (the port forwards follow the new VM id); for a
 prod VM also `ALLOW_PROD_VM='cloudstack_instance.vm["app-prod"]'`.
 
 After an apply that created or rebuilt a VM, collect its SSH host keys into

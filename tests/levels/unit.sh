@@ -89,6 +89,10 @@ unit_stage1_snapshot() {
   "$REPO_ROOT/infra/scripts/test_stage1_snapshot.sh"
 }
 
+unit_cloud_scripts() {
+  "$REPO_ROOT/infra/scripts/test_port_forward.sh" && "$REPO_ROOT/infra/scripts/test_snapshot_policy.sh"
+}
+
 # No Stage 2 file may reference Stage 1 (ids from tools/stage1-ids.txt).
 unit_stage1_ids() {
   cd "$REPO_ROOT" || return
@@ -162,6 +166,7 @@ level_unit() {
   check plan-guard unit_plan_guard
   check prepare-data unit_prepare_data
   check stage1-snapshot unit_stage1_snapshot
+  check cloud-scripts unit_cloud_scripts
   check team-users unit_team_users
   check stage1-id-check unit_stage1_ids
   check compose unit_compose

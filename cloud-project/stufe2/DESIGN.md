@@ -224,7 +224,9 @@ restore lookup and then serves games without persistence (fault test F-03).
 - **Pruning:** a weekly job deletes versions older than 14 days by version ID. A plain
   delete only creates a delete marker.
 - **Volume snapshots:** a daily snapshot policy for each data volume (keep 7), as an
-  OpenTofu resource (`cloudstack_snapshot_policy`).
+  OpenTofu resource (`terraform_data.snapshot_policy` running
+  `infra/scripts/snapshot_policy.sh`; provider 0.7.0's `cloudstack_snapshot_policy`
+  can't read a project volume's policy back, first apply 12.12.).
 - **Restore runs from a laptop.** The dump is downloaded and decrypted there, and the
   plain dump is streamed over SSH into `pg_restore`. The age private key never
   reaches a VM, not even via stdin.
@@ -558,10 +560,12 @@ the limit there is no room for both.
 Stage 1's IP `172.16.20.14` and its rules (22, 8082–8091) are not referenced by
 tofu. For the competition we may add `172.16.20.0/24` (other teams' VMs) as firewall
 source for the game ports: a one-line change, decided closer to 04.02.
-This IP belongs to Stage 2 only, so the firewall and port-forward resources use
-`managed = true`: a rule created by hand is removed at the next apply. The provider
-creates port forwards with `openfirewall=false` (verified in its source), so only
-our explicit firewall rules open ports. The rule set is verified
+This IP belongs to Stage 2 only, so the firewall uses `managed = true` and the
+port-forward script (`infra/scripts/port_forward.sh`, run by `terraform_data`
+because provider 0.7.0 can't find project VMs, upstream issue #355) removes any
+forward that is not wanted: a rule created by hand is removed at the next apply.
+The script creates forwards with `openfirewall=false`, so only our explicit
+firewall rules open ports. The rule set is verified
 through the API, because a port scan from the VPN cannot tell `10.98.0.0/16` from
 `0.0.0.0/0` (§6).
 

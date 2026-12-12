@@ -39,8 +39,8 @@ run "staging_only_by_default" {
     error_message = "expected data disks for ops and app-staging, got ${join(",", keys(cloudstack_disk.data))}"
   }
   assert {
-    condition     = toset(keys(cloudstack_snapshot_policy.data)) == toset(["app-staging"])
-    error_message = "expected a snapshot policy for app-staging only, got ${join(",", keys(cloudstack_snapshot_policy.data))}"
+    condition     = toset(keys(terraform_data.snapshot_policy)) == toset(["app-staging"])
+    error_message = "expected a snapshot policy for app-staging only, got ${join(",", keys(terraform_data.snapshot_policy))}"
   }
 }
 
@@ -92,14 +92,21 @@ run "prod_enabled" {
 
   # volume snapshots for the two databases: daily 03:30 Vienna, keep 7
   assert {
-    condition     = toset(keys(cloudstack_snapshot_policy.data)) == toset(["db-prod", "app-staging"])
-    error_message = "expected snapshot policies for db-prod and app-staging, got ${join(",", keys(cloudstack_snapshot_policy.data))}"
+    condition     = toset(keys(terraform_data.snapshot_policy)) == toset(["db-prod", "app-staging"])
+    error_message = "expected snapshot policies for db-prod and app-staging, got ${join(",", keys(terraform_data.snapshot_policy))}"
   }
   assert {
-    condition = alltrue([for k, v in cloudstack_snapshot_policy.data :
-      v.interval_type == "DAILY" && v.schedule == "30:03" && v.timezone == "Europe/Vienna" && v.max_snaps == 7
-    && v.volume_id == cloudstack_disk.data[k].id])
-    error_message = "snapshot policies must be DAILY 30:03 Europe/Vienna, max_snaps 7, on the VM's data disk"
+    condition = alltrue([for k, v in terraform_data.snapshot_policy :
+      v.input.interval_type == "DAILY" && v.input.schedule == "30:03" && v.input.timezone == "Europe/Vienna" && v.input.max_snaps == 7
+    && v.input.volume_id == cloudstack_disk.data[k].id && v.input.project == var.project])
+    error_message = "snapshot policies must be DAILY 30:03 Europe/Vienna, max_snaps 7, on the VM's data disk, in the team project"
+  }
+
+  # the forwards are listed in the team project (cloudstack_port_forward 0.7.0
+  # looks the VMs up outside it and finds none: first apply 12.12., upstream #355)
+  assert {
+    condition     = terraform_data.port_forward.input.project == var.project
+    error_message = "the port forwards must name the team project"
   }
 
   # public ports only on the Stage 2 source-NAT IP, from the VPN only
@@ -117,18 +124,18 @@ run "prod_enabled" {
   }
 
   assert {
-    condition     = cloudstack_port_forward.s2.ip_address_id == cloudstack_network.s2.source_nat_ip_id && cloudstack_port_forward.s2.managed == true
-    error_message = "the port forwards must manage the Stage 2 source-NAT IP (managed = true)"
+    condition     = terraform_data.port_forward.input.ip_address_id == cloudstack_network.s2.source_nat_ip_id
+    error_message = "the port forwards must be on the Stage 2 source-NAT IP"
   }
   assert {
-    condition = toset([for f in cloudstack_port_forward.s2.forward :
+    condition = toset([for f in terraform_data.port_forward.input.forwards :
       "${f.protocol} ${f.public_port}-${f.public_end_port} ${f.virtual_machine_id}:${f.private_port}-${f.private_end_port}"]) == toset([
       "tcp 9082-9091 ${cloudstack_instance.vm["app-prod"].id}:9082-9091",
       "tcp 9182-9182 ${cloudstack_instance.vm["app-staging"].id}:9182-9182",
       "tcp 22-22 ${cloudstack_instance.vm["ops"].id}:22-22",
       "tcp 3000-3000 ${cloudstack_instance.vm["ops"].id}:3000-3000",
     ])
-    error_message = "port forwards: expected exactly 9082-9091 -> app-prod, 9182 -> app-staging, 22 and 3000 -> ops, got ${jsonencode([for f in cloudstack_port_forward.s2.forward : "${f.public_port}-${f.public_end_port}"])}"
+    error_message = "port forwards: expected exactly 9082-9091 -> app-prod, 9182 -> app-staging, 22 and 3000 -> ops, got ${jsonencode([for f in terraform_data.port_forward.input.forwards : "${f.public_port}-${f.public_end_port}"])}"
   }
 
   assert {
@@ -150,9 +157,9 @@ run "prod_enabled" {
           [for a in ["name", "display_text", "cidr", "gateway", "network_offering", "zone", "project"] : cloudstack_network.s2[a]],
           [for v in cloudstack_instance.vm : [v.name, v.display_name, v.template, v.zone, v.project, v.network_id, v.ip_address, v.service_offering]],
           [for v in cloudstack_disk.data : [v.name, v.disk_offering, v.zone, v.project, v.virtual_machine_id]],
-          [for v in cloudstack_snapshot_policy.data : [v.volume_id, v.schedule, v.timezone]],
+          [for v in terraform_data.snapshot_policy : [v.input.volume_id, v.input.schedule, v.input.timezone]],
           cloudstack_firewall.s2.ip_address_id, [for r in cloudstack_firewall.s2.rule : concat(tolist(r.cidr_list), tolist(r.ports))],
-          cloudstack_port_forward.s2.ip_address_id, [for f in cloudstack_port_forward.s2.forward : f.virtual_machine_id],
+          terraform_data.port_forward.input.ip_address_id, [for f in terraform_data.port_forward.input.forwards : f.virtual_machine_id],
           [for k, m in module.cloud_init : m.user_data],
       ])), needle)
     ]) == 0

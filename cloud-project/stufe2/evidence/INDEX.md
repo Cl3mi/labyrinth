@@ -858,6 +858,9 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
   10.1.0.158; firewall 22 and 8082–8091 from 10.98.0.0/16; port forwards 22 and
   8082–8091 to the VM. The first try listed nothing, because Stage 1 lives in the
   team project: the list calls now pass `projectid=-1`.
+- **Result 2026-12-12 (apply #1):** PASS. `2026-12-12_I-05-before-p1.json` equals
+  the 03.12. snapshot, and `2026-12-12_I-05-after-p1.json` equals `before-p1`
+  (diff empty).
 
 ## RC-01: the Stage 1 autoscaler can't take Stage 2 lobby entries
 
@@ -884,6 +887,14 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
 - **Result 2026-12-03:** PASS (plan only, not applied). 10 to add, 0 to change,
   0 to destroy. The first attempt failed on the buckets' default server-side
   encryption, which the platform's object store can't serve; it was removed.
+- **Result 2026-12-12 (re-plan + apply #1):** plan PASS again (10 create, guard OK,
+  Stage 1 identical). Apply **failed in part** on two provider 0.7.0 bugs with
+  project resources: `cloudstack_port_forward` can't find a project VM (upstream
+  #355), `cloudstack_snapshot_policy` creates the policy but can't read it back.
+  Both replaced by `terraform_data` + scripts that call `cmk` with the project
+  (tested against a stub); two follow-up plans needed `ALLOW_DELETE` for the empty
+  `cloudstack_port_forward.s2` only. Final apply exit 0; all ten intended objects
+  exist. Evidence `2026-12-12_I-01.txt`.
 
 
 ## Cloud checks, pre-registered (written 09.12.2026, not run yet)
@@ -1025,7 +1036,9 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** exactly the set in DESIGN §5.3 (22, 3000 → ops; 9182 → app-staging;
   after Task 18 9082–9091 → app-prod), each from `10.98.0.0/16` only.
 - **Negative control:** – (any extra rule is the finding).
-- **Task:** 16 · **Evidence:** `<date>_S-20.txt` · **Result:** open.
+- **Task:** 16 · **Evidence:** `2026-12-12_S-20.txt` · **Result 2026-12-12 (after
+  apply #1):** PASS. Firewall 22, 3000, 9182 from 10.98.0.0/16 only; forwards 22 and
+  3000 → team02-ops, 9182 → team02-app-staging. Re-run after Task 18 for 9082–9091.
 
 ## S-21: no secrets in history or state
 
@@ -1043,7 +1056,9 @@ an "Amendment" line before a new run instead, as above).
 - **Check:** `tofu plan` right after `tofu apply p1` (and after p2).
 - **Pass:** "No changes."
 - **Negative control:** – (the guard fixtures test the plan reader).
-- **Task:** 16, 18 · **Evidence:** `<date>_I-02.txt` · **Result:** open.
+- **Task:** 16, 18 · **Evidence:** `2026-12-12_I-01.txt` (section I-02) · **Result
+  2026-12-12 (p1):** PASS, exit 0 with `-detailed-exitcode`, "No changes."; the port
+  forward script re-run with the state's input reports "in sync". p2: open.
 
 ## I-03: VM replacement drill (app-staging)
 

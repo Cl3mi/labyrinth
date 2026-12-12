@@ -404,8 +404,9 @@ it. Team keys do not.
 3. `tofu plan -out tfplan` (prod VMs exist: add `-var enable_prod=true`, or the
    plan destroys them; `plan_guard.sh` would refuse that anyway).
 4. The plan must show a **replacement** of exactly the VM you mean. Then
-   `ALLOW_DELETE='cloudstack_instance.vm["app-staging"]' ../infra/scripts/plan_guard.sh tfplan`
-   (a prod VM also needs `ALLOW_PROD_VM='cloudstack_instance.vm["app-prod"]'`;
+   `ALLOW_DELETE='cloudstack_instance.vm["app-staging"] terraform_data.port_forward' ../infra/scripts/plan_guard.sh tfplan`
+   (the new VM id replaces the port forwards too: the destroy removes the old
+   ones, the create sets them for the new VM; a prod VM also needs `ALLOW_PROD_VM='cloudstack_instance.vm["app-prod"]'`;
    announce a window first).
 5. Team looks at the plan; `tofu apply tfplan`.
 6. `tofu plan` again: no changes, **no disk diff**.
