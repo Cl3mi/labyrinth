@@ -12,8 +12,11 @@
 #   address only (:9100, :8080): Prometheus on ops scrapes them, ufw is the only
 #   firewall in front of them. Both have a read-only root filesystem and no
 #   capabilities;
-# - cadvisor is the only container with the Docker socket, read-only, to name the
-#   containers it measures;
+# - cadvisor is the only container with the Docker socket and the containerd
+#   socket, read-only mounts, to name the containers it measures (a fresh Docker
+#   29 keeps images in the containerd store, and cAdvisor reads container layers
+#   there through containerd; a socket mounted read-only still accepts API calls,
+#   so both are root-equivalent, which the Docker socket already was);
 # - alloy reads the json-file logs of all containers read-only and pushes them to
 #   Loki on ops. The log files belong to root (mode 0640 in a 0710 directory), so
 #   Alloy runs as root without any capability: the owner's permission bits are
@@ -59,7 +62,7 @@ services:
       - /var/lib/node_exporter/textfile:/var/lib/node_exporter/textfile:ro
 
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.53.0@sha256:c3770bd6fc6c6a9cb2b47143e6b3cc3fdd9d20a8453dffbb7e09a145e7e0c4e4
+    image: ghcr.io/google/cadvisor:v0.61.1@sha256:4929b70e82079d001d0028b85d6a4dd25ad4666b719455c9542b983489963916
     network_mode: host
     restart: unless-stopped
     read_only: true
@@ -70,10 +73,14 @@ services:
     memswap_limit: 192m
     pids_limit: 64
     logging: *logging
-    environment:
-      # the image's own health check asks this URL (default localhost:8080), but
-      # cAdvisor listens on the internal address only
-      CADVISOR_HEALTHCHECK_URL: http://${VM_IP:?VM_IP is not set}:8080/healthz
+    # the image's own health check asks localhost:<port>, but cAdvisor listens on
+    # the internal address only (first ops deploy 12.12.)
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://${VM_IP:?VM_IP is not set}:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      start_interval: 1s
     command:
       - --listen_ip=${VM_IP:?VM_IP is not set}
       - --port=8080
@@ -84,6 +91,9 @@ services:
     volumes:
       - /:/rootfs:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      # v0.54+ (containerd-snapshotter support): without it cAdvisor finds no
+      # container on a Docker that uses the containerd image store (the cloud VMs)
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
       - /sys:/sys:ro
       - /var/lib/docker:/var/lib/docker:ro
 

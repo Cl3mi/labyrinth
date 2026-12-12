@@ -76,6 +76,23 @@ class Fixtures(unittest.TestCase):
         text = GOOD.replace("  app:", "  cadvisor:") + "    volumes: [/var/run/docker.sock:/var/run/docker.sock]\n"
         self.assert_one_problem(text, "Docker socket")
 
+    # the containerd socket is as powerful as the Docker socket (cAdvisor needs it
+    # on a Docker with the containerd image store)
+    def test_containerd_socket_mount(self):
+        self.assert_one_problem(
+            GOOD + "    volumes: [/run/containerd/containerd.sock:/run/containerd/containerd.sock:ro]\n",
+            "Docker socket")
+
+    def test_cadvisor_containerd_socket_read_only_is_allowed(self):
+        text = GOOD.replace("  app:", "  cadvisor:") + \
+            "    volumes: [/run/containerd/containerd.sock:/run/containerd/containerd.sock:ro]\n"
+        self.assertEqual(self.problems(text), [])
+
+    def test_cadvisor_containerd_socket_read_write_is_not(self):
+        text = GOOD.replace("  app:", "  cadvisor:") + \
+            "    volumes: [/run/containerd/containerd.sock:/run/containerd/containerd.sock]\n"
+        self.assert_one_problem(text, "Docker socket")
+
     def test_port_without_host_ip(self):
         self.assert_one_problem(GOOD.replace('"127.0.0.1:8080:8080"', '"8080:8080"'), "port")
 

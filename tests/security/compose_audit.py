@@ -102,9 +102,10 @@ SOCKET_DIRS = {"/", "/var", "/var/run", "/run"}
 
 
 def _is_socket(source):
-    """The socket itself or a directory that contains it."""
+    """The socket itself or a directory that contains it. The containerd socket
+    counts too: with it a container controls the host just as with Docker's."""
     path = str(source).rstrip("/") or "/"
-    return path.endswith("docker.sock") or path in SOCKET_DIRS
+    return path.endswith(("docker.sock", "containerd.sock")) or path in SOCKET_DIRS
 
 
 def _volume(v):

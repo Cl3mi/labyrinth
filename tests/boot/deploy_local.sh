@@ -130,6 +130,19 @@ as_tester 'sudo journalctl -u labyrinth-autoscaler.service -o cat --no-pager | t
 expect "autoscaler pass with the deployed config (metrics file)" "labyrinth_instance_running{env=\"staging\",instance=\"1\"} 1" \
   "$(as_deploy 'grep "instance=\"1\"" /var/lib/node_exporter/textfile/autoscaler.prom | grep running' || true)"
 
+# cAdvisor must name the containers on a freshly installed Docker, which keeps its
+# images in the containerd store, as on the cloud VMs (12.12.: cAdvisor v0.53 saw
+# no container there, so per-container CPU/RAM was missing; laptops upgraded from
+# older Docker keep overlay2 and never show it). Staging runs no cAdvisor, so it is
+# started here from the agents compose file and removed again before the audit.
+expect "Docker image store in the VM (as on the cloud VMs)" io.containerd.snapshotter.v1 \
+  "$(as_deploy "docker info -f '{{range .DriverStatus}}{{if eq (index . 0) \"driver-type\"}}{{index . 1}}{{end}}{{end}}'" || true)"
+as_deploy 'cd labyrinth && VM_IP=127.0.0.1 ALLOY_ENV=boot ALLOY_VM=boot docker compose -p agents -f agents/compose.yml up -d --quiet-pull --wait --wait-timeout 120 cadvisor' >/dev/null 2>&1 \
+  || as_deploy 'docker logs --tail 5 agents-cadvisor-1' 2>&1 || true
+# shellcheck disable=SC2016 # the loop runs on the VM
+expect "cAdvisor reports game-1 by name" yes "$(as_deploy 'for _ in $(seq 1 30); do curl -s 127.0.0.1:8080/metrics | grep -q "^container_memory_working_set_bytes{.*name=\"app-game-1-1\"" && { echo yes; exit; }; sleep 2; done; echo no' || true)"
+as_deploy 'cd labyrinth && VM_IP=127.0.0.1 ALLOY_ENV=boot ALLOY_VM=boot docker compose -p agents -f agents/compose.yml rm -sf cadvisor' >/dev/null 2>&1 || true
+
 echo "== 2. rollout.py --dry-run with a connected client (new image B)"
 python3 "$REPO/loadtest/smoke/idle_client.py" --url "ws://127.0.0.1:$GAME_FWD_PORT/game" --seconds 25 \
   --name-prefix "deploylocal-$RUN_ID" >"$work/idle.log" 2>&1 &
