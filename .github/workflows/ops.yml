@@ -31,7 +31,7 @@ concurrency:
 jobs:
   deploy-ops:
     name: Deploy the ops stack
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/stufe2-verify' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
     environment: ops
     timeout-minutes: 30

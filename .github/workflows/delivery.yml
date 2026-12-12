@@ -61,7 +61,7 @@ env:
 jobs:
   build:
     name: Build, check and push the image
-    if: github.ref == 'refs/heads/cloud-project'
+    if: github.ref == 'refs/heads/stufe2-verify'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -117,7 +117,7 @@ jobs:
   # (together with its public IP and age.pub, after the prod VMs exist).
   prod-gate:
     name: Is prod live?
-    if: github.ref == 'refs/heads/cloud-project'
+    if: github.ref == 'refs/heads/stufe2-verify'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -140,7 +140,7 @@ jobs:
   deploy-staging:
     name: Deploy to staging
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/stufe2-verify' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
     environment: staging
     # packages: read lets the job's GITHUB_TOKEN pull the (private) game image;
@@ -174,7 +174,7 @@ jobs:
   verify-staging:
     name: Verify staging
     needs: [build, deploy-staging]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/stufe2-verify' && vars.DELIVERY_ENABLED == 'true'
     runs-on: [self-hosted, team02, ops]
     timeout-minutes: 15
     steps:
@@ -191,7 +191,7 @@ jobs:
     name: Deploy to production
     needs: [build, verify-staging, prod-gate]
     if: >-
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/stufe2-verify' && vars.DELIVERY_ENABLED == 'true'
       && needs.prod-gate.outputs.live == 'true'
     runs-on: [self-hosted, team02, ops]
     # no required reviewers (team decision): a green staging run deploys prod
@@ -228,7 +228,7 @@ jobs:
     name: Verify production
     needs: [build, deploy-prod, prod-gate]
     if: >-
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/stufe2-verify' && vars.DELIVERY_ENABLED == 'true'
       && needs.prod-gate.outputs.live == 'true'
     runs-on: [self-hosted, team02, ops]
     timeout-minutes: 15
