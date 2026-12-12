@@ -1237,6 +1237,23 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** a cost table per resource, Stage 1 vs Stage 2, with a justification.
 - **Task:** 19 · **Evidence:** `2026-12-12_K-01.txt` · **Result 2026-12-12:** PARTIAL. Stage 1 measured 59.06 €/month (November statement); Stage 2 estimated ~150 €/month from those unit prices (no tariff API, usage aggregated with days of delay). Re-measure from the statement for 13.–20.12.
 
+## M-02: RAM per VM in the cloud (measurement)
+
+- **Goal:** 11 (capacity from measurements, replaces the local M-00 for the slides)
+- **Check:** Prometheus on ops, read-only: maximum used RAM per VM and per game
+  container in the P-01 and P-04 windows of 12.12., and idle.
+- **Pass:** – (a measurement, no criterion); it must name its windows and queries.
+- **Evidence:** `2026-12-12_M-02.txt` · **Result 2026-12-12:** app-prod at most 2.1 of 3.8 GiB under load and stress; 10 game containers 1.4 GiB together, one at most 146 MiB (M-00 local: 158.8); db-prod and app-staging ≤ 0.5 of 0.9 GiB, ops 0.9 of 1.9 GiB. No VM is RAM-bound.
+
+## PK-01: Stage 1 parked (cutover, DESIGN D2)
+
+- **Goal:** 11, anti-goal Stage 1
+- **Check:** baseline `I-05-before-park`; stop `team02-game-01`; snapshot of its
+  root volume; template from the snapshot; destroy with expunge; project counts.
+- **Pass:** snapshot `BackedUp` and template ready **before** the destroy; RAM in
+  use drops by 4096 MB; network, IP and firewall rules of Stage 1 unchanged.
+- **Evidence:** `2026-12-12_PK-01.txt` · **Result:** see the evidence file. Restore: RUNBOOK §13.
+
 ## GD-01 / PM-01: game day and postmortem
 
 - **Goal:** SRE

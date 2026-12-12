@@ -433,13 +433,35 @@ another VM's marker is refused; never format a data volume by hand.
 
 ## 13. Cutover
 
-Not decided yet; the team decides together whether and when (DESIGN Phase 4).
-Stage 1 (`team02-game-01`) keeps running next to Stage 2 until then.
-- **Cutover:** `cmk stop virtualmachine id=4914418f-8c82-4fd2-9dd6-75abaec33c9e`
-  → Stage 1's servers leave the lobby, only Stage 2 is left.
-- **Back:** `cmk start virtualmachine id=4914418f-8c82-4fd2-9dd6-75abaec33c9e`
-  (measured 28 s to the lobby in Stage 1).
-- Never change anything else on Stage 1.
+**Done 12.12.2026, 21:01 UTC: Stage 1 is parked** (evidence `2026-12-12_PK-01.txt`).
+A stopped VM still counts against the 12 GB RAM and still costs money
+(platform docs, "Limits je Team"), so stopping alone frees nothing. Instead:
+`team02-game-01` stopped → root volume snapshot `team02-game-01-root-park-20261212`
+(`3583b27e-1d68-4ba0-a49b-39ce51e5c23e`) → template `team02-game-01-park-20261212`
+(`d9a38281-9bad-4e7a-b196-66af3651559d`) → VM destroyed with expunge. Network
+`team02-net`, IP 172.16.20.14 and its two firewall rules stay. Freed: 4 GB RAM,
+2 vCPU, one VM.
+
+**Bring Stage 1 back** (needs 4 GB RAM and 2 vCPU free in the project; ~5 min):
+```sh
+set -a; . ~/.config/team02/env; set +a
+P=cd9db827-32a4-4680-a337-da9002ed7888
+cmk deploy virtualmachine projectid=$P name=team02-game-01 \
+  zoneid=15f6f0a7-389e-4ee7-b4fd-5036429aac48 \
+  templateid=d9a38281-9bad-4e7a-b196-66af3651559d \
+  serviceofferingid=29eece06-ba26-465b-83c6-e023e1e1ac69 \
+  networkids=deae537a-4da7-49d3-aaa3-6abf01912b96 ipaddress=10.1.0.158 \
+  keypair=team02-key
+VM=<id from the answer>
+IP=746aa0a9-7f65-4cf2-b0f8-b64795d08fc6   # 172.16.20.14
+cmk create portforwardingrule projectid=$P ipaddressid=$IP virtualmachineid=$VM protocol=tcp \
+  publicport=22 publicendport=22 privateport=22 privateendport=22 openfirewall=false
+cmk create portforwardingrule projectid=$P ipaddressid=$IP virtualmachineid=$VM protocol=tcp \
+  publicport=8082 publicendport=8091 privateport=8082 privateendport=8091 openfirewall=false
+```
+The disk is the Stage 1 disk of 12.12. (systemd units, autoscaler, team users), so
+the game servers start and register in the lobby by themselves. Update the `vm`
+line in `tools/stage1-ids.txt` with the new ID. Never change anything else on Stage 1.
 
 ## 14. Known traps
 
