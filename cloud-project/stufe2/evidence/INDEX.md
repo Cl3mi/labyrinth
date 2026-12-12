@@ -1196,7 +1196,7 @@ an "Amendment" line before a new run instead, as above).
   9082–9091 from ≥ 2 laptops (5 games each), 3 runs; Grafana screenshots.
 - **Pass:** median p95 move response < 200 ms.
 - **Negative control:** –
-- **Task:** 19 · **Evidence:** `<date>_P-01.txt` … · **Result:** open.
+- **Task:** 19 · **Evidence:** `2026-12-12_P-01.txt` · **Result 2026-12-12:** PASS. p95 54 / 48 / 47 ms, median 48 ms (10 games × 4 players, 3 runs). Deviation: one laptop. Grafana screenshots: open.
 
 ## P-04: stress test
 
