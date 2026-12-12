@@ -25,3 +25,21 @@ PASS remote-lobby 0s
 ALL PASSED (20261212T150611Z)
 
 Result: PASS. Both runs green end to end; prod skipped as designed. The first run (48987558651, 14:48) failed at the GHCR push with 'error from registry: denied' (first push of the package); not reproduced in the next two runs.
+
+== Merge of PR #76 into cloud-project (18:54:44 UTC, squash commit 03f8cef)
+First runs from cloud-project: Ops 49012858525 and Delivery 49012858577 FAILED at the host
+audit: "FAIL sshd allowusers: expected [... romed ...], actual [...]". PR #77 (Romed's key)
+was merged into stufe2 right before; syncing it to the VMs with team_users.sh was refused by
+the session's permission rules, so repo and VMs differed and the audit stopped both deploys
+(build and push of sha256:2831a53b… succeeded; prod jobs skipped, prod unchanged). The audit
+did what it is for. Fix: run team_users.sh (owner), then re-run the failed jobs.
+
+== Re-run after the fix (19:03 UTC)
+Romed synced to all VMs with team_users.sh (run by Clemens 19:02: user created, key,
+sudo, password locked, AllowUsers); then "Re-run failed jobs": Ops 49012858525 green
+19:04:11; Delivery 49012858577: deploy staging (19:04:28) and verify staging green,
+deploy production green (19:05:34), verify production FAILED on a defect of the
+remote check (it always probes game-1; the autoscaler had stopped game-1 and served on
+game-2/game-8 since the F-21 reboot). Fixed in PR #96 (remote check takes the first
+running instance), verified against the real prod with remote prod --public (game-2).
+Result: C-02 (staging) PASS from cloud-project; C-03 (prod) deployed, verify pending #96.

@@ -1169,7 +1169,7 @@ an "Amendment" line before a new run instead, as above).
   live, `deploy-prod`).
 - **Pass:** < 5 min from dispatch to every instance on the previous digest.
 - **Negative control:** – (the audit in the deploy checks every container's digest).
-- **Task:** 17 · **Evidence:** `<date>_D-01.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_D-01.txt` · **Result 2026-12-12:** PASS. Run workflow with the previous digest and no_drain: deploy-staging green 42 s after the dispatch, prod rolled back after 2 min 08 s. Verify production red on a defect of the check (always game-1), fixed in PR #96.
 
 ## C-03: prod deploy through the pipeline
 
