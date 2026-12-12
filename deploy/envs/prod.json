@@ -11,5 +11,5 @@
   "backup_env": "prod",
   "cadvisor": true,
   "alloy": true,
-  "live": false
+  "live": true
 }

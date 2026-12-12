@@ -57,11 +57,13 @@ class Live(unittest.TestCase):
         for env in ("local", "staging", "prod"):
             self.assertIn(rt.load_values(env).get("live"), (True, False), env)
 
-    def test_prod_not_live_yet(self):
-        self.assertIs(rt.load_values("prod")["live"], False)
+    def test_committed_prod_is_live(self):
+        # prod went live on 12.12. (Task 18); flipping it back stops its deploys
+        # and its monitoring, which must be a deliberate change of this test too
+        self.assertIs(rt.load_values("prod")["live"], True)
 
-    def test_committed_prod_has_no_target(self):
-        t = render_committed("prod")
+    def test_prod_not_live_has_no_target(self):
+        t = rt.render_targets({"prod": {**rt.load_values("prod"), "live": False}}, rt.OPS_IP)
         for job, groups in t.items():
             with self.subTest(job=job):
                 self.assertEqual([g for g in groups if g["labels"].get("env") == "prod"], [])
@@ -71,8 +73,9 @@ class Live(unittest.TestCase):
 
     def test_committed_staging_and_prod(self):
         t = render_committed("prod", "staging")
-        self.assertEqual(addresses(t["probes"]), ["10.1.2.30:9182"])
-        self.assertEqual(sorted({g["labels"]["env"] for gs in t.values() for g in gs}), ["ops", "staging"])
+        self.assertEqual(addresses(t["probes"]),
+                         sorted([f"10.1.2.20:{p}" for p in range(9082, 9092)] + ["10.1.2.30:9182"]))
+        self.assertEqual(sorted({g["labels"]["env"] for gs in t.values() for g in gs}), ["ops", "prod", "staging"])
 
     def test_live_flag_turns_targets_on(self):
         off = rt.render_targets({"prod": {**rt.load_values("prod"), "live": False}}, None)
@@ -154,8 +157,8 @@ class Cli(unittest.TestCase):
                            check=True)
             self.assertEqual(sorted(os.listdir(d)), sorted(f"{j}.json" for j in rt.JOBS))
             with open(os.path.join(d, "probes.json")) as f:
-                # prod is not live yet: staging's one probe
-                self.assertEqual(addresses(json.load(f)), ["10.1.2.30:9182"])
+                # prod (live) and staging: 10 + 1 probes
+                self.assertEqual(len(addresses(json.load(f))), 11)
 
     def test_unknown_env_fails(self):
         with tempfile.TemporaryDirectory() as d:
