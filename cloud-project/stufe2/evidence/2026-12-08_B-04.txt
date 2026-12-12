@@ -1,0 +1,512 @@
+B-04: staging profile in a 1 GB VM with a protocol smoke game
+=============================================================
+
+Criterion and negative control: evidence/INDEX.md, entry B-04.
+
+------------------------------------------------------------------------
+Run 2026-12-08T18:02:32Z .. 2026-12-08T18:05:15Z (B-04, RUN_ID 20261208T175327Z)
+Command:   tests/boot/boot_local.sh app-staging --memory 1024 && tests/boot/assert_host.sh app-staging && tests/boot/staging_game.sh
+Criterion: MemAvailable >= 100 MB with the staging stacks up after one protocol_smoke game, no OOM kill in dmesg
+Git:       5fafb8d + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 7150 MiB available at the start
+
+  boot_local: app-staging (app-staging) booting, 1024 MB, data disk 1, ssh 127.0.0.1:22202
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 50 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   ufw rule for 12345 (Alloy) on app-staging
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/postgres
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   autoscaler directories
+  assert_host app-staging: all checks passed
+  == deploy/ and migrations to ~deploy/labyrinth
+  == game image labyrinth-server:dev (docker save | docker load)
+  Loaded image: labyrinth-server:dev
+  == Postgres, migration job, Traefik + game-1, node-exporter
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulling 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulled 
+   Network app_labyrinth Creating 
+   Network app_labyrinth Created 
+   Container labyrinth-postgres Creating 
+   Container labyrinth-postgres Created 
+   Container labyrinth-postgres Starting 
+   Container labyrinth-postgres Started 
+   Container labyrinth-postgres Waiting 
+   Container labyrinth-postgres Healthy 
+  migrate: staging: migrating with 3 migration file(s)
+  Unable to find image 'flyway/flyway:11.7.2-alpine@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656' locally
+  docker.io/flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656: Pulling from flyway/flyway
+  92e7660c91e3: Pulling fs layer
+  f18232174bc9: Pulling fs layer
+  c3f73af09931: Pulling fs layer
+  729fc64ae8c1: Pulling fs layer
+  28bd55152645: Pulling fs layer
+  2fa1f65d07a3: Pulling fs layer
+  115b0622c957: Pulling fs layer
+  613d2e7cccc6: Pulling fs layer
+  f18232174bc9: Download complete
+  c3f73af09931: Download complete
+  28bd55152645: Download complete
+  2fa1f65d07a3: Download complete
+  115b0622c957: Download complete
+  613d2e7cccc6: Download complete
+  f18232174bc9: Pull complete
+  729fc64ae8c1: Download complete
+  c3f73af09931: Pull complete
+  4f788048ce7d: Download complete
+  28bd55152645: Pull complete
+  729fc64ae8c1: Pull complete
+  2fa1f65d07a3: Pull complete
+  115b0622c957: Pull complete
+  613d2e7cccc6: Pull complete
+  92e7660c91e3: Download complete
+  92e7660c91e3: Pull complete
+  Digest: sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Status: Downloaded newer image for flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Flyway OSS Edition 11.7.2 by Redgate
+  
+  See release notes here: https://rd.gt/416ObMi
+  Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  Successfully validated 3 migrations (execution time 00:00.027s)
+  Creating Schema History table "public"."flyway_schema_history" ...
+  Current version of schema "public": << Empty Schema >>
+  Migrating schema "public" to version "1 - game results"
+  Migrating schema "public" to version "2 - game snapshot"
+  Migrating schema "public" to version "3 - drop player username"
+  Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.043s)
+  migrate: staging: done, schema version 3
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulling 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulled 
+   Container app-traefik-1 Creating 
+   Container app-game-1-1 Creating 
+   Container app-game-1-1 Created 
+   Container app-traefik-1 Created 
+   Container app-traefik-1 Starting 
+   Container app-game-1-1 Starting 
+   Container app-traefik-1 Started 
+   Container app-game-1-1 Started 
+   Container app-traefik-1 Waiting 
+   Container app-game-1-1 Waiting 
+   Container app-traefik-1 Healthy 
+   Container app-game-1-1 Healthy 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulling 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulled 
+   Container agents-node-exporter-1 Creating 
+   Container agents-node-exporter-1 Created 
+   Container agents-node-exporter-1 Starting 
+   Container agents-node-exporter-1 Started 
+   Container agents-node-exporter-1 Waiting 
+   Container agents-node-exporter-1 Healthy 
+  stack up after 90 s
+  agents-node-exporter-1 Up 1 second
+  app-traefik-1 Up 22 seconds (healthy)
+  app-game-1-1 Up 22 seconds (healthy)
+  labyrinth-postgres Up 57 seconds (healthy)
+  == fake lobby entry
+  lobby: Team02 Staging #1|LOBBY
+  == protocol_smoke --game through 127.0.0.1:23202 -> VM :9182 (source 10.1.2.10)
+  OK game players=2 game_over=6.4s winner=b04-20261208T175327Z-2 scripted_turns=4 ai_turns=2 total=6.5s
+  ok   protocol_smoke game
+  finished games in the staging DB: 1
+  == memory after the game
+                 total        used        free      shared  buff/cache   available
+  Mem:             961         547          93          17         495         413
+  Swap:           1023          24         999
+  
+  NAME      TYPE  SIZE  USED PRIO
+  /swapfile file 1024M 24.4M   -2
+  
+  agents-node-exporter-1 2.828MiB / 64MiB
+  app-traefik-1 20.09MiB / 128MiB
+  app-game-1-1 203.7MiB / 300MiB
+  labyrinth-postgres 38.42MiB / 512MiB
+  MemTotal 961 MiB, MemAvailable 405 MiB
+  OOM lines in dmesg: none
+  ok   MemAvailable 405 MiB >= 100
+  ok   no OOM kill
+  staging_game: B-04 passed
+  boot_local: app-staging stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-08T22:17:08Z .. 2026-12-08T22:19:59Z (B-04, RUN_ID 20261208T220730Z)
+Command:   tests/boot/boot_local.sh app-staging --memory 1024 && tests/boot/assert_host.sh app-staging && tests/boot/staging_game.sh
+Criterion: MemAvailable >= 100 MB with the staging stacks up after one protocol_smoke game, no OOM kill in dmesg
+Git:       406f3d5 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 7728 MiB available at the start
+
+  boot_local: app-staging (app-staging) booting, 1024 MB, data disk 1, ssh 127.0.0.1:22202
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 51 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   console issue file: ED25519 fingerprint = presented host key
+  ok   console issue file: readable by getty
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   ufw rule for 12345 (Alloy) on app-staging
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/postgres
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   autoscaler directories
+  assert_host app-staging: all checks passed
+  == deploy/ and migrations to ~deploy/labyrinth
+  == game image labyrinth-server:dev (docker save | docker load)
+  Loaded image: labyrinth-server:dev
+  == Postgres, migration job, Traefik + game-1, node-exporter
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulling 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulled 
+   Network app_labyrinth Creating 
+   Network app_labyrinth Created 
+   Container labyrinth-postgres Creating 
+   Container labyrinth-postgres Created 
+   Container labyrinth-postgres Starting 
+   Container labyrinth-postgres Started 
+   Container labyrinth-postgres Waiting 
+   Container labyrinth-postgres Healthy 
+  migrate: staging: migrating with 3 migration file(s)
+  Unable to find image 'flyway/flyway:11.7.2-alpine@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656' locally
+  docker.io/flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656: Pulling from flyway/flyway
+  92e7660c91e3: Pulling fs layer
+  f18232174bc9: Pulling fs layer
+  c3f73af09931: Pulling fs layer
+  729fc64ae8c1: Pulling fs layer
+  2fa1f65d07a3: Pulling fs layer
+  115b0622c957: Pulling fs layer
+  28bd55152645: Pulling fs layer
+  613d2e7cccc6: Pulling fs layer
+  613d2e7cccc6: Download complete
+  2fa1f65d07a3: Download complete
+  115b0622c957: Download complete
+  c3f73af09931: Download complete
+  f18232174bc9: Download complete
+  28bd55152645: Download complete
+  4f788048ce7d: Download complete
+  92e7660c91e3: Download complete
+  f18232174bc9: Pull complete
+  c3f73af09931: Pull complete
+  729fc64ae8c1: Download complete
+  28bd55152645: Pull complete
+  729fc64ae8c1: Pull complete
+  613d2e7cccc6: Pull complete
+  2fa1f65d07a3: Pull complete
+  115b0622c957: Pull complete
+  92e7660c91e3: Pull complete
+  Digest: sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Status: Downloaded newer image for flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Flyway OSS Edition 11.7.2 by Redgate
+  
+  See release notes here: https://rd.gt/416ObMi
+  Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  Successfully validated 3 migrations (execution time 00:00.044s)
+  Creating Schema History table "public"."flyway_schema_history" ...
+  Current version of schema "public": << Empty Schema >>
+  Migrating schema "public" to version "1 - game results"
+  Migrating schema "public" to version "2 - game snapshot"
+  Migrating schema "public" to version "3 - drop player username"
+  Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.029s)
+  migrate: staging: done, schema version 3
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulling 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulled 
+   Container app-game-1-1 Creating 
+   Container app-traefik-1 Creating 
+   Container app-traefik-1 Created 
+   Container app-game-1-1 Created 
+   Container app-traefik-1 Starting 
+   Container app-game-1-1 Starting 
+   Container app-traefik-1 Started 
+   Container app-game-1-1 Started 
+   Container app-game-1-1 Waiting 
+   Container app-traefik-1 Waiting 
+   Container app-traefik-1 Healthy 
+   Container app-game-1-1 Healthy 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulling 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulled 
+   Container agents-node-exporter-1 Creating 
+   Container agents-node-exporter-1 Created 
+   Container agents-node-exporter-1 Starting 
+   Container agents-node-exporter-1 Started 
+   Container agents-node-exporter-1 Waiting 
+   Container agents-node-exporter-1 Healthy 
+  stack up after 93 s
+  agents-node-exporter-1 Up 1 second
+  app-traefik-1 Up 21 seconds (healthy)
+  app-game-1-1 Up 21 seconds (healthy)
+  labyrinth-postgres Up 59 seconds (healthy)
+  == fake lobby entry
+  lobby: Team02 Staging #1|LOBBY
+  == protocol_smoke --game through 127.0.0.1:23202 -> VM :9182 (source 10.1.2.10)
+  OK game players=2 game_over=10.0s winner=b04-20261208T220730Z-2 scripted_turns=5 ai_turns=3 total=10.1s
+  ok   protocol_smoke game
+  finished games in the staging DB: 1
+  == memory after the game
+                 total        used        free      shared  buff/cache   available
+  Mem:             961         547         115          17         474         413
+  Swap:           1023          27         996
+  
+  NAME      TYPE  SIZE  USED PRIO
+  /swapfile file 1024M 27.7M   -2
+  
+  agents-node-exporter-1 16.18MiB / 64MiB
+  app-traefik-1 20MiB / 128MiB
+  app-game-1-1 211.4MiB / 300MiB
+  labyrinth-postgres 35.21MiB / 512MiB
+  MemTotal 961 MiB, MemAvailable 410 MiB
+  OOM lines in dmesg: none
+  ok   MemAvailable 410 MiB >= 100
+  ok   no OOM kill
+  staging_game: B-04 passed
+  boot_local: app-staging stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-08T22:34:34Z .. 2026-12-08T22:37:17Z (B-04, RUN_ID 20261208T222606Z)
+Command:   tests/boot/boot_local.sh app-staging --memory 1024 && tests/boot/assert_host.sh app-staging && tests/boot/staging_game.sh
+Criterion: MemAvailable >= 100 MB with the staging stacks up after one protocol_smoke game, no OOM kill in dmesg
+Git:       406f3d5 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 6714 MiB available at the start
+
+  boot_local: app-staging (app-staging) booting, 1024 MB, data disk 1, ssh 127.0.0.1:22202
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 50 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   console issue file: ED25519 fingerprint = presented host key
+  ok   console issue file: readable by getty
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   ufw rule for 12345 (Alloy) on app-staging
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/postgres
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   autoscaler directories
+  assert_host app-staging: all checks passed
+  == deploy/ and migrations to ~deploy/labyrinth
+  == game image labyrinth-server:dev (docker save | docker load)
+  Loaded image: labyrinth-server:dev
+  == Postgres, migration job, Traefik + game-1, node-exporter
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulling 
+   Image postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 Pulled 
+   Network app_labyrinth Creating 
+   Network app_labyrinth Created 
+   Container labyrinth-postgres Creating 
+   Container labyrinth-postgres Created 
+   Container labyrinth-postgres Starting 
+   Container labyrinth-postgres Started 
+   Container labyrinth-postgres Waiting 
+   Container labyrinth-postgres Healthy 
+  migrate: staging: migrating with 3 migration file(s)
+  Unable to find image 'flyway/flyway:11.7.2-alpine@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656' locally
+  docker.io/flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656: Pulling from flyway/flyway
+  92e7660c91e3: Pulling fs layer
+  f18232174bc9: Pulling fs layer
+  c3f73af09931: Pulling fs layer
+  729fc64ae8c1: Pulling fs layer
+  28bd55152645: Pulling fs layer
+  2fa1f65d07a3: Pulling fs layer
+  613d2e7cccc6: Pulling fs layer
+  115b0622c957: Pulling fs layer
+  f18232174bc9: Download complete
+  28bd55152645: Download complete
+  c3f73af09931: Download complete
+  2fa1f65d07a3: Download complete
+  115b0622c957: Download complete
+  613d2e7cccc6: Download complete
+  f18232174bc9: Pull complete
+  4f788048ce7d: Download complete
+  c3f73af09931: Pull complete
+  729fc64ae8c1: Download complete
+  28bd55152645: Pull complete
+  2fa1f65d07a3: Pull complete
+  729fc64ae8c1: Pull complete
+  115b0622c957: Pull complete
+  613d2e7cccc6: Pull complete
+  92e7660c91e3: Download complete
+  92e7660c91e3: Pull complete
+  Digest: sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Status: Downloaded newer image for flyway/flyway@sha256:a493a5ef0700f6d1ef4f7b83320f79601071b20749c2eca1d73dd2e352948656
+  Flyway OSS Edition 11.7.2 by Redgate
+  
+  See release notes here: https://rd.gt/416ObMi
+  Database: jdbc:postgresql://127.0.0.1:5432/labyrinth (PostgreSQL 17.12)
+  Schema history table "public"."flyway_schema_history" does not exist yet
+  Successfully validated 3 migrations (execution time 00:00.017s)
+  Creating Schema History table "public"."flyway_schema_history" ...
+  Current version of schema "public": << Empty Schema >>
+  Migrating schema "public" to version "1 - game results"
+  Migrating schema "public" to version "2 - game snapshot"
+  Migrating schema "public" to version "3 - drop player username"
+  Successfully applied 3 migrations to schema "public", now at version v3 (execution time 00:00.029s)
+  migrate: staging: done, schema version 3
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulling 
+   Image traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28 Pulled 
+   Container app-game-1-1 Creating 
+   Container app-traefik-1 Creating 
+   Container app-game-1-1 Created 
+   Container app-traefik-1 Created 
+   Container app-traefik-1 Starting 
+   Container app-game-1-1 Starting 
+   Container app-traefik-1 Started 
+   Container app-game-1-1 Started 
+   Container app-traefik-1 Waiting 
+   Container app-game-1-1 Waiting 
+   Container app-traefik-1 Healthy 
+   Container app-game-1-1 Healthy 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulling 
+   Image prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3 Pulled 
+   Container agents-node-exporter-1 Creating 
+   Container agents-node-exporter-1 Created 
+   Container agents-node-exporter-1 Starting 
+   Container agents-node-exporter-1 Started 
+   Container agents-node-exporter-1 Waiting 
+   Container agents-node-exporter-1 Healthy 
+  stack up after 86 s
+  agents-node-exporter-1 Up 1 second
+  app-traefik-1 Up 20 seconds (healthy)
+  app-game-1-1 Up 20 seconds (healthy)
+  labyrinth-postgres Up 54 seconds (healthy)
+  == fake lobby entry
+  lobby: Team02 Staging #1|LOBBY
+  == protocol_smoke --game through 127.0.0.1:23202 -> VM :9182 (source 10.1.2.10)
+  OK game players=2 game_over=9.4s winner=b04-20261208T222606Z-2 scripted_turns=5 ai_turns=3 total=9.6s
+  ok   protocol_smoke game
+  finished games in the staging DB: 1
+  == memory after the game
+                 total        used        free      shared  buff/cache   available
+  Mem:             961         555          74          17         508         405
+  Swap:           1023          24         999
+  
+  NAME      TYPE  SIZE  USED PRIO
+  /swapfile file 1024M 24.8M   -2
+  
+  agents-node-exporter-1 2.781MiB / 64MiB
+  app-traefik-1 20.77MiB / 128MiB
+  app-game-1-1 211.1MiB / 300MiB
+  labyrinth-postgres 35.51MiB / 512MiB
+  MemTotal 961 MiB, MemAvailable 400 MiB
+  OOM lines in dmesg: none
+  ok   MemAvailable 400 MiB >= 100
+  ok   no OOM kill
+  staging_game: B-04 passed
+  boot_local: app-staging stopped, disks removed
+
+Result: PASS

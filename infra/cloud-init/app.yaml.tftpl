@@ -1,0 +1,8 @@
+#cloud-config
+# Stage 2 game host ${name} (env ${env}): Traefik, game containers, autoscaler,
+# monitoring agents; on staging also the staging Postgres on the data volume.
+# Rendered by infra/cloud-init/main.tf. Credentials and env files
+# arrive with the deploy, never in user data.
+${common}
+runcmd:
+  - [/usr/local/sbin/team02-setup]

@@ -1,0 +1,92 @@
+M-00: memory per game container (image gates)
+========================================
+
+Criterion (fixed in INDEX.md before the run): 10 x peak + 600 <= 3600 (MiB), peak =
+max(VmHWM of the JVM, cgroup memory.peak), idle and during a 2-player game. Also:
+Metaspace after a full game sets -XX:MaxMetaspaceSize (x 1.5, rounded up).
+Negative control: none (measurement).
+
+Commands
+  run 1 (measurement, no Metaspace cap):
+    GAME_JAVA_OPTS="-Xmx192m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=32m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=3000" tests/gates/memory.sh
+  run 2 (confirmation with the final flags incl. -XX:MaxMetaspaceSize=16m):
+    tests/gates/memory.sh
+  reference: Metaspace with and without the class data archive (C2, cap 128m),
+    one game each, /actuator/prometheus read with bash /dev/tcp inside the container.
+
+Environment
+  Laptop, 6 cores, Linux 7.3, Docker 29.10.1, cgroup v2. git 3935f55 + the
+  uncommitted image gate files. Image labyrinth-server:dev
+  sha256:bc22df4fe3336ba47c750e27d9001b5413118c63ef5797a38bb01c49a6417486
+  (CDS archive in the entrypoint).
+
+Conditions
+  One game container: memory 300m without swap, cpus 0.5, pids 256, read-only,
+  cap-drop ALL, no-new-privileges. Postgres 17.12 (throwaway, Flyway in the app),
+  fake lobby. Idle = start + lobby smoke + 30 s; game = one protocol_smoke.py
+  --game (2 players, the second hands over to the server AI).
+
+Results
+  run 1: idle peak 155.1 MiB, after the game 158.8 MiB (VmHWM; cgroup.peak 140.8)
+         Metaspace 10.4 MiB, heap used 26.1 / committed 39.1 MiB, code cache 7.4 MiB
+         -> -XX:MaxMetaspaceSize = ceil(10.4 x 1.5) = 16m
+  run 2: idle 154.5, after the game 156.1 MiB (VmHWM; cgroup.peak 139.9), no OOM;
+         10 x 156.1 + 600 = 2161 MiB
+  reference: with CDS Metaspace 14.1 MiB (C2), without the archive 46.2 MiB. The
+         16m cap only holds while the archive maps; it is built in the same image
+         from the same JRE, so it should always map. If it did not, the JVM would
+         stop with OutOfMemoryError: Metaspace (ExitOnOutOfMemoryError) at start.
+
+Values
+  mem_limit 300m, -Xmx192m unchanged (peak ~159 MiB leaves ~140 MiB headroom;
+  the criterion holds, so nothing is lowered). -XX:MaxMetaspaceSize=16m.
+
+Pass/fail
+  PASS: peak 158.8 MiB (run 1) -> 10 x 158.8 + 600 = 2188 MiB <= 3600.
+  Note: with mem_limit 300m the criterion (peak <= 300 MiB) holds for any
+  container that is not OOM-killed; the measured headroom is the informative part.
+
+Raw output
+==========
+
+----- tests/out/m00-1.txt
+### GAME_JAVA_OPTS=<planned flags without MaxMetaspaceSize> tests/gates/memory.sh
+UTC start 2026-11-29T10:18:30Z
+image labyrinth-server:dev sha256:bc22df4fe3336ba47c750e27d9001b5413118c63ef5797a38bb01c49a6417486, git 3935f55
+cpus 0.5, memory 300m (no swap), pids 256, idle 30s, then one 2-player game
+JAVA_TOOL_OPTIONS=-Xmx192m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=32m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=3000
+OK lobby players=2 total=0.2s
+idle (after start + lobby smoke + 30s): VmRSS 155.1 VmHWM 155.1 cgroup.current 128.5 cgroup.peak 139.9 MiB
+OK game players=2 game_over=9.5s winner=smoke-m00-game-2 scripted_turns=5 ai_turns=3 total=9.6s
+after a 2-player game: VmRSS 158.8 VmHWM 158.8 cgroup.current 132.1 cgroup.peak 140.8 MiB
+after the game: Metaspace 10.4 MiB, heap used 26.1 / committed 39.1 MiB, code cache 7.4 MiB
+suggested -XX:MaxMetaspaceSize=16m
+peak 158.8 MiB, OOMKilled false: 10 x peak + 600 = 2188 MiB (limit 3600)
+exit 0
+UTC end 2026-11-29T10:19:29Z
+
+----- tests/out/m00-2.txt
+### tests/gates/memory.sh (final flags)
+UTC start 2026-11-29T10:21:43Z
+image labyrinth-server:dev sha256:bc22df4fe3336ba47c750e27d9001b5413118c63ef5797a38bb01c49a6417486, git 3935f55
+cpus 0.5, memory 300m (no swap), pids 256, idle 30s, then one 2-player game
+JAVA_TOOL_OPTIONS=-Xmx192m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=16m -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=3000
+OK lobby players=2 total=0.1s
+idle (after start + lobby smoke + 30s): VmRSS 154.5 VmHWM 154.5 cgroup.current 128.1 cgroup.peak 139.9 MiB
+OK game players=2 game_over=9.3s winner=smoke-m00-game-2 scripted_turns=5 ai_turns=3 total=9.3s
+after a 2-player game: VmRSS 156.1 VmHWM 156.1 cgroup.current 129.7 cgroup.peak 139.9 MiB
+after the game: Metaspace 10.4 MiB, heap used 35.2 / committed 39.3 MiB, code cache 7.4 MiB
+suggested -XX:MaxMetaspaceSize=16m
+peak 156.1 MiB, OOMKilled false: 10 x peak + 600 = 2161 MiB (limit 3600)
+exit 0
+UTC end 2026-11-29T10:22:42Z
+
+----- reference (Metaspace with / without archive), prometheus lines
+== cds
+jvm_memory_used_bytes{area="nonheap",id="CodeCache"} 1.1575424E7
+jvm_memory_used_bytes{area="nonheap",id="Compressed Class Space"} 1370712.0
+jvm_memory_used_bytes{area="nonheap",id="Metaspace"} 1.4766216E7
+== nocds (--entrypoint java -- -jar /app/app.jar)
+jvm_memory_used_bytes{area="nonheap",id="CodeCache"} 1.1928192E7
+jvm_memory_used_bytes{area="nonheap",id="Compressed Class Space"} 6551864.0
+jvm_memory_used_bytes{area="nonheap",id="Metaspace"} 4.8410152E7

@@ -1,0 +1,120 @@
+# Monitoring agents of one VM, env file from `render_env.py <env> <roles>,agents --vm app|db|ops`
+# (VM_IP, ALLOY_ENV, ALLOY_VM; deploy/scripts/deploy.sh renders it per VM):
+#
+#   docker compose --env-file .env -f agents/compose.yml up -d node-exporter           # every VM
+#   docker compose --env-file .env -f agents/compose.yml up -d node-exporter cadvisor alloy   # app-prod, ops
+#   docker compose --env-file .env -f agents/compose.yml up -d node-exporter alloy     # db-prod
+#
+# Services are started by name: cadvisor only on app-prod and ops, alloy not on
+# staging. Alloy also needs ALLOY_ENV (label env) and ALLOY_VM (label vm).
+#
+# - node-exporter and cadvisor use the host network and listen on the VM's internal
+#   address only (:9100, :8080): Prometheus on ops scrapes them, ufw is the only
+#   firewall in front of them. Both have a read-only root filesystem and no
+#   capabilities;
+# - cadvisor is the only container with the Docker socket, read-only, to name the
+#   containers it measures;
+# - alloy reads the json-file logs of all containers read-only and pushes them to
+#   Loki on ops. The log files belong to root (mode 0640 in a 0710 directory), so
+#   Alloy runs as root without any capability: the owner's permission bits are
+#   enough. config.alloy removes names and addresses before anything leaves the VM.
+#   Host network: its HTTP server listens on the VM's internal address :12345,
+#   where Prometheus on ops scrapes Alloy's own metrics (its per-container rate
+#   limit drops a log flood before Loki, so only Alloy's counter shows the drop;
+#   ufw on the VM allows ops to 12345, on ops itself the ops bridge network).
+#   On ops, its pushes to Loki on the same host arrive over loopback.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+    tag: "{{.Name}}"
+
+services:
+  node-exporter:
+    image: prom/node-exporter:v1.10.2@sha256:3ac34ce007accad95afed72149e0d2b927b7e42fd1c866149b945b84737c62c3
+    network_mode: host
+    pid: host
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 64
+    logging: *logging
+    command:
+      - --web.listen-address=${VM_IP:?VM_IP is not set}:9100
+      - --path.rootfs=/host
+      # the data volume is the only host filesystem it sees; the host root is not
+      # mounted (the Docker socket's directory is on it), so the root disk comes from
+      # rootfs_metrics.sh through the textfile directory (node_rootfs_*_bytes)
+      - --collector.filesystem.mount-points-include=^/srv/data$
+      - --collector.textfile.directory=/var/lib/node_exporter/textfile
+    volumes:
+      - /srv:/host/srv:ro,rslave
+      - /var/lib/node_exporter/textfile:/var/lib/node_exporter/textfile:ro
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.53.0@sha256:c3770bd6fc6c6a9cb2b47143e6b3cc3fdd9d20a8453dffbb7e09a145e7e0c4e4
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    memswap_limit: 192m
+    pids_limit: 64
+    logging: *logging
+    command:
+      - --listen_ip=${VM_IP:?VM_IP is not set}
+      - --port=8080
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --disable_metrics=percpu,sched,tcp,udp,advtcp,process,hugetlb,referenced_memory,cpu_topology,resctrl
+    volumes:
+      - /:/rootfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+
+  alloy:
+    image: grafana/alloy:v1.11.3@sha256:8c7256f412feb9f5f48f9f6f9394dc97ca887f63dea9304f347970ecc1787669
+    restart: unless-stopped
+    user: "0:0"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    memswap_limit: 192m
+    pids_limit: 64
+    logging: *logging
+    network_mode: host
+    environment:
+      LOKI_URL: ${LOKI_URL:-http://10.1.2.10:3100/loki/api/v1/push}
+      ALLOY_ENV: ${ALLOY_ENV:?ALLOY_ENV is not set}
+      ALLOY_VM: ${ALLOY_VM:?ALLOY_VM is not set}
+    command:
+      - run
+      # not under /var/lib/alloy: that directory belongs to the image's alloy user
+      # (alloy:alloy, mode 0770), and root without capabilities cannot enter it
+      - --storage.path=/alloy-data
+      - --server.http.listen-addr=${VM_IP:?VM_IP is not set}:12345
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      # ../agents/...: resolves the same when this file follows deploy/app/compose.yml
+      # (the local stack is one Compose project)
+      - ../agents/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      # read positions: without them a restart ships every line again
+      - alloy-data:/alloy-data
+
+volumes:
+  alloy-data:

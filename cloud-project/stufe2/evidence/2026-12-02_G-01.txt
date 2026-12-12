@@ -1,0 +1,64 @@
+G-01: no player names or VPN addresses in Loki (local)
+======================================================
+
+Criterion and negative control: evidence/INDEX.md, entry G-01.
+
+------------------------------------------------------------------------
+Run 2026-12-02T00:48:24Z (G-01, RUN_ID 20261202T004001Z)
+Command:   /home/clemi/labyrinth/tests/faults/log_privacy.sh
+Criterion: Loki lines of the game containers matching Alice|Bob|10\.98\. after a game of Alice and Bob: 0; docker logs: > 0
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 6058 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+OK game players=2 game_over=21.0s winner=Bob scripted_turns=9 ai_turns=7 total=21.0s
+  ok    game of Alice and Bob through Traefik to GAME_OVER
+[00:48:51] Loki: 299 game line(s) since the game, 0 matching Alice|Bob|10\.98\. (last hour); docker logs of game-1: 127 matching
+  ok    Loki has this game's lines
+  ok    Loki: 0 lines matching Alice|Bob|10\.98\.
+  ok    negative control: docker logs has the names (127 lines)
+
+End:     2026-12-02T00:48:51Z
+Verdict: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T02:15:44Z (G-01, RUN_ID 20261202T020744Z)
+Command:   /home/clemi/labyrinth/tests/faults/log_privacy.sh
+Criterion: Loki lines of the game containers matching Alice|Bob|10\.98\. after a game of Alice and Bob: 0; docker logs: > 0
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 7562 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+OK game players=2 game_over=6.0s winner=Bob scripted_turns=4 ai_turns=2 total=6.0s
+  ok    game of Alice and Bob through Traefik to GAME_OVER
+[02:15:55] Loki: 117 game line(s) since the game, 0 matching Alice|Bob|10\.98\. (last hour); docker logs of game-1: 60 matching
+  ok    Loki has this game's lines
+  ok    Loki: 0 lines matching Alice|Bob|10\.98\.
+  ok    negative control: docker logs has the names (60 lines)
+
+End:     2026-12-02T02:15:55Z
+Verdict: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T03:19:40Z (G-01, RUN_ID 20261202T031123Z)
+Command:   /home/clemi/labyrinth/tests/faults/log_privacy.sh
+Criterion: Loki lines of the game containers matching Alice|Bob|10\.98\. after a game of Alice and Bob: 0; docker logs: > 0
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 9247 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+OK game players=2 game_over=12.1s winner=Bob scripted_turns=6 ai_turns=4 total=12.1s
+  ok    game of Alice and Bob through Traefik to GAME_OVER
+[03:19:58] Loki: 213 game line(s) since the game, 0 matching Alice|Bob|10\.98\. (last hour); docker logs of game-1: 110 matching
+  ok    Loki has this game's lines
+  ok    Loki: 0 lines matching Alice|Bob|10\.98\.
+  ok    negative control: docker logs has the names (110 lines)
+
+End:     2026-12-02T03:19:58Z
+Verdict: PASS

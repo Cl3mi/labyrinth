@@ -91,12 +91,12 @@ public class JdbcGameRecorder implements GameRecorder {
                     .update();
             for (var p : r.players()) {
                 jdbc.sql("""
-                                INSERT INTO player_result (game_id, player_id, username, is_bot, placement, score,
+                                INSERT INTO player_result (game_id, player_id, is_bot, placement, score,
                                                            treasures_collected, steps_taken, tiles_pushed,
                                                            achievements, ended_game)
-                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                 """)
-                        .params(r.gameId(), p.playerId(), p.username(), p.bot(), p.placement(), p.score(),
+                        .params(r.gameId(), p.playerId(), p.bot(), p.placement(), p.score(),
                                 p.treasuresCollected(), p.stepsTaken(), p.tilesPushed(),
                                 String.join(",", p.achievements()), p.endedGame())
                         .update();

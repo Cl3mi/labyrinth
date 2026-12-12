@@ -1,0 +1,67 @@
+S-20: firewall and port forwarding rules of the Stage 2 IP via the API, 2026-12-12T13:31:36Z
+Commands: cmk list firewallrules|portforwardingrules ipaddressid=4905c99e-6430-451e-96b5-72e396913a01 projectid=<team02> (git adf22e9, after apply #1)
+Pass: exactly 22, 3000 -> ops; 9182 -> app-staging; each from 10.98.0.0/16 only (no prod yet).
+
+firewallrules:
+{
+  "count": 3,
+  "firewallrule": [
+    {
+      "cidrlist": "10.98.0.0/16",
+      "endport": 3000,
+      "protocol": "tcp",
+      "startport": 3000,
+      "state": "Active"
+    },
+    {
+      "cidrlist": "10.98.0.0/16",
+      "endport": 22,
+      "protocol": "tcp",
+      "startport": 22,
+      "state": "Active"
+    },
+    {
+      "cidrlist": "10.98.0.0/16",
+      "endport": 9182,
+      "protocol": "tcp",
+      "startport": 9182,
+      "state": "Active"
+    }
+  ]
+}
+
+portforwardingrules:
+{
+  "count": 3,
+  "portforwardingrule": [
+    {
+      "privateendport": "3000",
+      "privateport": "3000",
+      "protocol": "tcp",
+      "publicendport": "3000",
+      "publicport": "3000",
+      "state": "Active",
+      "virtualmachinename": "team02-ops"
+    },
+    {
+      "privateendport": "22",
+      "privateport": "22",
+      "protocol": "tcp",
+      "publicendport": "22",
+      "publicport": "22",
+      "state": "Active",
+      "virtualmachinename": "team02-ops"
+    },
+    {
+      "privateendport": "9182",
+      "privateport": "9182",
+      "protocol": "tcp",
+      "publicendport": "9182",
+      "publicport": "9182",
+      "state": "Active",
+      "virtualmachinename": "team02-app-staging"
+    }
+  ]
+}
+
+Result: PASS

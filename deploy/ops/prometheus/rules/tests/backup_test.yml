@@ -1,0 +1,54 @@
+# promtool test rules: every alert of backup.yml fires once and stays silent once.
+# labyrinth_backup_last_success_timestamp_seconds{env} is written by
+# deploy/db/backup/backup.sh after a verified upload.
+rule_files: [../backup.yml]
+evaluation_interval: 5m
+
+tests:
+  - name: BackupTooOld fires when the last backup is older than 26h
+    interval: 5m
+    input_series:
+      # last success at t=0 (value 0 = Unix time 0 = the test clock's start)
+      - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="prod",instance="10.1.2.21:9100",job="node",vm="db-prod"}', values: '0x400'}
+    alert_rule_test:
+      - {eval_time: 25h, alertname: BackupTooOld, exp_alerts: []}
+      - eval_time: 27h
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: BackupTooOld prod}
+  - name: BackupTooOld silent with a nightly backup
+    interval: 5m
+    input_series:
+      # a new timestamp every 24 h
+      - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="prod"}', values: '0x287 86400x287 172800x130'}
+    alert_rule_test:
+      - {eval_time: 58h, alertname: BackupTooOld, exp_alerts: []}
+
+  - name: BackupMissing fires when the prod metric is absent for 26h
+    interval: 5m
+    input_series:
+      - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="staging"}', values: '0x400'}
+      - {series: 'up{job="node", env="prod", vm="db-prod"}', values: '1x400'}
+      - {series: 'up{job="node", env="staging", vm="app-staging"}', values: '1x400'}
+    alert_rule_test:
+      - {eval_time: 25h, alertname: BackupMissing, exp_alerts: []}
+      - eval_time: 27h
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod}
+            exp_annotations: {summary: BackupMissing prod}
+  - name: BackupMissing silent for an environment that does not exist yet
+    interval: 5m
+    input_series:
+      - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="staging"}', values: '0x400'}
+      - {series: 'up{job="node", env="staging", vm="app-staging"}', values: '1x400'}
+    alert_rule_test:
+      - {eval_time: 30h, alertname: BackupMissing, exp_alerts: []}
+  - name: BackupMissing silent while both environments report
+    interval: 5m
+    input_series:
+      - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="prod"}', values: '0x400'}
+      - {series: 'labyrinth_backup_last_success_timestamp_seconds{env="staging"}', values: '0x400'}
+    alert_rule_test:
+      - {eval_time: 30h, alertname: BackupMissing, exp_alerts: []}

@@ -1,0 +1,17 @@
+# Test override for the DB stack (tests/lib/dbstack.sh), on top of
+# deploy/db/compose.yml + deploy/db/compose.staging.yml: data in tmpfs instead of
+# /srv/data/postgres, a smaller memory limit, the network named s2t-<prefix>-net
+# so the test companions (fake lobby, game image) can join it.
+services:
+  postgres:
+    volumes: !override
+      - ../db/pg_hba.staging.conf:/etc/postgresql/pg_hba.conf:ro
+      - ../db/init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data:uid=70,gid=70,mode=0700
+    mem_limit: 256m
+    memswap_limit: 256m
+
+networks:
+  labyrinth:
+    name: ${DBS_NETWORK:?}

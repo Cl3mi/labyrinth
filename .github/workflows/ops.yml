@@ -1,0 +1,52 @@
+name: Ops stack
+
+# Deploys the ops stack (Prometheus, Alertmanager, Loki, Grafana, exporters) and
+# the agents on the ops VM, from the self-hosted runner there, like every other VM
+# (over SSH as deploy; the runner user has no Docker access). Only for pushes to
+# cloud-project and manual runs on cloud-project, and only once the repository
+# variable DELIVERY_ENABLED is "true". Secrets: environment ops.
+
+on:
+  push:
+    branches:
+      - cloud-project
+    paths:
+      - 'deploy/ops/**'
+      - 'deploy/agents/**'
+      - 'deploy/scripts/render_env.py'
+      - 'deploy/scripts/render_targets.py'
+      - 'deploy/envs/**'
+      - '.github/workflows/ops.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one ops deploy per branch at a time, never cancelled midway (per ref: a manual
+# run on another branch never replaces a waiting cloud-project run)
+concurrency:
+  group: ops-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-ops:
+    name: Deploy the ops stack
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/cloud-project' && vars.DELIVERY_ENABLED == 'true'
+    runs-on: [self-hosted, team02, ops]
+    environment: ops
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: deploy.sh ops
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          # optional override; empty: the committed infra/known_hosts
+          SSH_KNOWN_HOSTS: ${{ vars.SSH_KNOWN_HOSTS }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          GRAFANA_ADMIN_USER: ${{ secrets.GRAFANA_ADMIN_USER }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+        # deploy.sh ends with tests/security/host_audit.sh ops
+        run: deploy/scripts/with_deploy_key.sh deploy/scripts/deploy.sh ops

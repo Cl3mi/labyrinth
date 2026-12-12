@@ -1,0 +1,12 @@
+# Weekly, Sunday 04:00 Vienna time, after that night's backup.
+[Unit]
+Description=Labyrinth: weekly prune of expired backup versions
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00 Europe/Vienna
+Persistent=true
+AccuracySec=1min
+Unit=labyrinth-prune.service
+
+[Install]
+WantedBy=timers.target

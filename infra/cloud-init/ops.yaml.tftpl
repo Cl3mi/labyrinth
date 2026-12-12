@@ -1,0 +1,10 @@
+#cloud-config
+# Stage 2 ops host: bastion, GitHub Actions runner, Prometheus, Alertmanager,
+# Loki, Grafana, blackbox, lobby-exporter, agents; data on the data volume.
+# The runner is installed (checksum-verified) but not registered: registration
+# needs a one-time code from GitHub and is done by hand.
+# Rendered by infra/cloud-init/main.tf. No credentials in here.
+${common}
+runcmd:
+  - [/usr/local/sbin/team02-setup]
+  - [/usr/local/sbin/team02-install-runner, "${runner_version}", "${runner_sha256}"]

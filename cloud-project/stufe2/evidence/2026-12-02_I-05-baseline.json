@@ -1,0 +1,58 @@
+{
+  "firewall_rules": [
+    {
+      "cidrlist": "10.98.0.0/16",
+      "endport": 22,
+      "id": "3e0ab4e1-e6c5-4f46-98d2-e8bd2df25086",
+      "protocol": "tcp",
+      "startport": 22,
+      "state": "Active"
+    },
+    {
+      "cidrlist": "10.98.0.0/16",
+      "endport": 8091,
+      "id": "6c6705c3-28f3-4544-96bb-f7e37b473de8",
+      "protocol": "tcp",
+      "startport": 8082,
+      "state": "Active"
+    }
+  ],
+  "port_forwards": [
+    {
+      "id": "fbedff7e-945d-4586-8156-9742d2edc648",
+      "privateendport": "22",
+      "privateport": "22",
+      "protocol": "tcp",
+      "publicendport": "22",
+      "publicport": "22",
+      "state": "Active",
+      "virtualmachineid": "4914418f-8c82-4fd2-9dd6-75abaec33c9e",
+      "vmguestip": "10.1.0.158"
+    },
+    {
+      "id": "07187bd7-4c9c-498b-9c50-5f91004a79a8",
+      "privateendport": "8091",
+      "privateport": "8082",
+      "protocol": "tcp",
+      "publicendport": "8091",
+      "publicport": "8082",
+      "state": "Active",
+      "virtualmachineid": "4914418f-8c82-4fd2-9dd6-75abaec33c9e",
+      "vmguestip": "10.1.0.158"
+    }
+  ],
+  "vm": [
+    {
+      "id": "4914418f-8c82-4fd2-9dd6-75abaec33c9e",
+      "name": "team02-game-01",
+      "nics": [
+        {
+          "ipaddress": "10.1.0.158",
+          "networkid": "deae537a-4da7-49d3-aaa3-6abf01912b96"
+        }
+      ],
+      "serviceofferingname": "s2.2c4g",
+      "state": "Running"
+    }
+  ]
+}

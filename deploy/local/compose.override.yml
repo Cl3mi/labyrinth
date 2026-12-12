@@ -1,0 +1,223 @@
+# Local stack on a laptop, on top of deploy/app/compose.yml, deploy/db/compose.yml,
+# deploy/db/compose.staging.yml, deploy/agents/compose.yml and deploy/ops/compose.yml
+# (one Compose project; see README.md):
+#   - Traefik on the labyrinth bridge network instead of the host network (Docker
+#     Desktop on Windows and macOS has no Linux host networking), game ports,
+#     API (8088) and metrics (8899) published on 127.0.0.1 only;
+#   - a fake lobby (tools/fake-lobby) on 127.0.0.1:8080; every game container
+#     registers there, never in the shared lobby;
+#   - Postgres as on staging (on the labyrinth network, roles from
+#     deploy/db/init), data in a named volume; the game containers use it as
+#     labyrinth_app with Flyway off, so the schema comes from the migration job
+#     (deploy/db/migrate.sh local) that has to run before they start;
+#   - the game server logs at INFO;
+#   - agents and ops (started by name, tests/check.sh full): every service on the
+#     labyrinth network instead of the host network or the ops/agents networks, no
+#     /srv/data (named volumes), nothing published except Prometheus (19090),
+#     Alertmanager (9093), Loki (3100) and Grafana (3000) on 127.0.0.1. Prometheus
+#     reaches the exporters by service name (deploy/envs/local.json); the game
+#     probe goes to traefik:<game port>, i.e. through Traefik's entry points as in
+#     production. The lobby-exporter polls the fake lobby. Alertmanager sends to
+#     webhook-sink, which records every request, never to ntfy.sh;
+#   - the env file also needs ALLOY_ENV/ALLOY_VM (labels of the local logs),
+#     LOCAL_TEXTFILE_DIR (node-exporter's textfile directory), OPS_TARGETS_DIR
+#     (rendered by deploy/scripts/render_targets.py <dir> local --no-ops) and
+#     ALERTMANAGER_URL_FILE (deploy/ops/render_webhook_url.sh), even
+#     when only the app stack is started (Compose checks every service).
+# Locally every client reaches Traefik from the bridge gateway, so the per-IP
+# limits count all local clients together.
+
+x-local-game: &local-game
+  image: ${LOCAL_IMAGE:-labyrinth-server:dev}
+  environment:
+    MANAGEMENT_API_URL: http://fake-lobby:8080
+    LOGGING_LEVEL_LABYRINTH_SERVER: INFO
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+# Games beyond the local INSTANCE_COUNT (2) only start when named explicitly
+# (or with --profile more), so a plain `up -d` does not start ten JVMs.
+x-local-extra: &local-extra
+  <<: *local-game
+  profiles: [more]
+
+services:
+  postgres:
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  traefik:
+    network_mode: !reset null
+    networks: {labyrinth: {ipv4_address: 172.30.82.2}}
+    environment:
+      TRAEFIK_ENTRYPOINTS_TRAEFIK_ADDRESS: :8088
+      TRAEFIK_ENTRYPOINTS_METRICS_ADDRESS: :8899
+    ports:
+      - 127.0.0.1:${GAME_PORT_1}:${GAME_PORT_1}
+      - 127.0.0.1:${GAME_PORT_2}:${GAME_PORT_2}
+      - 127.0.0.1:${GAME_PORT_3}:${GAME_PORT_3}
+      - 127.0.0.1:${GAME_PORT_4}:${GAME_PORT_4}
+      - 127.0.0.1:${GAME_PORT_5}:${GAME_PORT_5}
+      - 127.0.0.1:${GAME_PORT_6}:${GAME_PORT_6}
+      - 127.0.0.1:${GAME_PORT_7}:${GAME_PORT_7}
+      - 127.0.0.1:${GAME_PORT_8}:${GAME_PORT_8}
+      - 127.0.0.1:${GAME_PORT_9}:${GAME_PORT_9}
+      - 127.0.0.1:${GAME_PORT_10}:${GAME_PORT_10}
+      - 127.0.0.1:8088:8088
+      - 127.0.0.1:8899:8899
+
+  fake-lobby:
+    image: python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+    command: [python3, /lobby/fake_lobby.py, --host, 0.0.0.0, --port, "8080", --ttl, "10", --allow-inject]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    pids_limit: 64
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../../tools/fake-lobby:/lobby:ro
+    networks: {labyrinth: {ipv4_address: 172.30.82.3}}
+    ports:
+      - 127.0.0.1:8080:8080
+
+  game-1: *local-game
+  game-2: *local-game
+  game-3: *local-extra
+  game-4: *local-extra
+  game-5: *local-extra
+  game-6: *local-extra
+  game-7: *local-extra
+  game-8: *local-extra
+  game-9: *local-extra
+  game-10: *local-extra
+
+  # --- agents ---------------------------------------------------------------------
+  node-exporter:
+    network_mode: !reset null
+    pid: !reset null
+    networks: [labyrinth]
+    command: !override
+      - --web.listen-address=:9100
+      - --collector.textfile.directory=/var/lib/node_exporter/textfile
+    volumes: !override
+      - ${LOCAL_TEXTFILE_DIR:?LOCAL_TEXTFILE_DIR is not set}:/var/lib/node_exporter/textfile:ro
+
+  cadvisor:
+    network_mode: !reset null
+    networks: [labyrinth]
+    command: !override
+      - --port=8080
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --disable_metrics=percpu,sched,tcp,udp,advtcp,process,hugetlb,referenced_memory,cpu_topology,resctrl,disk,diskIO,network
+
+  # Prometheus scrapes alloy:12345 (its drop counters) on the stack network
+  alloy:
+    network_mode: !reset null
+    networks: [labyrinth]
+    environment:
+      LOKI_URL: http://loki:3100/loki/api/v1/push
+    command: !override
+      - run
+      - --storage.path=/alloy-data
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+
+  postgres-exporter:
+    network_mode: !reset null
+    networks: [labyrinth]
+    command: !override
+      - --web.listen-address=:9187
+      - --no-collector.stat_user_tables
+      - --no-collector.statio_user_tables
+    environment:
+      DATA_SOURCE_URI: postgres:5432/postgres?sslmode=disable
+
+  # --- ops ------------------------------------------------------------------------
+  # 19090: Traefik publishes the local game ports 9082-9091, 9090 among them
+  prometheus:
+    networks: !override [labyrinth]
+    ports: !override
+      - 127.0.0.1:19090:9090
+    volumes: !override
+      - ../ops/prometheus:/etc/prometheus:ro
+      - ${OPS_TARGETS_DIR:?OPS_TARGETS_DIR is not set}:/etc/prometheus-targets:ro
+      - prometheus-data:/prometheus
+
+  # the URL file holds the webhook sink's URL (render_webhook_url.sh with
+  # ALERT_WEBHOOK_URL=http://webhook-sink:9000/alertmanager)
+  alertmanager:
+    networks: !override [labyrinth]
+    volumes: !override
+      - ../ops/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - type: bind
+        source: ${ALERTMANAGER_URL_FILE:?ALERTMANAGER_URL_FILE is not set}
+        target: /etc/alertmanager/webhook_url
+        read_only: true
+        bind:
+          create_host_path: false
+      - alertmanager-data:/alertmanager
+
+  blackbox:
+    networks: !override [labyrinth]
+
+  lobby-exporter:
+    networks: !override [labyrinth]
+    environment:
+      LOBBY_URL: http://fake-lobby:8080/servers
+    command: !override [python3, /deploy/ops/lobby-exporter/lobby_exporter.py, --envs, local, --port, "9300"]
+
+  loki:
+    network_mode: !reset null
+    networks: [labyrinth]
+    ports:
+      - 127.0.0.1:3100:3100
+    volumes: !override
+      - ../ops/loki/config.yml:/etc/loki/config.yml:ro
+      - loki-data:/loki
+
+  grafana:
+    network_mode: !reset null
+    networks: [labyrinth]
+    ports:
+      - 127.0.0.1:3000:3000
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+    volumes: !override
+      - ../ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../ops/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+
+  # receives Alertmanager's notifications instead of ntfy.sh; prints each request
+  # as one JSON line (docker logs)
+  webhook-sink:
+    image: python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+    command: [python3, /sink/webhook_sink.py, --port, "9000"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 32m
+    pids_limit: 32
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../../tools/webhook-sink:/sink:ro
+    networks: [labyrinth]
+
+volumes:
+  pgdata: {}
+  prometheus-data: {}
+  alertmanager-data: {}
+  loki-data: {}
+  grafana-data: {}
