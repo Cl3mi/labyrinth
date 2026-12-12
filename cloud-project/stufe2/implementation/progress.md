@@ -313,3 +313,4 @@ Execution order: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 10, 12, 13 (see ruling R3).
 - 12.12. ~17:45 verify branch recreated on the user's explicit request (confirm cAdvisor/alert in the cloud before the merge); staging:70674295 production:70674301 ops:70674302
 - 12.12. 18:06 verify deploy green (delivery 49006328660, ops 49006328667); verify branch and policies 70674295/301/302 deleted again.
 - 12.12. 18:10 cAdvisor fix confirmed in the cloud (POSTMORTEM action 5 done), O-01 phone confirmed by Clemens, remote prod pass, A-01 interim 0.9614 (no gap from the drain redeploy). Report: Observability now erreicht.
+- 12.12. ~19:05 team_users.sh run on all 4 VMs for brackettz's new key (user-approved); verified key present, AllowUsers unchanged, sudo intact.
