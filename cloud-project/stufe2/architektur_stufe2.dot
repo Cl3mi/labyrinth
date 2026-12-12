@@ -1,0 +1,56 @@
+// Architecture of Stage 2. Render: dot -Tpng -Gdpi=150 architektur_stufe2.dot -o architektur_stufe2.png
+digraph stufe2 {
+  graph [rankdir=LR, fontname="Helvetica", fontsize=11, nodesep=0.35, ranksep=0.7, compound=true];
+  node  [shape=box, style="rounded,filled", fillcolor="#ffffff", fontname="Helvetica", fontsize=10];
+  edge  [fontname="Helvetica", fontsize=9, color="#555555"];
+
+  subgraph cluster_people {
+    label="Team / Spieler"; style="rounded,dashed"; color="#888888";
+    laptop [label="Laptop / Game-Client\nNetBird-VPN 10.98.0.0/16"];
+  }
+
+  subgraph cluster_github {
+    label="GitHub"; style="rounded"; color="#888888";
+    ci [label="Actions (GitHub-hosted)\nBuild, Tests, Trivy, CodeQL"];
+    ghcr [label="GHCR\nlabyrinth-server@sha256"];
+    env [label="Environments\nstaging · production · ops\n(Secrets)"];
+  }
+
+  subgraph cluster_cloud {
+    label="CloudStack-Projekt team02"; style="rounded"; color="#336699";
+
+    subgraph cluster_s2 {
+      label="Netz team02-s2 10.1.2.0/24  ·  öffentliche IP 172.16.20.22 (Firewall: nur VPN)"; style="rounded,filled"; fillcolor="#eef4fb"; color="#336699";
+      ops [label="team02-ops 10.1.2.10\nRunner, Prometheus, Grafana,\nLoki, Alertmanager, Blackbox\n+ Datenvolume 20 GB", fillcolor="#fff7e0"];
+      appprod [label="team02-app-prod 10.1.2.20\nTraefik → 10 Spielcontainer\nAutoscaler"];
+      dbprod [label="team02-db-prod 10.1.2.21\nPostgres 17\n+ Datenvolume 10 GB, Snapshots"];
+      stg [label="team02-app-staging 10.1.2.30\nTraefik → 1 Spiel, Postgres\n+ Datenvolume 10 GB, Snapshots"];
+    }
+
+    subgraph cluster_s1 {
+      label="Netz team02-net (Stufe 1, unverändert, nicht in Tofu)"; style="rounded,dashed"; color="#999999";
+      s1 [label="team02-game-01\n172.16.20.14", fillcolor="#f2f2f2"];
+    }
+
+    s3 [label="Object Storage (S3)\nteam02-tfstate · team02-backups\n(Object Lock Compliance 14 d)", shape=cylinder];
+  }
+
+  lobby [label="Lobby der LV\nmgmt.dvl.spalx.dev", shape=ellipse];
+  ntfy  [label="ntfy.sh\n(Alarme aufs Handy)", shape=ellipse];
+
+  laptop -> ops     [label="22 SSH, 3000 Grafana"];
+  laptop -> appprod [label="9082–9091 WebSocket"];
+  laptop -> stg     [label="9182"];
+  laptop -> s3      [label="tofu State,\nRestore", style=dashed];
+  ci -> ghcr        [label="Push (Digest)"];
+  env -> ops        [label="Deploy-Jobs\n(Runner holt Jobs)", dir=back];
+  ops -> appprod    [label="Deploy (SSH)"];
+  ops -> stg        [label="Deploy (SSH)"];
+  ops -> dbprod     [label="Deploy (SSH)"];
+  appprod -> dbprod [label="5432 labyrinth_app"];
+  ghcr -> appprod   [label="Pull", style=dashed];
+  dbprod -> s3      [label="Dump, age-verschlüsselt"];
+  stg -> s3         [label="Dump", style=dashed];
+  appprod -> lobby  [label="Registrierung"];
+  ops -> ntfy       [label="Alertmanager"];
+}
