@@ -2,10 +2,11 @@
 
 How to operate Stage 2: reach the VMs, check health, react to alerts, deploy,
 roll back, back up and restore, add or remove people, and the step-by-step
-staging proof (PLAN Task 17). **Draft of 09.12.2026, written before the first
-apply:** every value marked `TODO (after apply)` is only known once the VMs
-exist, and each procedure marked *untested* has only been checked against the
-code, not run against the cloud. Whoever runs one first fixes this file where it
+staging proof (PLAN Task 17). **Updated 12.12.2026 after the first applies:**
+the staging proof (§8, except S-03 and D-01), backup and restore (§7), the VM
+replacement (§12) and the prod go-live were run against the cloud on 12.12.
+(evidence in `evidence/INDEX.md`); each procedure still marked *untested* has
+only been checked against the code, not run against the cloud. Whoever runs one first fixes this file where it
 was wrong (that is test D-02).
 
 Start at `HANDOVER.md` for the team, deadlines and the order of work.
@@ -27,7 +28,7 @@ Contents:
 14. [Known traps](#14-known-traps)
 
 Placeholders: `<s2-ip>` is the Stage 2 public IP (`public_ip` in
-`deploy/envs/staging.json`, `TODO (after apply)`); `<you>` is your file name in
+`deploy/envs/staging.json`; 172.16.20.22 since 12.12.); `<you>` is your file name in
 `infra/team-keys/`; `<repo>` is the absolute path of your checkout.
 
 ## 1. Who to ask
@@ -453,3 +454,22 @@ Stage 1 (`team02-game-01`) keeps running next to Stage 2 until then.
 - `team_users.sh` refuses when your key in the repo differs from the one you log
   in with; `--force` only when you change your own key on purpose.
 - Only one person runs tofu at a time (the state is locked while a command runs).
+- `RESTORE_SSH` (restore_from_laptop.sh) takes one command, not a command with
+  options: put `ssh -F <config>` into a two-line wrapper script and pass its path.
+- `verify-staging` plays a full game: a fingerprint taken before a pipeline run
+  differs afterwards by that game. Compare only games that ended before your
+  "before" time (I-03 evidence has the query).
+- "Run workflow" (rollback, manual ops run) only exists for workflows on the
+  default branch; it is `cloud-project` since 12.12.
+- If your laptop user name differs from your team user, set
+  `VM_SSH_USER=<you>` (and `VM_SSH_OPTS="-i <key>"` if the key is not your
+  default) for `collect_host_keys.sh` and `team_users.sh`.
+- A rebuilt VM has new host keys: run `collect_host_keys.sh <vm>` (read through
+  ops) and commit `infra/known_hosts` before the next deploy; a rebuilt **ops**
+  needs the console fingerprint again (`--ops-fingerprint`).
+- The data disks have no `delete_protection`: the platform does not allow
+  `updateVolume` for team accounts. Never delete a `*-data` volume in the UI.
+- `cloudstack_port_forward`/`cloudstack_snapshot_policy` are not used (provider
+  0.7.0 cannot see project resources); `infra/scripts/port_forward.sh` and
+  `snapshot_policy.sh` do it through `cmk` during the apply, so tofu needs a
+  working `cmk` config in your env file.

@@ -1,7 +1,7 @@
 # Verzeichnis der Verarbeitungstätigkeiten – Labyrinth Stufe 2 (Team 02)
 
-**Entwurf vom 09.12.2026**, vor dem ersten Cloud-Deploy geschrieben. Stellen mit
-`TODO` sind erst nach dem Apply bekannt oder vom Team zu entscheiden. Grundlage
+**Stand 12.12.2026**, nach dem Prod-Go-live (12.12., 15:50 UTC). Stellen mit
+`TODO` sind vom Team zu entscheiden. Grundlage
 ist das Dateninventar des Designs (Entscheidung D12, Backups D6); hier steht es
 vollständig, damit dieses Dokument für sich allein lesbar ist.
 
@@ -75,7 +75,7 @@ auf einer VM.
 |---|---|---|---|---|
 | Laufendes Spiel | die letzte Änderung; nur wenn der Server innerhalb von 120 s zurück ist (Clients versuchen es etwa 15 s) | < 12 s | Snapshot, Wiederherstellung beim Start | ST-00, F-01 |
 | Ergebnisse | 24 h | < 30 min | nächtliches Backup, Restore vom Laptop | R-02, R-03 |
-| Ganzes Datenbank-Volume | 24 h | gemessen (TODO) | Volume-Snapshot | R-06 |
+| Ganzes Datenbank-Volume | 24 h | nicht gemessen (R-06 gestrichen, Cut-Liste) | Volume-Snapshot | R-06 |
 | Datenbank ausgefallen | Spiele laufen weiter, werden aber in der Zeit weder gespeichert noch wiederherstellbar | sobald Postgres zurück ist | – | F-02, F-03 |
 
 **Was ein Spieler nach einem Serverneustart in der Lobby sieht (F-12):** die Lobby
@@ -95,8 +95,9 @@ verloren.
   Team-Speicher, nie im Repository; geprüft durch Secret-Scanning und gitleaks.
 - Backups mit age verschlüsselt, Object Lock gegen Löschen.
 - Nachweise: G-01 (keine Namen und keine VPN-Adressen in Loki), G-02 (keine
-  Namensspalte), R-07, R-08 (`evidence/INDEX.md`). G-01 und G-02 auf prod sind
-  TODO (nach dem Prod-Deploy).
+  Namensspalte), R-07, R-08 (`evidence/INDEX.md`). G-01 und G-02 auf Prod am
+  12.12. bestanden: nach einem Spiel mit „Alice“ und „Bob“ 0 Treffer in Loki,
+  keine Spalte `username` in `player_result`.
 
 ## 8. Bekannte Restrisiken
 

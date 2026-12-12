@@ -7,8 +7,8 @@ Creates the Stage 2 part of the team's CloudStack project and nothing else:
 | `network.tf` | network `team02-s2` (10.1.2.0/24, gateway 10.1.2.1, offering `isolated-internet`) with its own source-NAT IP (`source_nat_ip = true`; output `public_ip`) |
 | `vms.tf` | `ops` 10.1.2.10, `app-staging` 10.1.2.30, and with `enable_prod = true` also `db-prod` 10.1.2.21 and `app-prod` 10.1.2.20; cloud-init from `cloud-init/` |
 | `volumes.tf` | data volumes: ops 20 GB (`d1.20`), app-staging and db-prod 10 GB (`d1.10`) |
-| `snapshots.tf` | daily volume snapshots of the two database volumes, 03:30 Vienna, 7 kept |
-| `firewall.tf`, `portforward.tf` | on the Stage 2 IP only, `managed = true`, source `10.98.0.0/16`: 9082–9091 → app-prod, 9182 → app-staging, 22 and 3000 → ops |
+| `snapshots.tf` | daily volume snapshots of the two database volumes, 03:30 Vienna, 7 kept (set by `scripts/snapshot_policy.sh` through `cmk`) |
+| `firewall.tf`, `portforward.tf` | on the Stage 2 IP only, source `10.98.0.0/16`: 9082–9091 → app-prod, 9182 → app-staging, 22 and 3000 → ops. The firewall is `managed = true`; the forwards are set by `scripts/port_forward.sh` through `cmk` (provider 0.7.0 cannot see project VMs), which also removes forwards that are not wanted |
 | `known_hosts` | SSH host keys of the VMs keyed by VM name (public; `scripts/collect_host_keys.sh` writes it) |
 | `scripts/team_users.sh`, `scripts/collect_host_keys.sh` | from a team laptop: sync team users on running VMs; collect host keys |
 | `backend.tf` | state in S3 `team02-tfstate/stufe2/terraform.tfstate` (lock file), encrypted by OpenTofu (state and plan) |
