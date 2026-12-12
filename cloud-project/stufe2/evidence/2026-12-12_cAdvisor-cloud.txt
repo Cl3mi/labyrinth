@@ -1,0 +1,40 @@
+cAdvisor fix in the cloud, 2026-12-12 (POSTMORTEM action 5)
+
+Deploy before the merge on Clemens' explicit request: stufe2-verify recreated (= stufe2 b333b61 + TEMP ref swap), environment policies 70674295/70674301/70674302 added; Ops run 49006328667 green 17:51:50, Delivery run 49006328660 green 18:06:03 (staging, prod-gate, prod with drain, verify prod); then the policies and the branch were deleted again (18:06).
+
+== cloud confirmation 18:06:30
+-- named container series per cAdvisor (count of container_last_seen):
+   {'env': 'ops', 'instance': '10.1.2.10:8080'} 9
+   {'env': 'prod', 'instance': '10.1.2.20:8080'} 8
+-- game containers on app-prod (memory working set MiB):
+   app-game-1-1 134.1
+   app-game-3-1 153.9
+   app-game-3-1 130.0
+   app-game-4-1 134.5
+-- rule ContainerMetricsMissing loaded and its state:
+   ContainerRestarting inactive ok lastError= 
+   ContainerMetricsMissing inactive ok lastError= 
+-- expression now (empty = no cAdvisor without series):
+   []
+-- active alerts in Alertmanager:
+   none
+-- targets:
+   {'up': 28} 28 targets
+-- cAdvisor version and layer errors (app-prod, ops):
+  team02-app-prod: ghcr.io/google/cadvisor:v0.61.1@sha256:4 healthy 0 
+  team02-ops: ghcr.io/google/cadvisor:v0.61.1@sha256:4 healthy 0 
+
+remote prod --public after the deploy:
+PASS remote-setup 0s
+PASS remote-probe 0s
+PASS remote-smoke 1s
+PASS remote-lobby 0s
+ALL PASSED (20261212T180650Z)
+
+A-01 interim 18:06:41: 523/544 = 0.9614
+  unjoinable 15:50:56..15:51:26 (45 s)
+  unjoinable 16:04:26..16:05:41 (90 s)
+  unjoinable 16:06:11..16:07:26 (90 s)
+  unjoinable 16:07:56..16:09:11 (90 s)
+
+Result: PASS. cAdvisor v0.61.1 healthy on ops and app-prod, no layer errors; Prometheus has named container series (ops 9, app-prod 8, game containers 130-154 MiB); ContainerMetricsMissing loaded, health ok, inactive, its expression empty now (it returned both cAdvisors before this deploy); 28/28 targets up; no active alert. The prod redeploy with drain left no unjoinable interval.

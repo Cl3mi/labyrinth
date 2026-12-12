@@ -205,3 +205,9 @@ active
 resumed at 15:11:40
 
 Result: PASS for the chain up to ntfy: GameInstanceDown active in Alertmanager 81 s after the stop; webhook notifications 1 -> 2 within the next 15 s (<= 96 s after the stop, < 2 min), failed notifications 0. OPEN: phone screenshot of the push (the topic is a secret, not read on the laptop).
+
+Addendum 12.12. ~17:40 UTC: Clemens subscribed to the team's ntfy topic on his phone
+(ntfy app, server ntfy.sh) and confirmed that the GameInstanceDown notifications
+for staging are shown there (the test of 15:10 and the A-01 negative control of
+17:03 both stopped staging game-1). Result for the phone part: PASS (confirmed by
+the subscriber; screenshot to be added to the deck).

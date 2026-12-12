@@ -36,6 +36,7 @@ the load test. No player-facing impact.
 | 16:35 | A throwaway cAdvisor on app-prod to test the fix is refused (no ad-hoc privileged containers on prod). The QEMU boot level (fresh Docker = containerd store) reproduces it instead: new check RED. |
 | 16:55 | cAdvisor v0.61.1 + containerd socket: boot check GREEN; the new image hard-codes `localhost` in its health check again: caught by the stack test on `127.0.0.2`, fixed with an own health check. Commit `e1b66f2`. |
 | 17:25 | Alert `ContainerMetricsMissing` added; on the real prod data it finds both affected cAdvisors. |
+| 18:06 | Fix and alert deployed (pre-merge deploy); container series arrive from ops and app-prod, the alert's expression is empty. |
 
 ## Causes
 
@@ -66,5 +67,5 @@ the load test. No player-facing impact.
 | 2 | Boot level checks that cAdvisor names a game container on a fresh Docker (`tests/boot/deploy_local.sh`) | done |
 | 3 | Compose audit treats `containerd.sock` like `docker.sock` | done |
 | 4 | Alert `ContainerMetricsMissing` (up but no container series for 15 min) + promtool tests + RUNBOOK entry | done |
-| 5 | After the merge deploy: confirm container series for ops and app-prod in Prometheus, alert silent, Grafana panels filled; add the P-01 per-container values | open (team, after merge) |
+| 5 | Deploy and confirm container series for ops and app-prod in Prometheus, alert silent | done 18:06 (pre-merge deploy on request; `evidence/2026-12-12_cAdvisor-cloud.txt`): 9 + 8 named containers, `ContainerMetricsMissing` loaded and inactive. Per-container values of a load test: next P-01 run |
 | 6 | Read every agent's log once after a first deploy to a new kind of host (RUNBOOK §14) | open (team) |

@@ -1158,7 +1158,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** `GameInstanceDown staging …` on the phone < 2 min after the hang;
   resolved message after the recovery.
 - **Negative control:** O-02 local (a TCP probe would have stayed green).
-- **Task:** 17 · **Evidence:** `2026-12-12_O-01.txt` + screenshot · **Result 2026-12-12:** PASS up to ntfy: `GameInstanceDown` after 81 s, webhook sent ≤ 96 s, 0 failed. Phone screenshot: open.
+- **Task:** 17 · **Evidence:** `2026-12-12_O-01.txt` + screenshot · **Result 2026-12-12:** PASS. `GameInstanceDown` after 81 s, webhook sent ≤ 96 s, 0 failed; the push arrives on the phone (confirmed by Clemens in the ntfy app, 12.12.). Screenshot for the deck: open.
 
 ## D-01: rollback to the previous digest
 
@@ -1227,7 +1227,7 @@ an "Amendment" line before a new run instead, as above).
   excluded under the rule in DESIGN §6.
 - **Negative control:** stop the staging game container for 5 min → the staging SLI
   drops by the matching share.
-- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 17:10 UTC:** 0.9367 over 79 min; the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Result:** open (window until 13.12. 20:00).
+- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 18:06 UTC:** 0.9614 over 2 h 16 min (17:10: 0.9367 over 79 min); the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Result:** open (window until 13.12. 20:00).
 
 ## K-01: cost
 
