@@ -81,6 +81,10 @@ unit_prepare_data() {
   "$REPO_ROOT/infra/cloud-init/test_prepare_data.sh"
 }
 
+unit_setup_order() {
+  "$REPO_ROOT/infra/cloud-init/test_setup_order.sh"
+}
+
 unit_team_users() {
   "$REPO_ROOT/infra/scripts/test_team_users.sh"
 }
@@ -165,6 +169,7 @@ level_unit() {
   check tofu unit_tofu
   check plan-guard unit_plan_guard
   check prepare-data unit_prepare_data
+  check setup-order unit_setup_order
   check stage1-snapshot unit_stage1_snapshot
   check cloud-scripts unit_cloud_scripts
   check team-users unit_team_users

@@ -38,7 +38,10 @@ done </etc/team02/host-dirs
 # write_files created the parent directories of deploy's files as root
 chown -R deploy:deploy /home/deploy/labyrinth
 
-# 4. SSH policy from sshd_config.d (checked before the restart)
+# 4. SSH policy from sshd_config.d (checked before the restart). Ubuntu 24.04
+#    starts sshd by socket activation, so /run/sshd exists only after a first
+#    connection, and `sshd -t` fails without it.
+install -d -m 0755 /run/sshd
 sshd -t
 systemctl restart ssh.service
 

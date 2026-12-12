@@ -1,5 +1,5 @@
 {
-  "public_ip": "s2-ip-unset",
+  "public_ip": "172.16.20.22",
   "db_vm_ip": "10.1.2.30",
   "internal_ip": "10.1.2.30",
   "base_port": 9182,

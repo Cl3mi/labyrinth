@@ -5,6 +5,8 @@
 # needs a one-time code from GitHub and is done by hand.
 # Rendered by infra/cloud-init/main.tf. No credentials in here.
 ${common}
+# cloud-init runs the entries as one script: set -e makes a failed setup fail it
 runcmd:
+  - set -e
   - [/usr/local/sbin/team02-setup]
   - [/usr/local/sbin/team02-install-runner, "${runner_version}", "${runner_sha256}"]

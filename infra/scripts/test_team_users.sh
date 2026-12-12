@@ -36,6 +36,8 @@ expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected [$2], actual
 test_envs_dir "$tmp/envs"
 mkdir -p "$tmp/bin" "$tmp/keys" "$tmp/unset-envs"
 cp "$REPO"/deploy/envs/*.json "$tmp/unset-envs/"
+# the placeholder the env files had before the first apply
+sed -i -E 's/"public_ip": "[^"]*"/"public_ip": "s2-ip-unset"/' "$tmp/unset-envs"/*.json
 for u in alice bob; do
   ssh-keygen -q -t ed25519 -N '' -C "test-$u" -f "$tmp/k-$u"
   cp "$tmp/k-$u.pub" "$tmp/keys/$u.pub"

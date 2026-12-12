@@ -89,8 +89,11 @@ expect_refusal() {
   if [ "$rc" -ne 0 ] && grep -q -- "$pattern" "$tmp/r.out"; then ok "refused: $what"; else cat "$tmp/r.out"; bad "refusal: $what (exit $rc)"; fi
 }
 expect_refusal "a tag instead of a digest" "digest must be" run staging latest --dry-run
-expect_refusal "committed public_ip placeholder" "public_ip of staging" \
-  env TMPDIR="$tmp/t" "$HERE/deploy.sh" staging "$digest" --dry-run
+# the placeholder the env files had before the first apply
+mkdir -p "$tmp/unset-envs" && cp "$REPO"/deploy/envs/*.json "$tmp/unset-envs/"
+sed -i -E 's/"public_ip": "[^"]*"/"public_ip": "s2-ip-unset"/' "$tmp/unset-envs"/*.json
+expect_refusal "public_ip placeholder" "public_ip of staging" \
+  env TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/unset-envs" "$HERE/deploy.sh" staging "$digest" --dry-run
 expect_refusal "missing secret" "DB_MONITOR_PASSWORD" env -u DB_MONITOR_PASSWORD TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$tmp/repo/deploy/scripts/deploy.sh" prod "$digest" --dry-run
 expect_refusal "empty secret (undefined GitHub secret)" "DB_APP_PASSWORD" env DB_APP_PASSWORD= TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$tmp/repo/deploy/scripts/deploy.sh" prod "$digest" --dry-run
 expect_refusal "prod without age.pub" "age.pub is not committed" run_without_age prod "$digest" --dry-run
@@ -168,7 +171,7 @@ kh_case "variable empty: the file" "$(cat "$tmp/kh-file")" SSH_KNOWN_HOSTS= DEPL
 kh_case "variable unset: the file" "$(cat "$tmp/kh-file")" -u SSH_KNOWN_HOSTS DEPLOY_KNOWN_HOSTS_FILE="$tmp/kh-file"
 kh_case "variable empty, file without entries" REFUSED SSH_KNOWN_HOSTS= DEPLOY_KNOWN_HOSTS_FILE="$tmp/kh-empty"
 kh_case "variable empty, no file" REFUSED SSH_KNOWN_HOSTS= DEPLOY_KNOWN_HOSTS_FILE="$tmp/none"
-kh_case "the committed infra/known_hosts while it has no entry" REFUSED SSH_KNOWN_HOSTS=
+kh_case "default: the committed infra/known_hosts" "$(cat "$REPO/infra/known_hosts")" SSH_KNOWN_HOSTS=
 # shellcheck disable=SC2016 # the variables expand in the command's shell
 if env DEPLOY_SSH_KEY=k SSH_KNOWN_HOSTS="x ssh-ed25519 A" "$HERE/with_deploy_key.sh" sh -c 'stat -c %a "$DEPLOY_KNOWN_HOSTS" "$DEPLOY_SSH_KEY_FILE"; [ -z "${DEPLOY_SSH_KEY:-}" ] && echo unset' >"$tmp/kh.modes" 2>/dev/null \
    && [ "$(paste -sd' ' "$tmp/kh.modes")" = "600 600 unset" ]; then ok "key and known hosts files 0600, DEPLOY_SSH_KEY unset for the command"
