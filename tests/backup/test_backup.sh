@@ -295,6 +295,7 @@ expect_eq "refusals logged by prune.sh" "$((before - 1))" "$(grep -c ': refused 
 for i in 1 2 3; do
   aws --endpoint-url "$S3_ENDPOINT" s3 cp - "s3://$PLAIN_BUCKET/local/old.dump.age" <<<"v$i" >/dev/null
 done
+sleep 1 # prune.sh compares whole seconds: a version from this second is not older than 0 days
 S3_BUCKET=$PLAIN_BUCKET PRUNE_DAYS=0 "$PRUNE_SH" local | tee "$TMP/prune-plain.out"
 expect_eq "versions left in the unlocked bucket (newest kept)" 1 "$(versions_of "$PLAIN_BUCKET" local/ | wc -w)"
 

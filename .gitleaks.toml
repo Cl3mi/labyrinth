@@ -31,3 +31,11 @@ description = "Made-up token in the log redaction test"
 condition = "AND"
 paths = ['''(^|/)deploy/agents/alloy/test_redaction\.sh$''']
 regexes = ['''^tok-9f8e7d6c5b4a$''']
+
+# The team's age public key for the backups (a recipient, not the identity; the
+# private key never enters the repo).
+[[rules.allowlists]]
+description = "age public key (backup recipient)"
+condition = "AND"
+paths = ['''(^|/)deploy/db/backup/age\.pub$''']
+regexes = ['''^age1[02-9ac-hj-np-z]{58}$''']

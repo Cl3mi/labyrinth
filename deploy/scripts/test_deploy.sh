@@ -11,8 +11,8 @@
 # Without the token activate runs as before (public image).
 # with_deploy_key.sh: host keys from SSH_KNOWN_HOSTS when set and not empty, else
 # from infra/known_hosts, refused when neither has an entry.
-# Prod runs from a copy of the needed repo parts with a test age.pub (the repo
-# has none yet).
+# Prod runs from a copy of the needed repo parts with a test age.pub, the cases
+# without age.pub from a second copy with it removed (the repo has the team's).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,6 +37,9 @@ mkdir -p "$tmp/t" "$tmp/repo/Labyrinth.Server/src/main/resources/db" "$tmp/repo/
 cp -r "$REPO/deploy" "$tmp/repo/deploy"
 cp -r "$REPO/Labyrinth.Server/src/main/resources/db/migration" "$tmp/repo/Labyrinth.Server/src/main/resources/db/"
 cp -r "$REPO/tests/security" "$tmp/repo/tests/"
+cp -r "$tmp/repo" "$tmp/noage"
+rm -f "$tmp/noage/deploy/db/backup/age.pub"
+run_without_age() { TMPDIR=$tmp/t DEPLOY_ENVS_DIR=$tmp/envs "$tmp/noage/deploy/scripts/deploy.sh" "$@"; }
 # the example recipient from the age README (a public key, not a secret)
 AGE_TEST_PUB=age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
 echo "# public key: $AGE_TEST_PUB" >"$tmp/repo/deploy/db/backup/age.pub"
@@ -64,7 +67,7 @@ if in_order "$tmp/prod.out" '^\[db-prod\] copy' 'db-prod.*host_steps.sh activate
   ok "prod: db-prod (activate, agents, db, migration, exporter, backup units) before app-prod (activate, agents, pause, rollout, units, audit), pause removed last"
 else bad "prod step order"; fi
 
-run staging "$digest" --no-drain --dry-run >"$tmp/staging.out" 2>&1 || { cat "$tmp/staging.out"; bad "staging dry run exits 0"; }
+run_without_age staging "$digest" --no-drain --dry-run >"$tmp/staging.out" 2>&1 || { cat "$tmp/staging.out"; bad "staging dry run exits 0"; }
 if in_order "$tmp/staging.out" 'app-staging.*activate node-exporter$' 'app-staging.*agents node-exporter$' 'app-staging.*db staging$' \
      'app-staging.*pause' 'app-staging.*app staging 1 1 1 --no-drain' 'host_audit.sh app-staging' 'autoscaler.pause'; then
   ok "staging: agents (node-exporter only), db, pause, app with --no-drain, audit, pause removed"
@@ -90,7 +93,7 @@ expect_refusal "committed public_ip placeholder" "public_ip of staging" \
   env TMPDIR="$tmp/t" "$HERE/deploy.sh" staging "$digest" --dry-run
 expect_refusal "missing secret" "DB_MONITOR_PASSWORD" env -u DB_MONITOR_PASSWORD TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$tmp/repo/deploy/scripts/deploy.sh" prod "$digest" --dry-run
 expect_refusal "empty secret (undefined GitHub secret)" "DB_APP_PASSWORD" env DB_APP_PASSWORD= TMPDIR="$tmp/t" DEPLOY_ENVS_DIR="$tmp/envs" "$tmp/repo/deploy/scripts/deploy.sh" prod "$digest" --dry-run
-expect_refusal "prod without age.pub" "age.pub is not committed" run prod "$digest" --dry-run
+expect_refusal "prod without age.pub" "age.pub is not committed" run_without_age prod "$digest" --dry-run
 for badpub in "age1short0" "# public key: ${AGE_TEST_PUB}x" "AGE-SECRET-KEY-1" ""; do
   printf '%s\n' "$badpub" >"$tmp/repo/deploy/db/backup/age.pub"
   expect_refusal "prod with age.pub [$badpub]" "no age public key line" run_with_age prod "$digest" --dry-run

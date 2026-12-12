@@ -190,7 +190,7 @@ Who does what when: `PLAN.md` → "Schedule and owners". The order matters:
      `deploy/db/backup/age.pub` the deploy installs no backup units on staging
      (it only warns), so the restore drill has nothing to restore; prod refuses
      to deploy without it. The backup key holder runs
-     `age-keygen -o team02-backup.key`, keeps the whole file in the team's
+     `age-keygen -pq=false -o team02-backup.key` (age ≥ 1.4 otherwise makes a post-quantum key that `backup.sh` and the VMs do not accept), keeps the whole file in the team's
      private channel (above), and commits only its line `# public key: age1…`
      as `deploy/db/backup/age.pub`.
 3. **Task 16, the first apply** (apply operator, below). One person runs tofu at a

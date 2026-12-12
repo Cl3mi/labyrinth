@@ -754,7 +754,7 @@ Otherwise:
 8. The first upload into a new bucket fails once with `503 SlowDown` (known RustFS bug). Tools retry; nothing to do.
 
 #### ⚠ MANUAL M3 – Backup key pair (your laptop, offline)
-1. `age-keygen -o team02-backup.key` (package `age`).
+1. `age-keygen -pq=false -o team02-backup.key` (age ≥ 1.4 otherwise makes a post-quantum key that `backup.sh` and the VMs do not accept) (package `age`).
 2. Keep the **whole file** in the team's own private channel (*rev. 09.12.:* not the shared Proton Drive, which teammates most likely can only download from; e.g. a Proton Drive folder owned by whoever creates the key, shared with the others; at least two teammates must be able to open it; `HANDOVER.md`). It is the only way to read backups. It never goes onto a VM, into GitHub, into the repo or into a chat.
 3. Commit only the line `# public key: age1...` as `deploy/db/backup/age.pub`, **before the first staging deploy**: without it the deploy installs no backup units on staging (a warning only) and prod refuses to deploy.
 

@@ -201,6 +201,11 @@ age() {
 age-keygen() {
   local local_bin
   if local_bin=$(type -P age-keygen); then
+    # age >= 1.4 makes post-quantum keys (age1pq1...) by default; backup.sh and the
+    # VMs' age take only classic X25519 recipients
+    if [ "${1:-}" != -y ] && "$local_bin" --help 2>&1 | grep -q -- '-pq=false'; then
+      set -- -pq=false "$@"
+    fi
     "$local_bin" "$@"
     return
   fi
