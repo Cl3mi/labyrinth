@@ -1,0 +1,12 @@
+F-11: crash of the game JVM on staging, 3 runs
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: docker exec game-1 kill -SEGV 1 (not docker kill: that is a manual stop); probe = WebSocket handshake through Traefik on 172.16.20.22:9182 from the laptop until 101.
+
+Raw output:
+run 1: 15:08:23 routable after 7.005950613 s
+run 2: 15:08:52 routable after 6.296419776 s
+run 3: 15:09:21 routable after 7.172539557 s
+
+Result: PASS. 7.01 s, 6.30 s, 7.17 s; median 7.01 s (< 12 s). RestartCount 3.

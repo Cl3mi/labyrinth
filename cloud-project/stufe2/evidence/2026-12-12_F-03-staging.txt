@@ -1,0 +1,14 @@
+F-03 (staging): idle cold start with the database down
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: autoscaler timer stopped, docker stop labyrinth-postgres, docker stop game-1, then docker start game-1 timed; health polled over SSH, probe from the laptop; postgres and timer started again.
+
+Raw output:
+game-1 health before: healthy
+labyrinth-postgres
+15:12:28 cpus=500000000 healthy after 9.679571028s (<=, polled over ssh), routable after 6.658448964s
+app-game-1-1 Up 10 seconds (healthy)
+labyrinth-postgres Up Less than a second (health: starting)
+
+Result: PASS. healthy <= 9.68 s (< 15 s; polled over SSH, so an upper bound), routable 6.66 s (< 12 s) at cpus 0.5 (NanoCpus 500000000). cpus 0.5 confirmed on staging (laptop idle start was 13.93 s).

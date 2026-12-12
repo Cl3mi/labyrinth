@@ -1,0 +1,18 @@
+S-14: port scan of app-staging from ops
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: on team02-ops: apt-get install nmap (Ubuntu package), nmap -Pn -p- 10.1.2.30, apt-get purge nmap
+
+Raw output:
+== S-14 from team02-ops: nmap -Pn -p- 10.1.2.30, 15:14:24
+Nmap version 7.94SVN ( https://nmap.org )
+Not shown: 65531 filtered tcp ports (no-response)
+22/tcp   open  ssh
+8899/tcp open  ospf-lite
+9100/tcp open  jetdirect
+9182/tcp open  unknown
+Nmap done: 1 IP address (1 host up) scanned in 87.67 seconds
+nmap removed again
+
+Result: PASS. Open from ops: 22, 8899, 9100, 9182 = the ufw table for app-staging; nmap removed again.

@@ -1,0 +1,26 @@
+S-18 (cloud): Object Lock COMPLIANCE on team02-backups
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: get-object-retention; delete-object --version-id, with and without --bypass-governance-retention, on staging/2026-12-12T1507Z.dump.age.
+
+Raw output:
+version b46b156a-8c9c-4a2b-b8b5-4e758f1192f4
+{
+    "Retention": {
+        "Mode": "COMPLIANCE",
+        "RetainUntilDate": "2026-12-26T15:07:15.488Z"
+    }
+}
+== delete --version-id 
+
+An error occurred (AccessDenied) when calling the DeleteObject operation: Object is under COMPLIANCE retention and cannot be deleted until 2026-12-26 15:07:15.488431173 +00:00:00
+exit 255
+== delete --version-id --bypass-governance-retention
+
+An error occurred (AccessDenied) when calling the DeleteObject operation: Object is under COMPLIANCE retention and cannot be deleted until 2026-12-26 15:07:15.488431173 +00:00:00
+exit 255
+== still there:
+staging/2026-12-12T1507Z.dump.age	b46b156a-8c9c-4a2b-b8b5-4e758f1192f4
+
+Result: PASS. COMPLIANCE until 2026-12-26T15:07:15Z; both deletes AccessDenied; the version is still listed.

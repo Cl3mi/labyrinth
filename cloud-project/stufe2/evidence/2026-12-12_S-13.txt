@@ -1,0 +1,15 @@
+S-13: port scan of the Stage 2 IP from the VPN (before prod)
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: nmap -Pn -p- -T4 172.16.20.22
+
+Raw output:
+== S-13 nmap -Pn -p- 172.16.20.22 from the VPN, 15:13:07
+Not shown: 65532 filtered tcp ports (no-response)
+22/tcp   open  ssh
+3000/tcp open  ppp
+9182/tcp open  unknown
+Nmap done: 1 IP address (1 host up) scanned in 66.22 seconds
+
+Result: PASS. Open: 22, 3000, 9182; the other 65532 ports filtered.

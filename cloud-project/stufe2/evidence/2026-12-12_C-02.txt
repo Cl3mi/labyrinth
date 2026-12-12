@@ -1,0 +1,27 @@
+C-02: pipeline to staging, 2026-12-12
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: push to stufe2-verify -> Delivery runs 48988347514 (14:55) and 48988942208 (15:02, https://github.com/Cl3mi/labyrinth/actions/runs/48988942208): build+Trivy+push, deploy-staging (migration, rollout, host audit incl. digest check), verify-staging (remote checks incl. protocol smoke and a full game), prod-gate live=false -> prod jobs skipped. Then from the laptop: tests/check.sh remote staging --public (15:06).
+
+Raw output:
+2026-12-12T15:04:57.2041097Z   DB_OWNER_PASSWORD: ***
+2026-12-12T15:04:57.2042694Z   DB_APP_PASSWORD: ***
+2026-12-12T15:04:57.2045033Z   DB_MONITOR_PASSWORD: ***
+2026-12-12T15:05:21.3571502Z host_audit app-staging
+2026-12-12T15:05:21.5006652Z host_audit app-staging: all checks passed
+2026-12-12T15:05:21.5012517Z deploy staging: done
+2026-12-12T15:05:29.1043542Z PASS remote-setup 0s
+2026-12-12T15:05:29.1731802Z PASS remote-probe 0s
+2026-12-12T15:05:29.4749733Z PASS remote-smoke 0s
+2026-12-12T15:05:35.6833307Z PASS remote-game 6s
+2026-12-12T15:05:35.7610056Z PASS remote-lobby 0s
+2026-12-12T15:05:35.7625877Z ALL PASSED (20261212T150529Z)
+PASS remote-setup 0s
+PASS remote-probe 0s
+PASS remote-smoke 1s
+PASS remote-game 13s
+PASS remote-lobby 0s
+ALL PASSED (20261212T150611Z)
+
+Result: PASS. Both runs green end to end; prod skipped as designed. The first run (48987558651, 14:48) failed at the GHCR push with 'error from registry: denied' (first push of the package); not reproduced in the next two runs.

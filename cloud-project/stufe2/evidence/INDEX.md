@@ -943,7 +943,7 @@ an "Amendment" line before a new run instead, as above).
   red run (as C-01); a staging deploy that fails (e.g. a digest the registry does
   not have, D-03 local amendment) stops the run before any prod job.
 - **Task:** 17 · **Evidence:** `<date>_C-02.txt` (run URL, digest, job list)
-- **Result:** open.
+- **Result 2026-12-12:** PASS (2 runs, stufe2-verify, R42): build, deploy-staging, verify-staging green; prod skipped (`live` false); `remote staging --public` all passed. First run failed once at the GHCR push (`denied`), not reproduced.
 
 ## D-03 (staging): every game container on the deployed digest
 
@@ -953,7 +953,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** audit PASS in the C-02 run.
 - **Negative control:** stop game-1 on app-staging, leave it on an older digest,
   run `host_audit.sh app-staging` → found.
-- **Task:** 17 · **Evidence:** `<date>_D-03-staging.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_D-03-staging.txt` · **Result 2026-12-12:** PASS (staging): host audit checks every game container's digest; game-1 on the deployed digest.
 
 ## S-03: per-IP limit with real source addresses
 
@@ -975,7 +975,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** as locally (S-01, S-02): ≤ 5 of 200 accepted; container stays up and
   answers a smoke afterwards.
 - **Negative control:** – (the local runs had the limit-off control).
-- **Task:** 17 · **Evidence:** `<date>_S-11.txt`, `<date>_S-12.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_S-11.txt, 2026-12-12_S-12.txt` · **Result 2026-12-12:** PASS. Flood: 5 accepted, 195 refused (429). Malformed: expected reactions, normal client served afterwards, container up.
 
 ## S-13: port scan of the Stage 2 IP from the VPN
 
@@ -984,7 +984,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** open only 22, 3000 and 9182 before prod exists; 22, 3000, 9082–9091,
   9182 after Task 18.
 - **Negative control:** – (any extra open port is the finding).
-- **Task:** 17, 18 · **Evidence:** `<date>_S-13.txt` · **Result:** open.
+- **Task:** 17, 18 · **Evidence:** `2026-12-12_S-13.txt` · **Result 2026-12-12:** PASS (before prod): only 22, 3000, 9182 open. Re-run after Task 18: open.
 
 ## S-14: port scan from inside (ops → each VM)
 
@@ -997,7 +997,7 @@ an "Amendment" line before a new run instead, as above).
 - **Negative control:** a temporary listener on app-staging
   (`python3 -m http.server 9999`) plus a temporary `ufw allow from 10.1.2.10 to
   any port 9999 proto tcp` → found open; both removed right after (CHANGELOG).
-- **Task:** 17, 18 · **Evidence:** `<date>_S-14.txt` · **Result:** open.
+- **Task:** 17, 18 · **Evidence:** `2026-12-12_S-14.txt` · **Result 2026-12-12:** PASS (app-staging): 22, 8899, 9100, 9182 from ops. app-prod/db-prod after Task 18: open.
 
 ## S-15: Trivy on the deployed digest
 
@@ -1006,7 +1006,7 @@ an "Amendment" line before a new run instead, as above).
   (`tests/lib/tools.sh` provides trivy).
 - **Pass:** 0 CRITICAL; HIGH listed.
 - **Negative control:** – (the CI gate already fails on CRITICAL).
-- **Task:** 17 · **Evidence:** `<date>_S-15.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_S-15.txt` · **Result 2026-12-12:** PASS. 0 CRITICAL; 3 HIGH (glibc in the base image, fix available) noted as open point.
 
 ## S-16: database reachable only from app-prod
 
@@ -1026,7 +1026,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** both version deletes AccessDenied; the plain delete only adds a delete
   marker, the version is still listed.
 - **Negative control:** the local governance bucket run (entry S-18 above).
-- **Task:** 17 · **Evidence:** `<date>_S-18-cloud.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_S-18-cloud.txt` · **Result 2026-12-12:** PASS. COMPLIANCE until 26.12.; delete by version ID refused with and without the bypass header.
 
 ## S-20: firewall and port forwarding rules via the API
 
@@ -1093,7 +1093,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** fingerprints of `game` and `player_result` equal; R-03 < 30 min.
 - **Negative control:** the corrupted-object run of R-02 local.
 - **Task:** 17 (teammate reproduction: Task 19 Step 7) · **Evidence:**
-  `<date>_R-02-staging.txt`, `<date>_R-03.txt` · **Result:** open.
+  `<date>_R-02-staging.txt`, `<date>_R-03.txt` · **Result 2026-12-12:** PASS. R-02: dump decrypted on the laptop, `game` and `player_result` data present, `game_snapshot` data absent. R-03: fingerprints equal before and after, drop → verified 15 s.
 
 ## R-04: snapshot policies
 
@@ -1131,7 +1131,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** healthy < 15 s and routable < 12 s. Otherwise the CPU limit goes to 1.0
   (laptop idle start was 13.93 s).
 - **Negative control:** – (F-03 local had `SPRING_FLYWAY_ENABLED=true`).
-- **Task:** 17 · **Evidence:** `<date>_F-03-staging.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_F-03-staging.txt` · **Result 2026-12-12:** PASS. healthy ≤ 9.68 s, routable 6.66 s at cpus 0.5.
 
 ## F-11: kill test on staging
 
@@ -1143,7 +1143,7 @@ an "Amendment" line before a new run instead, as above).
   shorter than `GameInstanceDown`'s `for: 1m`, so by design it does not page.
 - **Pass:** (a) routable < 12 s in each run (median of 3 reported); (b) as O-01.
 - **Negative control:** F-01 local (`restart: "no"`).
-- **Task:** 17 (teammate reproduction: Task 19 Step 7) · **Evidence:** `<date>_F-11.txt` · **Result:** open.
+- **Task:** 17 (teammate reproduction: Task 19 Step 7) · **Evidence:** `2026-12-12_F-11.txt` · **Result 2026-12-12:** PASS. 7.01 / 6.30 / 7.17 s, median 7.01 s (< 12 s). Teammate reproduction: open.
 
 ## O-01 (phone, staging): alert on a phone
 
@@ -1154,7 +1154,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** `GameInstanceDown staging …` on the phone < 2 min after the hang;
   resolved message after the recovery.
 - **Negative control:** O-02 local (a TCP probe would have stayed green).
-- **Task:** 17 · **Evidence:** `<date>_O-01-phone.txt` + screenshot · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_O-01.txt` + screenshot · **Result 2026-12-12:** PASS up to ntfy: `GameInstanceDown` after 81 s, webhook sent ≤ 96 s, 0 failed. Phone screenshot: open.
 
 ## D-01: rollback to the previous digest
 

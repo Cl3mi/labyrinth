@@ -1,0 +1,39 @@
+S-12: malformed input on staging
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: k6 malformed.js TARGET=172.16.20.22 PORT=9182
+
+Raw output:
+== S-11 flood 15:12:41
+k6: image grafana/k6:1.4.2@sha256:3656673de3f30424e8ebcfa46acd9558d83b6a43612d0f668ffeac953950c6c7
+    flood_accepted
+    ✓ 'count>=1' count=5
+    ✓ 'count<=5' count=5
+    CUSTOM
+    flood_accepted........: 5     0.490211/s
+    flood_refused.........: 195   19.118243/s
+    flood_refused_429.....: 195   19.118243/s
+    EXECUTION
+    iteration_duration....: avg=474.21ms min=110.58ms med=241.48ms max=10.19s  p(90)=282.69ms p(95)=284.91ms
+    iterations............: 200   19.608455/s
+    vus...................: 5     min=5       max=5  
+    vus_max...............: 200   min=200     max=200
+    NETWORK
+    data_received.........: 31 kB 3.0 kB/s
+    data_sent.............: 38 kB 3.7 kB/s
+    WEBSOCKET
+    ws_connecting.........: avg=224.02ms min=110.27ms med=238.93ms max=294.3ms p(90)=282.19ms p(95)=282.93ms
+    ws_msgs_received......: 5     0.490211/s
+    ws_session_duration...: avg=474.1ms  min=110.44ms med=241.4ms  max=10.19s  p(90)=282.56ms p(95)=284.86ms
+    ws_sessions...........: 200   19.608455/s
+== S-12 malformed 15:12:52
+time="2026-12-12T15:12:53Z" level=info msg="malformed case=invalid_json outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=532" source=console
+time="2026-12-12T15:12:54Z" level=info msg="malformed case=unknown_type outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=531" source=console
+time="2026-12-12T15:12:55Z" level=info msg="malformed case=missing_type outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=530" source=console
+time="2026-12-12T15:12:56Z" level=info msg="malformed case=oversized_1mb outcome=closed_1009 server_closed=true(1009) after_ms=168 error=websocket: close 1009 (message too big): The decoded text message was too big for the output buffer and the endpoint does not support partial messages" source=console
+time="2026-12-12T15:12:57Z" level=info msg="malformed case=invalid_json_early outcome=ACTION_ERROR errorCode=GENERAL server_closed=false after_ms=532" source=console
+time="2026-12-12T15:12:58Z" level=info msg="malformed case=normal_client_afterwards outcome=served" source=console
+    ✓ 'rate==1' rate=100.00%
+
+Result: PASS. invalid_json, unknown_type, missing_type, invalid_json_early -> ACTION_ERROR without a close; oversized_1mb -> close 1009; a normal client is served afterwards; container up.

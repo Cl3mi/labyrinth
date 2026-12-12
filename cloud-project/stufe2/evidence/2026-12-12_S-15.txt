@@ -1,0 +1,35 @@
+S-15: Trivy on the deployed digest
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: tests/lib/tools.sh trivy (aquasec/trivy:0.76.1 pinned) image --scanners vuln --severity CRITICAL,HIGH <digest>
+
+Raw output:
+== S-15 trivy image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5, 15:16:17
+│ app/lib/tomcat-embed-el-10.1.62.jar                                              │  jar   │        0        │
+├──────────────────────────────────────────────────────────────────────────────────┼────────┼─────────────────┤
+│ app/lib/tomcat-embed-websocket-10.1.62.jar                                       │  jar   │        0        │
+└──────────────────────────────────────────────────────────────────────────────────┴────────┴─────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5 (ubuntu 24.04)
+=====================================================================================================================
+Total: 3 (HIGH: 3, CRITICAL: 0)
+┌──────────┬─────────────────┬──────────┬────────┬───────────────────┬──────────────────┬─────────────────────────────────────────────────────────┐
+│ Library  │  Vulnerability  │ Severity │ Status │ Installed Version │  Fixed Version   │                          Title                          │
+├──────────┼─────────────────┼──────────┼────────┼───────────────────┼──────────────────┼─────────────────────────────────────────────────────────┤
+│ libc-bin │ CVE-2026-136270 │ HIGH     │ fixed  │ 2.39-0ubuntu8.12  │ 2.39-0ubuntu8.13 │ glibc: Privilege escalation in AT_SECURE programs using │
+│          │                 │          │        │                   │                  │ OUTPUT_CHARSET environment variable                     │
+│          │                 │          │        │                   │                  │ https://avd.aquasec.com/nvd/cve-2026-136270             │
+├──────────┤                 │          │        │                   │                  │                                                         │
+│ libc6    │                 │          │        │                   │                  │                                                         │
+│          │                 │          │        │                   │                  │                                                         │
+│          │                 │          │        │                   │                  │                                                         │
+├──────────┤                 │          │        │                   │                  │                                                         │
+│ locales  │                 │          │        │                   │                  │                                                         │
+│          │                 │          │        │                   │                  │                                                         │
+│          │                 │          │        │                   │                  │                                                         │
+└──────────┴─────────────────┴──────────┴────────┴───────────────────┴──────────────────┴─────────────────────────────────────────────────────────┘
+
+Result: PASS. CRITICAL 0. Noted: HIGH 3 (glibc CVE-2026-136270 in libc-bin, libc6, locales of the Ubuntu 24.04 base, fixed in 2.39-0ubuntu8.13): a rebuild on the updated base image fixes it (open point).
