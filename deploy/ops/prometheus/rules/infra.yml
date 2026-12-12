@@ -62,6 +62,19 @@ groups:
         annotations:
           summary: 'ContainerRestarting {{ $labels.env }} {{ $labels.instance }}'
 
+      # cAdvisor answers but names no container: every container panel is empty and
+      # ContainerRestarting cannot fire (12.12.: cAdvisor v0.53 on Docker's
+      # containerd image store). A cAdvisor that does not answer is TargetDown.
+      - alert: ContainerMetricsMissing
+        expr: |
+          count by (env, instance) (up{job="cadvisor"} == 1)
+            unless on (env, instance)
+          count by (env, instance) (container_last_seen{job="cadvisor"})
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: 'ContainerMetricsMissing {{ $labels.env }} {{ $labels.instance }}'
+
       # labyrinth_instance_healthy is 0 for a stopped container as well; only a
       # running one that fails its healthcheck counts.
       - alert: ContainerUnhealthy

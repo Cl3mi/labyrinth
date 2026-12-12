@@ -111,6 +111,35 @@ tests:
     alert_rule_test:
       - {eval_time: 15m, alertname: ContainerRestarting, exp_alerts: []}
 
+  # --- ContainerMetricsMissing ------------------------------------------------------
+  # cAdvisor answered (up 1) but delivered no named container series: 12.12., a
+  # Docker with the containerd image store left every container panel empty and
+  # ContainerRestarting blind while the target looked healthy.
+  - name: ContainerMetricsMissing fires after 15m of an up cAdvisor without container series
+    interval: 1m
+    input_series:
+      - {series: 'up{env="prod",instance="10.1.2.20:8080",job="cadvisor"}', values: '1x30'}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: ContainerMetricsMissing, exp_alerts: []}
+      - eval_time: 20m
+        alertname: ContainerMetricsMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, env: prod, instance: "10.1.2.20:8080"}
+            exp_annotations: {summary: "ContainerMetricsMissing prod 10.1.2.20:8080"}
+  - name: ContainerMetricsMissing silent while container series arrive
+    interval: 1m
+    input_series:
+      - {series: 'up{env="prod",instance="10.1.2.20:8080",job="cadvisor"}', values: '1x30'}
+      - {series: 'container_last_seen{env="prod",instance="10.1.2.20:8080",job="cadvisor",name="app-game-1-1"}', values: '1x30'}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ContainerMetricsMissing, exp_alerts: []}
+  - name: ContainerMetricsMissing silent when cAdvisor is down (TargetDown covers that)
+    interval: 1m
+    input_series:
+      - {series: 'up{env="prod",instance="10.1.2.20:8080",job="cadvisor"}', values: '0x30'}
+    alert_rule_test:
+      - {eval_time: 20m, alertname: ContainerMetricsMissing, exp_alerts: []}
+
   # --- ContainerUnhealthy -----------------------------------------------------------
   - name: ContainerUnhealthy fires after 2m unhealthy while running
     interval: 1m

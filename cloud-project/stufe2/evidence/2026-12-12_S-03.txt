@@ -1,0 +1,22 @@
+S-03: per-IP limit with real source addresses, 2026-12-12
+
+Env: staging (Traefik on app-staging, host network, limit 5 connections per source IP and router), stufe2 e1b66f2.
+Commands: laptop (VPN): k6 flood.js TARGET=172.16.20.22 PORT=9182 OTHER_PORT=none CONNECTIONS=6 HOLD=60; while held: on app-staging ss -tn state established sport :9182 (peer addresses, redacted); from ops (10.1.2.10) a WebSocket handshake to 10.1.2.30:9182; one more handshake from the laptop.
+
+Raw output (VPN address redacted):
+== S-03 16:39:55
+-- peers of established :9182 connections on app-staging (Traefik, host network):
+      5 [::ffff:<laptop VPN address 10.98.x.y>]
+-- second source (ops 10.1.2.10) handshake to 10.1.2.30:9182 while the laptop holds its 5:
+101
+-- one more from the laptop meanwhile:
+429
+-- k6 (laptop):
+    flood_accepted
+    ✓ 'count>=1' count=5
+    ✓ 'count<=5' count=5
+    flood_accepted........: 5      0.083226/s
+    flood_refused.........: 1      0.016645/s
+    flood_refused_429.....: 1      0.016645/s
+
+Result: PASS with deviation. The laptop's connections reach Traefik with the laptop's own VPN address (no NAT masking by the virtual router), so every client has its own counter: while the laptop holds its 5 (6th refused 429, and one more 429), a second source is admitted (101). Deviation from the registered check: the second source is ops over the internal network, not a second laptop through the public port forward, and the real game client was not used (a full game through the public port runs in every remote check, C-02).

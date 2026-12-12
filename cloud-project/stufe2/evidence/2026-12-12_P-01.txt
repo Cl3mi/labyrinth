@@ -27,3 +27,15 @@ Mem:            3915        2102         141           2        1937        1813
 == end 16:09:15
 
 Result: PASS. p95 move response 54 / 48 / 47 ms, median of the three 48 ms (< 200 ms); median 31-32 ms; max 514 ms (run 1). ~87 turns/s per run, 40 players each. OPEN: Grafana screenshots (CPU/RAM per container) during a run, second laptop.
+
+== Addendum (17:00): resources during the load window, from Prometheus
+== P-01 resources during the load window 16:03-16:09 UTC (max over the window, from Prometheus)
+-- CPU per game container (cores, max of 1m rate; limit 0.5):
+-- memory per game container (MiB, max working set):
+-- app-prod host CPU busy (share of 2 cores, max of 1m rate):
+   10.1.2.20:9100 0.717
+-- app-prod host memory available (MiB, min):
+   10.1.2.20:9100 1805.707
+-- db-prod CPU busy (max):
+   10.1.2.21:9100 0.459
+Per-container CPU/RAM is missing: cAdvisor delivered no container series in the cloud (POSTMORTEM.md); host values: app-prod CPU busy max 71.7 % of 2 cores, memory available min 1806 MiB of 3915; db-prod CPU busy max 45.9 %. Neither host saturated. Per-container values after the merge deploy (POSTMORTEM action 5).

@@ -48,9 +48,10 @@ Unter 10 parallelen Spielen mit 40 Spielern antwortet der Server im p95 in 48 ms
 (P-01, Ziel < 200 ms); ein abgestürzter Spielserver ist nach 7 s wieder erreichbar
 (F-11), ein Restore aus der verschlüsselten, unlöschbaren Sicherung dauert 15 s
 (R-03). Spielernamen werden weder gespeichert noch in Loki abgelegt (G-01, G-02).
-Offen sind vor allem: der Zwei-Laptop-Test des IP-Limits (S-03), der Rollback-Drill
-(D-01, erst nach dem Merge möglich), die Verfügbarkeitsmessung bis 13.12. 20:00
-(A-01) und der Game Day.
+Offen sind vor allem: der Rollback-Drill (D-01, erst nach dem Merge möglich), die
+erste nächtliche Prod-Sicherung (R-05) und die Verfügbarkeitsmessung bis 13.12.
+20:00 (A-01), der Game Day sowie das Ausrollen einer am 12.12. gefundenen
+Monitoring-Korrektur (Container-Metriken, `POSTMORTEM.md`).
 
 ### Ziele und Nachweise
 
@@ -61,15 +62,15 @@ zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 |---|---|---|---|---|
 | 2 Performance | Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container | ST-00, P-00, F-09 (lokal) · P-01 (Prod) · F-03 (Staging) | erreicht | Zug-Antwort p95 54 / 48 / 47 ms, Median 48 ms bei 10 Spielen × 4 Spielern (P-01); Kaltstart routbar 6,66 s bei 0,5 CPU (F-03). Stresstest P-04 gestrichen (Cut-Liste) |
 | 4 Wiederherstellbarkeit | eigene DB-VM mit Datenvolume (fail-closed), nächtliche age-verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop | F-01, F-02, F-06, F-08, F-10, F-12, R-08 (lokal) · R-02, R-03, S-18, F-11, I-03 (Staging) · R-04 (Cloud) · R-05 (offen) | teilweise | Restore-Drill: Tabelle gelöscht → wiederhergestellt in 15 s, Fingerprints gleich (R-03); Absturz → routbar Median 7,01 s (F-11); VM ersetzt, Daten erhalten (I-03, 1:32 min); Löschen gesperrter Backups abgewiesen (S-18). Offen: erste nächtliche Prod-Sicherung (R-05, 13.12.) |
-| 5 Sicherheit | nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks | S-01, S-02, S-19, F-05, F-07 (lokal) · S-11..S-16, S-20, S-21, S-22 (Cloud/GitHub) · S-03 (offen) | teilweise | 5 von 200 Verbindungen einer IP angenommen, 195 × 429 (S-11); öffentlich nur 22, 3000, 9082–9091, 9182 (S-13); DB nur von app-prod erreichbar (S-16); 0 CRITICAL im Image (S-15); keine Secrets in Historie und State (S-21). Offen: Zwei-Laptop-Test (S-03) |
+| 5 Sicherheit | nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks | S-01, S-02, S-19, F-05, F-07 (lokal) · S-03, S-11..S-16, S-20, S-21, S-22 (Cloud/GitHub) | erreicht | 5 von 200 Verbindungen einer IP angenommen, 195 × 429 (S-11); Quelladressen kommen unmaskiert an, eine zweite Quelle wird zugelassen, während die erste ihr Limit ausschöpft (S-03, mit zweiter Quelle aus dem internen Netz statt zweitem Laptop); öffentlich nur 22, 3000, 9082–9091, 9182 (S-13); DB nur von app-prod erreichbar (S-16); 0 CRITICAL im Image (S-15); keine Secrets in Historie und State (S-21) |
 | 6 Datenschutz | keine Spielernamen gespeichert (V3), Bereinigung nach 24 h/90 Tagen, Dumps ohne Snapshot-Zeilen, Maskierung in Logs, Verzeichnis `DATENSCHUTZ.md` | R-07, R-08, G-01, E2E-01 (lokal) · G-01, G-02 (Prod) · R-02 (Staging) | erreicht | 0 Treffer für Testnamen und VPN-Adressen in Loki nach einem Prod-Spiel (G-01); keine Spalte `username` (G-02); Dump enthält keine Snapshot-Zeilen (R-02) |
 | 7 Kontrollierte Auslieferung | GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit `live: true`; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest | C-01, C-02, C-03, D-03, S-22 · D-01 (offen) | teilweise | Pipeline grün bis Prod (C-03); Merge erfordert 1 Review und grüne Checks (S-22). Offen: Rollback-Drill (D-01) nach dem Merge |
 | 8 IaC | OpenTofu für Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies; cloud-init; State verschlüsselt in S3; Plan-Guard | I-01, I-02, I-03, I-04, I-05, S-20, B-01..B-05 | erreicht | Nach jedem Apply `tofu plan` ohne Änderungen (I-02); Stufe 1 unverändert (I-05); Regeln per API = Soll (S-20) |
-| 9 Observability | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe auf das Spiel | O-01/O-02, F-04 (lokal) · O-01 (Staging) | teilweise | hängender Spielserver → Alarm aktiv nach 81 s, an ntfy versandt ≤ 96 s, 0 Fehlschläge (O-01); 28 von 28 Scrape-Zielen erreichbar. Offen: Screenshot der Push-Nachricht |
+| 9 Observability | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe auf das Spiel | O-01/O-02, F-04 (lokal) · O-01 (Staging) · A-01-Negativkontrolle | teilweise | hängender Spielserver → Alarm aktiv nach 81 s, an ntfy versandt ≤ 96 s, 0 Fehlschläge (O-01); Verfügbarkeits-SLI sieht einen 5-min-Ausfall korrekt (0,75 statt erwartet 0,748). Lücke gefunden: cAdvisor lieferte in der Cloud keine Container-Metriken (POSTMORTEM.md) → behoben und mit neuem Alarm abgesichert, Rollout mit dem Merge. Offen: Screenshot der Push-Nachricht |
 | 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG, Architekturbild | D-02 (offen) | teilweise | RUNBOOK-Schritte im Staging-Nachweis selbst benutzt (Kapitel 4); unabhängige Nachprüfung durch ein Teammitglied offen (D-02) |
 | 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB), Kosten je Ressource | M-00, M-01, B-04 · K-01 | teilweise | Stufe 1 gemessen 59,06 €/Monat; Stufe 2 geschätzt ~150 €/Monat (K-01), Messung nach Abrechnung der Plattform offen |
 | Container | Multi-Stage-Image, nicht root, read-only, Deploy nach Digest | ST-00, D-03 (lokal, Staging) | erreicht | alle Spielcontainer auf dem deployten Digest, geprüft im Host-Audit (D-03) |
-| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01 (läuft), GD-01/PM-01 (offen) | teilweise | Go-live 12.12. 15:50 UTC; Verfügbarkeit bis 13.12. 20:00: TODO (**Messfenster ca. 1 Tag**) |
+| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01 (läuft), PM-01 · GD-01 (offen) | teilweise | Go-live 12.12. 15:50 UTC; Zwischenstand 93,7 % nach 79 min (Lücken: 45 s beim Go-live und 3 × 90 s während des Lasttests, als alle 10 Instanzen belegt waren); Endwert bis 13.12. 20:00: TODO (**Messfenster ca. 1 Tag**, erwartet ≈ 99,7 %); Postmortem zur cAdvisor-Lücke (PM-01) |
 
 **Anti-Ziel Stufe 1 unberührt:** RC-01 (der Stufe-1-Autoscaler kann Stufe-2-Einträge
 nicht übernehmen), I-05 (Snapshot vor und nach jedem Apply vom 12.12.
@@ -172,6 +173,8 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 | S-13, S-14, S-20 | Portscans, Regeln per API | nur Soll-Ports | bestanden |
 | G-01, G-02 | Prod-Spiel „Alice“/„Bob“, Loki-Suche; Tabellenschema | 0 Treffer; keine Namensspalte | bestanden |
 | S-21, S-22 | Secrets in Historie/State; Branch-Regeln | keine; Review + Checks erzwungen | bestanden (S-22 im zweiten Anlauf) |
+| S-03 | 6 Verbindungen von einer Quelle, gleichzeitig eine zweite Quelle | 6. abgewiesen, zweite Quelle zugelassen | bestanden (zweite Quelle intern statt zweiter Laptop) |
+| A-01 Negativkontrolle | Staging-Spiel 302 s gestoppt | SLI sinkt entsprechend | bestanden, 0,75 (erwartet 0,748) |
 
 **Fehlschläge und was daraus wurde**
 - **Erster Apply (I-01):** zwei Fehler des CloudStack-Providers mit
@@ -193,23 +196,32 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
   abgesichert.
 - **S-22 (09.12.):** der Regelsatz galt für keinen Branch, Pflicht-Checks waren
   nicht erzwungen → korrigiert, Wiederholung am 12.12. bestanden.
+- **Container-Metriken (P-01):** Prometheus hatte keine einzige Container-Reihe,
+  obwohl cAdvisor als erreichbar galt: Docker 29 legt auf frisch installierten
+  VMs Images im containerd-Store ab, den cAdvisor v0.53 nicht lesen kann; auf den
+  aktualisierten Laptops nie sichtbar. Im QEMU-Boot-Test reproduziert, mit
+  cAdvisor v0.61.1 behoben, neuer Alarm `ContainerMetricsMissing`; Postmortem in
+  `POSTMORTEM.md`.
 
 ## 5. Offene Punkte und Reflexion
 
 **Offene Nachweise (Stand 12.12.)**
-- S-03: Zwei-Laptop-Test des IP-Limits mit dem echten Client (braucht zwei
-  Teammitglieder gleichzeitig im VPN).
+- cAdvisor-Korrektur (POSTMORTEM Aktion 5): kommt mit dem Merge-Deploy in die
+  Cloud; danach Container-Reihen und den neuen Alarm prüfen.
+- F-21 (Cut-Liste): Neustart von app-prod über die API, einmal; in dieser Sitzung
+  nicht ausgeführt (Neustart auf Prod nur durch ein Teammitglied).
+- S-03 ergänzend mit einem zweiten Laptop und dem echten Client.
 - D-01: Rollback-Drill über „Run workflow“ mit einem früheren Digest; GitHub
   erlaubt manuelle Läufe nur für Workflows auf dem Default-Branch, also erst nach
   dem Merge von PR #76 (der Default-Branch ist dafür seit 12.12. `cloud-project`).
 - R-05: erste nächtliche Prod-Sicherung am 13.12. morgens; A-01:
   Verfügbarkeit von Go-live bis 13.12. 20:00 (Fenster ca. 1 Tag statt 7).
 - O-01: Screenshot der Push-Nachricht auf dem Handy; P-01: Grafana-Screenshots
-  und ein zweiter Laptop.
+  und ein zweiter Laptop; GD-01: die Angriffs-Stunde des Teams auf Prod.
 - K-01: Kosten von Stufe 2 messen, sobald die Plattform die Tage ab 11.12.
   abgerechnet hat (bis dahin geschätzt).
 - D-02: ein Teammitglied führt „VM ersetzen“ und „DB-Passwort rotieren“ nur mit
-  dem RUNBOOK durch; GD-01/PM-01: Game Day mit Postmortem.
+  dem RUNBOOK durch.
 - Gestrichen (Cut-Liste): P-04 Stresstest, R-06 Restore aus Volume-Snapshot,
   Neustart-Test F-21..23 mit drei Läufen.
 - Hinweis S-15: 3 Schwachstellen „HIGH“ in glibc des Ubuntu-Basisimages, für die

@@ -1,0 +1,28 @@
+A-01: availability, negative control and interim value, 2026-12-12
+
+SLI: labyrinth:joinable:bool{env} (1 when at least one running instance answers the WebSocket probe and is joinable in the lobby), evaluated every 15 s.
+
+Negative control (registered): staging game-1 stopped 17:03:48 -> started 17:08:50 (302 s), autoscaler timer stopped meanwhile.
+== A-01 negative control on staging
+game-1 stopped at 17:03:48
+active
+game-1 started again at 17:08:50 (302 s down)
+-- staging SLI over the 20 min ending at the restart (17:08:50); expected ~ 0.7483:
+   {'env': 'staging'} 0.75
+-- staging SLI over the 20 min before the stop (control):
+   {'env': 'staging'} 1.0
+-- A-01 interim: prod SLI from go-live 15:50:56 to 17:10:02 (79 min):
+   {'env': 'prod'} 0.93671
+-- samples in that window:
+   {'env': 'prod'} 316.0
+
+Prod unjoinable intervals since go-live (query_range, step 15 s):
+first sample 15:50:56 samples 318
+  unjoinable 15:50:56 .. 15:51:26  (45 s)
+  unjoinable 16:04:26 .. 16:05:41  (90 s)
+  unjoinable 16:06:11 .. 16:07:26  (90 s)
+  unjoinable 16:07:56 .. 16:09:11  (90 s)
+
+Interpretation: 45 s at go-live (first evaluations after the prod deploy) and 3 x 90 s = exactly the three P-01 load-test runs, when all 10 instances were occupied by test games with the autoscaler paused (the designed capacity limit, MAX_INSTANCES 10). Self-inflicted, so counted (DESIGN §6 excludes only platform outages).
+
+Result (negative control): PASS, staging 0.75 over the 20 min ending at the restart, expected 1 - 302/1200 = 0.748; 1.0 in the 20 min before. Result (A-01): OPEN until 13.12. 20:00. Interim 17:10 UTC: 0.9367 over 79 min; the 315 s of gaps are ~0.3 % of the ~28 h window, so without further gaps the final value would be ~0.997 (target >= 0.995).

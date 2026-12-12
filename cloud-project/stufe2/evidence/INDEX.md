@@ -969,7 +969,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** A gets at most 5 accepted, the 6th refused; B's smoke passes.
 - **Negative control:** if B is refused too, both share one counter (source
   addresses masked by NAT): the check has found a fault; fix and repeat.
-- **Task:** 17 · **Evidence:** `<date>_S-03.txt` (source IPs redacted) · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_S-03.txt` (source IPs redacted) · **Result 2026-12-12:** PASS with deviation. Connections arrive with the laptop's own VPN address (no NAT masking); a second source (ops, internal path) gets 101 while the laptop's 6th gets 429. Deviation: no second laptop through the public forward, no real client.
 
 ## S-11 / S-12: flood and malformed input on staging
 
@@ -1214,7 +1214,7 @@ an "Amendment" line before a new run instead, as above).
 - **Goal:** 4
 - **Check:** `cmk reboot virtualmachine id=<app-prod>`, 3 runs.
 - **Pass:** instances back in the lobby < 60 s each run.
-- **Task:** 19 · **Evidence:** `<date>_F-21.txt` · **Result:** open (cut list: 1 run).
+- **Task:** 19 · **Evidence:** `<date>_F-21.txt` · **Result:** open (cut list: 1 run). 12.12.: not run; the reboot of app-prod through the API was refused by the session's permission rules (destructive on prod) — a team member runs `cmk reboot virtualmachine id=<app-prod>` and times it.
 
 ## A-01: player-visible availability
 
@@ -1227,7 +1227,7 @@ an "Amendment" line before a new run instead, as above).
   excluded under the rule in DESIGN §6.
 - **Negative control:** stop the staging game container for 5 min → the staging SLI
   drops by the matching share.
-- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Result:** open (window until 13.12. 20:00).
+- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 17:10 UTC:** 0.9367 over 79 min; the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Result:** open (window until 13.12. 20:00).
 
 ## K-01: cost
 
@@ -1245,7 +1245,7 @@ an "Amendment" line before a new run instead, as above).
   the shared lobby); blameless `POSTMORTEM.md` for the most significant finding.
 - **Pass:** the document exists with timeline, SLI impact, causes and tracked
   actions.
-- **Task:** 19 · **Evidence:** `<date>_GD-01.txt`, `../POSTMORTEM.md` · **Result:** open.
+- **Task:** 19 · **Evidence:** `<date>_GD-01.txt`, `../POSTMORTEM.md` · **Result 2026-12-12:** PM-01 done (`../POSTMORTEM.md`: cAdvisor without container series in the cloud; timeline, impact, causes, 6 actions, 4 done). GD-01 (the team's attack hour on prod): open.
 
 ## D-02: a teammate follows the RUNBOOK
 
