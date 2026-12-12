@@ -1071,7 +1071,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** fingerprints equal, Docker started only after the volume was mounted,
   time recorded.
 - **Negative control:** F-10 (VM without data volume does not start Docker).
-- **Task:** 17 · **Evidence:** `<date>_I-03.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_I-03.txt` · **Result 2026-12-12:** PASS. Replacement (not update), data volume re-attached with marker, pre-drill fingerprints equal, 1 min 32 s to VM with data, 5 min 32 s to staging serving via the pipeline.
 
 ## I-04: prod plan only creates
 
