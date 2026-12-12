@@ -100,7 +100,7 @@ services:
     logging: *logging
 
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.17.1@sha256:38606faa38c54787525fb0ff2fd6b41b4cfb75d455c1df294927c5f611699b17
+    image: prometheuscommunity/postgres-exporter:v0.21.1@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7
     network_mode: host
     restart: unless-stopped
     user: "65534:65534"
