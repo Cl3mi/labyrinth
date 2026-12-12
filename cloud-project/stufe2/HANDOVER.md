@@ -51,25 +51,27 @@ work needs the others.
 | Qualitätsmanagement | QM review of the report on Sun 13.12.: every claim has an evidence ID | TODO (team), not the report lead |
 | Presentation | deck, demo, fallback clips | TODO (team) |
 
-## Where we are (09.12.2026)
+## Where we are (12.12.2026, evening)
 
 | Part | Tasks | Status |
 |---|---|---|
 | Everything built and tested locally | 0–13 | done, reviewed, CI green (C-01) |
 | Read-only recon of Stage 1 | 14 | done (RC-01 pass) |
-| Manual setup (keys, buckets, GitHub) | 15 | done except the backup key pair; S-22 found one GitHub gap (see "Pull requests") |
-| First apply: network, ops, staging | 16 | plan reviewed 03.12. (10 creates, guard OK), **not applied**; re-plan needed |
-| Staging live and proven | 17 | – |
-| Prod | 18 | – |
-| SLO check, game day, evidence | 19 | – |
-| Runbook, data protection record | 20 | drafts: `RUNBOOK.md`, `DATENSCHUTZ.md` |
-| Report | 21 | skeleton: `bericht_stufe2.md` |
+| Manual setup (keys, buckets, GitHub) | 15 | done; backup key pair made 12.12. (private key with Clemens); S-22 re-run passes |
+| First apply: network, ops, staging | 16 | **done 12.12.**; runner `team02-ops` online; ops stack deployed |
+| Staging live and proven | 17 | **done 12.12.** except S-03 (two laptops) and D-01 (after the merge) |
+| Prod | 18 | **live since 12.12. 15:50 UTC** (C-03, S-16, G-01, G-02 pass); R-05 on 13.12. |
+| SLO check, game day, evidence | 19 | P-01 pass (p95 48 ms), K-01 estimate; A-01 runs until 13.12. 20:00; game day open |
+| Runbook, data protection record | 20 | updated after go-live; S-21 pass; D-02 open; DATENSCHUTZ: contact and legal basis for the team |
+| Report | 21 | chapters 1–5 written with the results; A-01 value, reflection and QM review open |
 | Presentation and demo | 22 | 17.12. |
 
-All Stage 2 work is on branch `stufe2`
-([PR #76](https://github.com/Cl3mi/labyrinth/pull/76) into `cloud-project`).
-Nothing new runs in the cloud yet; Stage 1 (`team02-game-01`) is untouched and
-stays the fallback.
+The cloud was verified **before** the merge (decision of Clemens, ruling R42 in
+`implementation/progress.md`): a short-lived branch `stufe2-verify` (= `stufe2` +
+one commit that let the deploy jobs run on it) was added to the environments,
+used for every deploy on 12.12., and then deleted together with its environment
+policies. Everything that runs in the cloud is the code on `stufe2`. Stage 1
+(`team02-game-01`) is untouched (I-05) and stays the fallback.
 
 ## What to read
 
@@ -175,34 +177,42 @@ Record results in `evidence/` and `evidence/INDEX.md`, cloud-side changes in
 
 ## Order of work
 
-Who does what when: `PLAN.md` → "Schedule and owners". The order matters:
+Who does what when: `PLAN.md` → "Schedule and owners". From 12.12. on:
 
 1. **Merge PR #76.**
    - Thomas (brackettz) confirms in the PR that nothing planned needs stored
      player names (the V3 migration drops them; `PLAN.md` Task 1 Step 0). This
-     is a merge gate.
-   - A teammate reviews (code and docs) and approves; CI green; merge.
-   - The merge starts a delivery run whose deploy jobs wait for the runner; that
-     is expected (step 5).
-2. **Before the first apply, one PR or several:**
-   - the missing team keys;
-   - **the backup public key, merged before the first staging deploy.** Without
-     `deploy/db/backup/age.pub` the deploy installs no backup units on staging
-     (it only warns), so the restore drill has nothing to restore; prod refuses
-     to deploy without it. The backup key holder runs
-     `age-keygen -pq=false -o team02-backup.key` (age ≥ 1.4 otherwise makes a post-quantum key that `backup.sh` and the VMs do not accept), keeps the whole file in the team's
-     private channel (above), and commits only its line `# public key: age1…`
-     as `deploy/db/backup/age.pub`.
-3. **Task 16, the first apply** (apply operator, below). One person runs tofu at a
-   time (the state is locked while a command runs).
-4. **One PR with `public_ip` and the host keys, merged before the runner is
-   registered** (below).
-5. **Register the runner** (below); then the queued delivery deploys staging.
-6. **Then in parallel:** Task 17 staging proof (`RUNBOOK.md` §8; needs the real
-   client, two laptops and a phone), report draft, slides, RUNBOOK and
-   DATENSCHUTZ.
-7. **After staging is proven:** Task 18 (prod), Task 19 (SLO load test, game day,
-   A-01 until 13.12. 20:00).
+     is a merge gate. Prod already runs without the names; if he objects, say so
+     before the merge.
+   - A teammate who is not the author reviews and approves; CI green; merge.
+   - The merge pushes to `cloud-project` and starts a delivery run (staging, then
+     prod with a drain rollout) and the ops run, with the same code that runs
+     now. Save that run as the final C-02/C-03 evidence.
+2. **Right after the merge: D-01 rollback drill** (`RUNBOOK.md` §6): Actions →
+   Delivery → Run workflow with the digest before the merge's build; time it
+   (< 5 min). This only works now, because "Run workflow" needs the workflow on
+   the default branch (`cloud-project`).
+3. **Open checks** (criteria fixed in `evidence/INDEX.md`):
+   - R-05 on 13.12. morning: the first nightly prod backup exists, `BackupTooOld`
+     silent;
+   - A-01 at 13.12. 20:00: read the availability since go-live
+     (12.12. 15:50 UTC) and write it into INDEX and chapter 1 of the report;
+   - S-03 with two laptops and the real client; O-01 phone screenshot; P-01
+     Grafana screenshots (a second laptop if possible);
+   - Task 19 Step 7: a teammate repeats the restore drill (R-03) and the crash
+     test (F-11) from `RUNBOOK.md` §8;
+   - D-02: a teammate follows RUNBOOK "replace a VM" and "rotate the DB app
+     password" on staging using only the doc;
+   - K-01: replace the estimate with the quota statement once the platform has
+     billed the days from 11.12. on; GD-01/PM-01 game day if time allows.
+4. **Team keys:** Fabian, Miralem, Romed: add `infra/team-keys/<you>.pub` by PR
+   (Romed: PR #77), then one person runs `infra/scripts/team_users.sh` (no VM
+   rebuild needed).
+5. **Report** (`bericht_stufe2.md`): A-01 value, reflection, QM review (every
+   claim has an evidence ID), submit Mon 14.12.; then slides and demo for 17.12.
+
+The sections below show how each cloud step was done; they are the reference for
+repeating one (e.g. after rebuilding a VM).
 
 ### Task 16: the first apply, command by command
 

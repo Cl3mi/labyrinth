@@ -2,17 +2,27 @@
 
 Plan: `cloud-project/stufe2/PLAN.md` (spec: `DESIGN.md`, same folder). Handover
 guide for the team: `HANDOVER.md` (read that first; it is the entry point).
-Position (09.12.): Tasks 0–14 done, Task 15 done except the backup key pair (and
-S-22 found the branch ruleset applying to no branch), Task 16 Step 1 (plan) done
-but stale; next: merge PR #76, key and `age.pub` PRs, then Task 16 Step 2 (first
-apply). Report due Mon 14.12., presentation Thu 17.12.
+Position (12.12., evening): Tasks 15–18 done in the cloud, verified before the merge
+(R42, branch `stufe2-verify`, deleted again with its environment policies). Prod live
+since 12.12. 15:50 UTC. Next: merge PR #76 (Thomas' OK + a teammate's approval), then
+D-01, R-05 (13.12. morning), A-01 (13.12. 20:00), the open checks in HANDOVER "Order
+of work", report QM review, submit Mon 14.12., presentation Thu 17.12.
 
 ## Completed task IDs
-- 0–13 (executed in order 0–9, 11, 10, 12, 13), 14
-- 15 except M3 (backup key pair); the lecturer mail (M6) is skipped; S-22 recorded
-  (FAIL in part, see below)
-- 16: Step 1 (plan p1 reviewed on 03.12., stale) and Step 4b (BackupMissing gate)
-- 20, 21: drafts only (`RUNBOOK.md`, `DATENSCHUTZ.md`, `bericht_stufe2.md` skeleton)
+- 0–18 (Task 17 except S-03 and D-01; R-06 cut)
+- 19: P-01 (one laptop), K-01 partial (estimate); A-01 running; rest open
+- 20: S-21 done; RUNBOOK/DATENSCHUTZ updated after the go-live; D-02 open
+- 21: report chapters 1–5 written with results; A-01 value, reflection, QM open
+
+## 12.12. in one paragraph
+Backup key pair (X25519; age 1.4 defaults to post-quantum, test wrapper fixed).
+Apply #1 failed on provider 0.7.0 project bugs → port forwards and snapshot
+policies via cmk scripts (R45, R47). First boot failed (`sshd -t` without
+/run/sshd; hidden on ops by runcmd without set -e) → fixed, VMs rebuilt (R46).
+No delete_protection (platform refuses updateVolume, R48). Default branch →
+cloud-project for workflow_dispatch (R49). cAdvisor health check and the Loki
+restart race fixed in the deploy. Staging proof, I-03, apply #2, go-live, P-01,
+S-21, S-22 re-run: all evidence dated 2026-12-12 in `evidence/`.
 
 ## What's done
 - Phase 0 (Tasks 0–13): built and tested locally, every task reviewed until clean,
