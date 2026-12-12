@@ -1,0 +1,16 @@
+S-22 re-run: GitHub settings, 2026-12-12
+
+After the ruleset fix of 09.12. (owner token, ruleset 28614580 now includes refs/heads/cloud-project) and the default branch change of 12.12. (R49). Read-only gh api.
+
+== S-22 re-run 16:09:37 (read-only gh api)
+{"p":{"checks":[],"required_approving_review_count":null},"type":"deletion"}
+{"p":{"checks":[],"required_approving_review_count":null},"type":"non_fast_forward"}
+{"p":{"checks":[],"required_approving_review_count":1},"type":"pull_request"}
+{"p":{"checks":["Build \u0026 Test","Lint (Dockerfiles, shell, YAML, workflows, secrets, Stage 1 ids)"],"required_approving_review_count":null},"type":"required_status_checks"}
+default branch: cloud-project
+staging branches: cloud-project
+production branches: cloud-project
+ops branches: cloud-project
+repo secrets: 0
+
+Result: PASS. The rules that apply to cloud-project: no deletion, no force push, 1 approving review, required checks 'Build & Test' and 'Lint'. Environments staging/production/ops deploy from cloud-project only (the temporary stufe2-verify policies are deleted). No repository secrets.

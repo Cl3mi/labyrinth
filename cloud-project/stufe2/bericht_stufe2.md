@@ -28,43 +28,52 @@ SCHREIBANLEITUNG (vor der Abgabe löschen)
 
 **Autor:innen:** Miralem Djedovic, Fabian Egger, Clemens Huber, Romed Kelmer, Thomas Klammer, Christian Plattner
 
-**Stand:** TODO (Datum der Abgabe)
+**Stand:** 12.12.2026 (vor der QM-Prüfung; offene Nachweise sind als solche markiert)
 
 ---
 
 ## 1. Zielerreichung
 
-**Aufgabe der Stufe:** TODO (1–2 Sätze aus den Folien: containerisiert, per IaC
-bereitgestellt, überwacht, Auslieferung Staging → Prod, gesicherte Datenbank).
+**Aufgabe der Stufe:** Die Spieleserver-Anwendung wird containerisiert, per
+Infrastructure as Code reproduzierbar bereitgestellt, über eine Pipeline von
+Staging nach Produktion ausgeliefert, abgesichert, überwacht und mit persistentem,
+gesichertem Speicher ausgestattet.
 
-**Kurzfassung:** TODO (5–6 Sätze: was läuft seit wann wo, wichtigste Messwerte mit
-ID, was offen ist). Stand 09.12.: alles lokal gebaut und getestet (Testlevel unit,
-image, stack, full, faults, boot grün; CI grün, C-01), der erste Cloud-Apply ist
-noch nicht erfolgt. Stufe 1 (`team02-game-01`) läuft unverändert weiter
-(RC-01, I-05).
+**Kurzfassung:** Stufe 2 läuft seit 12.12.2026, 15:50 UTC produktiv in einem
+eigenen CloudStack-Netz neben der unveränderten Stufe 1 (I-05 vor und nach jedem
+Apply identisch). Vier VMs entstehen vollständig aus OpenTofu und cloud-init
+(`tofu plan` danach ohne Änderungen, I-02); Auslieferung über GitHub Actions per
+Image-Digest, Staging wird automatisch geprüft, Prod nur mit `live` (C-02, C-03).
+Unter 10 parallelen Spielen mit 40 Spielern antwortet der Server im p95 in 48 ms
+(P-01, Ziel < 200 ms); ein abgestürzter Spielserver ist nach 7 s wieder erreichbar
+(F-11), ein Restore aus der verschlüsselten, unlöschbaren Sicherung dauert 15 s
+(R-03). Spielernamen werden weder gespeichert noch in Loki abgelegt (G-01, G-02).
+Offen sind vor allem: der Zwei-Laptop-Test des IP-Limits (S-03), der Rollback-Drill
+(D-01, erst nach dem Merge möglich), die Verfügbarkeitsmessung bis 13.12. 20:00
+(A-01) und der Game Day.
 
 ### Ziele und Nachweise
 
-Status: **erreicht** / **teilweise** / **nicht erreicht**. Vorbefüllt mit den
-lokalen Nachweisen vom 09.12.; Cloud-Nachweise als TODO.
+Status: **erreicht** / **teilweise** / **nicht erreicht**. „Erreicht“ nur, wenn alle
+zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 
 | Ziel | Umsetzung | Nachweis (ID) | Status | Messwert |
 |---|---|---|---|---|
-| 2 Performance | Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container | lokal: ST-00, P-00, F-09 · Cloud: P-01..P-03, P-04 (TODO) | teilweise | Start bis routbar Median 9,70 s über Traefik (ST-00); Zug-Antwort p95 3 ms lokal (P-00); Cloud p95 bei 10 Spielen/40 Spielern: TODO |
-| 4 Wiederherstellbarkeit | eigene DB-VM mit Datenvolume (fail-closed), nächtliche verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop | lokal: F-01, F-02, F-03, F-06, F-08, F-10, F-12, R-02 (lokal), R-08, S-18 (lokal) · Cloud: F-11, R-02/R-03 Staging, S-18, R-04, R-05, I-03 (TODO) | teilweise | Absturz → wieder routbar Median 6,31 s, Spieler zurück im selben Spiel (F-01); Restore-Fingerprints gleich (R-02 lokal); Restore-Drill auf Staging: TODO (< 30 min) |
-| 5 Sicherheit | nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks | lokal: S-01, S-02, S-19, F-05, F-07 · GitHub: S-22 (**teilweise fehlgeschlagen**) · Cloud: S-03, S-11..S-16, S-20, S-21 (TODO) | teilweise | 5 von 200 Verbindungen einer IP angenommen (S-01); S-22: Pflicht-Checks für Merges nicht erzwungen (Regelsatz ohne Branch), TODO nach Korrektur |
-| 6 Datenschutz | keine Spielernamen gespeichert (V3), Bereinigung nach 24 h/90 Tagen, Dumps ohne Snapshots, Maskierung in Logs, Verzeichnis `DATENSCHUTZ.md` | lokal: R-07, R-08, G-01, E2E-01 · Cloud: G-01 prod, G-02 (TODO) | teilweise | 0 Treffer für Testnamen und VPN-Adressen in Loki (G-01 lokal) |
-| 7 Kontrollierte Auslieferung | GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit `live: true`; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest | C-01, D-03 (lokal) · Cloud: C-02, C-03, D-01 (TODO) | teilweise | CI grün (C-01); Rollback-Zeit: TODO (< 5 min) |
-| 8 IaC | OpenTofu für Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies; cloud-init; State verschlüsselt in S3; Plan-Guard | I-01 (nur Plan), B-01..B-03, B-05, I-05 · Cloud: I-02, I-03, I-04, S-20 (TODO) | teilweise | erster Plan: 10 Ressourcen anlegen, nichts ändern (I-01); `tofu plan` nach Apply: TODO |
-| 9 Observability | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe | lokal: O-01/O-02, F-04 · Cloud: O-01 am Handy (TODO) | teilweise | Alarm 90,3 s nach Ausfall beim Empfänger (O-01 lokal) |
-| 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG | D-02 (offen) | nicht erreicht (offen) | – |
-| 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB) | M-00, M-01, B-04 · K-01 (TODO) | teilweise | Spitze 158,8 MiB je Container → 10 Container passen in 3,6 GB (M-00); Kostentabelle: TODO |
-| Container | Multi-Stage-Image, nicht root, read-only, Deploy nach Digest | ST-00, D-03 (lokal) · D-03 Staging (TODO) | teilweise | alle Spielcontainer auf dem deployten Digest (D-03 lokal) |
-| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01, GD-01/PM-01 (TODO) | nicht erreicht (offen) | Verfügbarkeit: TODO, **Messfenster nur ca. 1 Tag** (Go-live bis 13.12. 20:00) |
+| 2 Performance | Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container | ST-00, P-00, F-09 (lokal) · P-01 (Prod) · F-03 (Staging) | erreicht | Zug-Antwort p95 54 / 48 / 47 ms, Median 48 ms bei 10 Spielen × 4 Spielern (P-01); Kaltstart routbar 6,66 s bei 0,5 CPU (F-03). Stresstest P-04 gestrichen (Cut-Liste) |
+| 4 Wiederherstellbarkeit | eigene DB-VM mit Datenvolume (fail-closed), nächtliche age-verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop | F-01, F-02, F-06, F-08, F-10, F-12, R-08 (lokal) · R-02, R-03, S-18, F-11, I-03 (Staging) · R-04 (Cloud) · R-05 (offen) | teilweise | Restore-Drill: Tabelle gelöscht → wiederhergestellt in 15 s, Fingerprints gleich (R-03); Absturz → routbar Median 7,01 s (F-11); VM ersetzt, Daten erhalten (I-03, 1:32 min); Löschen gesperrter Backups abgewiesen (S-18). Offen: erste nächtliche Prod-Sicherung (R-05, 13.12.) |
+| 5 Sicherheit | nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks | S-01, S-02, S-19, F-05, F-07 (lokal) · S-11..S-16, S-20, S-21, S-22 (Cloud/GitHub) · S-03 (offen) | teilweise | 5 von 200 Verbindungen einer IP angenommen, 195 × 429 (S-11); öffentlich nur 22, 3000, 9082–9091, 9182 (S-13); DB nur von app-prod erreichbar (S-16); 0 CRITICAL im Image (S-15); keine Secrets in Historie und State (S-21). Offen: Zwei-Laptop-Test (S-03) |
+| 6 Datenschutz | keine Spielernamen gespeichert (V3), Bereinigung nach 24 h/90 Tagen, Dumps ohne Snapshot-Zeilen, Maskierung in Logs, Verzeichnis `DATENSCHUTZ.md` | R-07, R-08, G-01, E2E-01 (lokal) · G-01, G-02 (Prod) · R-02 (Staging) | erreicht | 0 Treffer für Testnamen und VPN-Adressen in Loki nach einem Prod-Spiel (G-01); keine Spalte `username` (G-02); Dump enthält keine Snapshot-Zeilen (R-02) |
+| 7 Kontrollierte Auslieferung | GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit `live: true`; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest | C-01, C-02, C-03, D-03, S-22 · D-01 (offen) | teilweise | Pipeline grün bis Prod (C-03); Merge erfordert 1 Review und grüne Checks (S-22). Offen: Rollback-Drill (D-01) nach dem Merge |
+| 8 IaC | OpenTofu für Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies; cloud-init; State verschlüsselt in S3; Plan-Guard | I-01, I-02, I-03, I-04, I-05, S-20, B-01..B-05 | erreicht | Nach jedem Apply `tofu plan` ohne Änderungen (I-02); Stufe 1 unverändert (I-05); Regeln per API = Soll (S-20) |
+| 9 Observability | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe auf das Spiel | O-01/O-02, F-04 (lokal) · O-01 (Staging) | teilweise | hängender Spielserver → Alarm aktiv nach 81 s, an ntfy versandt ≤ 96 s, 0 Fehlschläge (O-01); 28 von 28 Scrape-Zielen erreichbar. Offen: Screenshot der Push-Nachricht |
+| 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG, Architekturbild | D-02 (offen) | teilweise | RUNBOOK-Schritte im Staging-Nachweis selbst benutzt (Kapitel 4); unabhängige Nachprüfung durch ein Teammitglied offen (D-02) |
+| 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB), Kosten je Ressource | M-00, M-01, B-04 · K-01 | teilweise | Stufe 1 gemessen 59,06 €/Monat; Stufe 2 geschätzt ~150 €/Monat (K-01), Messung nach Abrechnung der Plattform offen |
+| Container | Multi-Stage-Image, nicht root, read-only, Deploy nach Digest | ST-00, D-03 (lokal, Staging) | erreicht | alle Spielcontainer auf dem deployten Digest, geprüft im Host-Audit (D-03) |
+| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01 (läuft), GD-01/PM-01 (offen) | teilweise | Go-live 12.12. 15:50 UTC; Verfügbarkeit bis 13.12. 20:00: TODO (**Messfenster ca. 1 Tag**) |
 
 **Anti-Ziel Stufe 1 unberührt:** RC-01 (der Stufe-1-Autoscaler kann Stufe-2-Einträge
-nicht übernehmen), I-05 (Snapshot vor/nach jedem Apply identisch; nach dem Apply:
-TODO).
+nicht übernehmen), I-05 (Snapshot vor und nach jedem Apply vom 12.12.
+identisch).
 
 ---
 
@@ -90,22 +99,6 @@ Alternativen steht in `DESIGN.md` §4 (D1–D15).
 | Robustheit gegen andere Gruppen ohne Spiel-Code-Änderung: Traefik-Limits je Quell-IP, Container-Härtung, ufw als einzige Firewall (D13) | Die echte Quell-IP wird verwendet, nie `X-Forwarded-For`. Kein Container veröffentlicht Ports an Docker vorbei. Restrisiken (Lobby-Squatting, Nachrichtenfluten in offener Verbindung) sind in Kapitel 5 benannt. |
 | Fake-Lobby für lokale Tests und CI (D15) | Kein Test meldet sich in der gemeinsamen Lobby an; Spoofing und hängende Lobby sind testbar, ohne andere Gruppen zu stören. |
 | Portweiterleitungen und Snapshot-Policies per Skript statt Provider-Ressource (R45, 12.12.) | Der CloudStack-Provider 0.7.0 findet Projekt-VMs beim Anlegen einer Portweiterleitung nicht (bekannter Fehler, upstream #355); der erste Apply scheiterte daran. Die Skripte rufen `cmk` mit dem Projekt auf, bleiben Teil des Applies und entfernen nicht gewollte Regeln wie zuvor. Preis: `tofu` erkennt Abweichungen dort nicht mehr selbst; die API-Prüfung S-20 deckt das ab. |
-
----|---|
-| Eigenes Netz `team02-s2` neben Stufe 1 (D1) | TODO |
-| Cutover = Stufe-1-VM stoppen, Rollback = starten (D2) | TODO |
-| Eigene Staging-VM, Postgres dort als Container (D3) | TODO |
-| cloud-init statt Ansible, Änderung = VM ersetzen (D4) | TODO |
-| Eigene DB-VM für Prod, zwei DB-Rollen (D5) | TODO |
-| Backups: age, Object Lock Compliance, Restore vom Laptop (D6) | TODO |
-| Runner auf ops, Deploy per Digest, Drain-Rollout (D7) | TODO |
-| Keine Pflicht-Reviewer für Prod; Freigabe = geprüfter PR + `live` | TODO (Begründung: Team abwesend/klein, Gate im Code nachvollziehbar; Kosten: kein menschlicher Halt zwischen Staging und Prod in einem Lauf) |
-| tofu vom Laptop, State verschlüsselt in S3 (D9) | TODO |
-| Nur Environment-Secrets (D10) | TODO |
-| Observability-Stack, Probe prüft das Spiel statt Traefik (D11) | TODO |
-| Datenschutz: keine Namen speichern (D12) | TODO |
-| Robustheit gegen andere Gruppen: Traefik-Limits, Härtung (D13) | TODO |
-| Fake-Lobby für lokale Tests (D15) | TODO |
 
 ---
 
@@ -152,23 +145,75 @@ Spielcontainer, also passen 10 Container plus 600 MB in 3,6 GB (M-00).
 
 ## 4. Verifikation
 
-TODO: Vorgehen (Kriterium und Negativkontrolle vor dem Lauf festgelegt,
-fehlgeschlagene Läufe bleiben) und eine Auswahl der Ergebnisse aus
-`evidence/INDEX.md`, inklusive der Fehlschläge, z. B.:
+**Vorgehen.** Jede Prüfung steht in `evidence/INDEX.md` mit Ziel, Prüfschritt,
+Bestehenskriterium und – wo möglich – einer Negativkontrolle, **bevor** sie zum
+ersten Mal läuft; Kriterien werden nach einem Ergebnis nicht mehr geändert.
+Jeder Lauf hat eine Datei `evidence/<Datum>_<ID>.txt` mit Befehlen, Zeiten (UTC),
+Git-Stand, Image-Digest, Rohausgabe und Ergebnis. Fehlgeschlagene Läufe bleiben
+stehen. Lokal läuft alles über `tests/check.sh` (Unit-, Image-, Stack-, Full-,
+Fehler- und QEMU-Boot-Ebene); CI führt die schnellen Ebenen bei jedem PR aus.
+Die Cloud-Prüfungen liefen vor dem Merge über einen kurzlebigen Prüf-Branch, der
+danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 
-- F-03 lokal: ein Lauf mit 15,44 s (> 15 s) fehlgeschlagen, danach Messung unter Last;
-  Leerlauf-Kaltstart auf Staging: TODO.
-- F-08: `docker pause` wurde zunächst nie geheilt (Lücke im Autoscaler), behoben.
-- D-03: erster Deploy brach ab (Zählfehler unter `set -e`), behoben und abgesichert.
-- S-22: Regelsatz ohne Branch-Bedingung, Pflicht-Checks nicht erzwungen.
-- Cloud-Ergebnisse: TODO.
+**Ausgewählte Ergebnisse in der Cloud (12.12.2026)**
 
----
+| ID | Prüfung | Kriterium | Ergebnis |
+|---|---|---|---|
+| I-02, I-05 | `tofu plan` nach jedem Apply; Stufe 1 vorher/nachher | keine Änderung; identisch | bestanden |
+| C-02, C-03 | Pipeline bis Staging bzw. Prod | grün inkl. Host-Audit und Spiel-Prüfung | bestanden |
+| R-03 | Tabelle auf Staging löschen, vom Laptop wiederherstellen | Fingerprints gleich, < 30 min | bestanden, 15 s |
+| S-18 | gesperrte Sicherung löschen (auch mit Bypass) | abgewiesen | bestanden |
+| F-11 | JVM-Absturz (SIGSEGV), 3 Läufe | wieder routbar < 12 s | bestanden, 7,01 / 6,30 / 7,17 s |
+| F-03 | Kaltstart bei gestoppter DB, 0,5 CPU | healthy < 15 s, routbar < 12 s | bestanden, ≤ 9,68 / 6,66 s |
+| O-01 | hängender Spielserver | Alarm am Empfänger < 2 min | bestanden bis ntfy (≤ 96 s); Handy-Screenshot offen |
+| I-03 | VM-Ersetzung durch Code-Änderung | Ersetzung, Daten erhalten | bestanden, 1:32 min bis VM mit Daten |
+| P-01 | 10 Spiele × 4 Spieler, 3 Läufe | p95 < 200 ms | bestanden, Median 48 ms (ein Laptop statt zwei) |
+| S-11, S-12 | Verbindungsflut, fehlerhafte Nachrichten | ≤ 5 je IP, Container bleibt | bestanden, 5 von 200 |
+| S-13, S-14, S-20 | Portscans, Regeln per API | nur Soll-Ports | bestanden |
+| G-01, G-02 | Prod-Spiel „Alice“/„Bob“, Loki-Suche; Tabellenschema | 0 Treffer; keine Namensspalte | bestanden |
+| S-21, S-22 | Secrets in Historie/State; Branch-Regeln | keine; Review + Checks erzwungen | bestanden (S-22 im zweiten Anlauf) |
+
+**Fehlschläge und was daraus wurde**
+- **Erster Apply (I-01):** zwei Fehler des CloudStack-Providers mit
+  Projekt-Ressourcen (Portweiterleitung, Snapshot-Policy) → durch getestete
+  `cmk`-Skripte ersetzt.
+- **Erster Boot (Task 16):** `sshd -t` scheiterte am fehlenden `/run/sshd`
+  (Socket-Aktivierung), die Einrichtung brach ab; auf ops verdeckt, weil nur der
+  letzte `runcmd`-Exit-Code zählte → behoben, Regressionstest, VMs neu erstellt.
+- **Erster ops-Deploy:** cAdvisor wurde nie „healthy“, weil sein Health-Check
+  `localhost` fragt, er aber nur auf der internen Adresse lauscht; der lokale Test
+  hatte zufällig `127.0.0.1` als Adresse → Test auf `127.0.0.2` umgestellt.
+- **Zweiter ops-Deploy:** Host-Audit lief eine Sekunde nach einem Loki-Neustart
+  → der Deploy wartet jetzt auf „healthy“ nach jedem Neustart.
+- **Plan vor der VM-Ersetzung:** die Portweiterleitung wäre nur „aktualisiert“
+  worden (Skripte laufen nur beim Anlegen) → vor dem Apply erkannt und behoben.
+- **Lokal:** F-03 einmal 15,44 s (> 15 s), danach unter Last gemessen; F-08
+  `docker pause` wurde zunächst nie geheilt (Lücke im Autoscaler); D-03 erster
+  Deploy brach an einem Zählfehler unter `set -e` ab — alle behoben und mit Tests
+  abgesichert.
+- **S-22 (09.12.):** der Regelsatz galt für keinen Branch, Pflicht-Checks waren
+  nicht erzwungen → korrigiert, Wiederholung am 12.12. bestanden.
 
 ## 5. Offene Punkte und Reflexion
 
-**Offene Nachweise:** TODO (Stand bei Abgabe aus Kapitel 1 übernehmen: jede Zeile
-„teilweise“ mit den Cloud-Prüfungen, die nicht gelaufen sind).
+**Offene Nachweise (Stand 12.12.)**
+- S-03: Zwei-Laptop-Test des IP-Limits mit dem echten Client (braucht zwei
+  Teammitglieder gleichzeitig im VPN).
+- D-01: Rollback-Drill über „Run workflow“ mit einem früheren Digest; GitHub
+  erlaubt manuelle Läufe nur für Workflows auf dem Default-Branch, also erst nach
+  dem Merge von PR #76 (der Default-Branch ist dafür seit 12.12. `cloud-project`).
+- R-05: erste nächtliche Prod-Sicherung am 13.12. morgens; A-01:
+  Verfügbarkeit von Go-live bis 13.12. 20:00 (Fenster ca. 1 Tag statt 7).
+- O-01: Screenshot der Push-Nachricht auf dem Handy; P-01: Grafana-Screenshots
+  und ein zweiter Laptop.
+- K-01: Kosten von Stufe 2 messen, sobald die Plattform die Tage ab 11.12.
+  abgerechnet hat (bis dahin geschätzt).
+- D-02: ein Teammitglied führt „VM ersetzen“ und „DB-Passwort rotieren“ nur mit
+  dem RUNBOOK durch; GD-01/PM-01: Game Day mit Postmortem.
+- Gestrichen (Cut-Liste): P-04 Stresstest, R-06 Restore aus Volume-Snapshot,
+  Neustart-Test F-21..23 mit drei Läufen.
+- Hinweis S-15: 3 Schwachstellen „HIGH“ in glibc des Ubuntu-Basisimages, für die
+  es ein Update gibt; ein Neubau auf dem aktuellen Basisimage behebt sie.
 
 **Bekannte Restrisiken**
 - Lobby-Squatting von vielen IPs und Nachrichtenfluten innerhalb einer offenen

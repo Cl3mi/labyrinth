@@ -929,6 +929,10 @@ an "Amendment" line before a new run instead, as above).
   (1 approval, no force push, no deletion). The required checks are therefore
   not enforced, and the owner could bypass the review (`enforce_admins` off).
   Fix with the owner token (HANDOVER "Owner-only GitHub actions"), then repeat.
+- **Result 2026-12-12 (re-run, `2026-12-12_S-22.txt`):** PASS. The rules on
+  `cloud-project` now apply: no deletion, no force push, 1 approval, required checks
+  "Build & Test" and "Lint"; environments deploy from `cloud-project` only; no
+  repository secrets.
 
 ## C-02: staging deploy through the pipeline
 
