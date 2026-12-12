@@ -1,0 +1,19 @@
+# Weekly removal of backup versions older than 14 days whose Object Lock has
+# expired (prune.sh), started by labyrinth-prune.timer. Same env file as the
+# backup.
+[Unit]
+Description=Labyrinth: delete backup versions older than 14 days
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+UMask=0077
+EnvironmentFile=/home/deploy/labyrinth/db/.env
+ExecStart=/home/deploy/labyrinth/db/backup/prune.sh ${BACKUP_ENV}
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes

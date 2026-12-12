@@ -1,0 +1,10 @@
+# yamllint for the workflow and Dependabot files (tests/levels/unit.sh, check workflows).
+extends: default
+rules:
+  line-length:
+    max: 140
+  document-start: disable
+  truthy:
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1

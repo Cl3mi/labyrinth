@@ -1,0 +1,41 @@
+P-01..P-03: SLO load test on prod, 2026-12-12
+
+Env: prod app-prod (s2.2c4g, 10 game containers at cpus 0.5, Traefik), db-prod; image sha256:5994d27f…; window 16:03–16:09 UTC (the team was told in the handover; announced in the report).
+Commands: on app-prod: touch /etc/labyrinth/autoscaler.pause, docker start game-3..10 (all 10 healthy); laptop: k6 (grafana/k6:1.4.2 pinned) game.js TARGET=172.16.20.22 PORTS=9082..9091 GAMES=10 PLAYERS=4 DURATION=90, 3 runs; then pause file removed.
+Deviation: one laptop instead of >= 2 (only one available); 4 connections per port from one source stay under the per-IP limit of 5, so the limit did not shape the result. Source IP not recorded.
+
+Raw output:
+== P-01 setup 16:03:36: autoscaler paused, game-3..10 started
+healthy game containers: 10
+== run 1 16:03:57
+  iterations: count=40.00, rate=0.40
+  move_response_ms: med=32.00, max=514.00, p(95)=54.00, avg=28.60
+  turns_played: count=8551.00, rate=85.60
+  ws_connecting: avg=67.87, med=64.89, max=120.40, p(95)=82.91
+== run 2 16:05:43
+  iterations: rate=0.40, count=40.00
+  move_response_ms: avg=27.31, med=31.00, max=348.00, p(95)=48.00
+  turns_played: count=8797.00, rate=88.11
+  ws_connecting: avg=63.17, med=61.96, max=81.34, p(95)=76.82
+== run 3 16:07:28
+  iterations: rate=0.40, count=40.00
+  move_response_ms: avg=26.95, med=31.00, max=346.00, p(95)=47.00
+  turns_played: rate=90.30, count=9016.00
+  ws_connecting: avg=62.30, med=62.17, max=71.84, p(95)=70.62
+autoscaler resumed
+Mem:            3915        2102         141           2        1937        1813
+== end 16:09:15
+
+Result: PASS. p95 move response 54 / 48 / 47 ms, median of the three 48 ms (< 200 ms); median 31-32 ms; max 514 ms (run 1). ~87 turns/s per run, 40 players each. OPEN: Grafana screenshots (CPU/RAM per container) during a run, second laptop.
+
+== Addendum (17:00): resources during the load window, from Prometheus
+== P-01 resources during the load window 16:03-16:09 UTC (max over the window, from Prometheus)
+-- CPU per game container (cores, max of 1m rate; limit 0.5):
+-- memory per game container (MiB, max working set):
+-- app-prod host CPU busy (share of 2 cores, max of 1m rate):
+   10.1.2.20:9100 0.717
+-- app-prod host memory available (MiB, min):
+   10.1.2.20:9100 1805.707
+-- db-prod CPU busy (max):
+   10.1.2.21:9100 0.459
+Per-container CPU/RAM is missing: cAdvisor delivered no container series in the cloud (POSTMORTEM.md); host values: app-prod CPU busy max 71.7 % of 2 cores, memory available min 1806 MiB of 3915; db-prod CPU busy max 45.9 %. Neither host saturated. Per-container values after the merge deploy (POSTMORTEM action 5).

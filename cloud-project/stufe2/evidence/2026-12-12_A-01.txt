@@ -1,0 +1,47 @@
+A-01: availability, negative control and interim value, 2026-12-12
+
+SLI: labyrinth:joinable:bool{env} (1 when at least one running instance answers the WebSocket probe and is joinable in the lobby), evaluated every 15 s.
+
+Negative control (registered): staging game-1 stopped 17:03:48 -> started 17:08:50 (302 s), autoscaler timer stopped meanwhile.
+== A-01 negative control on staging
+game-1 stopped at 17:03:48
+active
+game-1 started again at 17:08:50 (302 s down)
+-- staging SLI over the 20 min ending at the restart (17:08:50); expected ~ 0.7483:
+   {'env': 'staging'} 0.75
+-- staging SLI over the 20 min before the stop (control):
+   {'env': 'staging'} 1.0
+-- A-01 interim: prod SLI from go-live 15:50:56 to 17:10:02 (79 min):
+   {'env': 'prod'} 0.93671
+-- samples in that window:
+   {'env': 'prod'} 316.0
+
+Prod unjoinable intervals since go-live (query_range, step 15 s):
+first sample 15:50:56 samples 318
+  unjoinable 15:50:56 .. 15:51:26  (45 s)
+  unjoinable 16:04:26 .. 16:05:41  (90 s)
+  unjoinable 16:06:11 .. 16:07:26  (90 s)
+  unjoinable 16:07:56 .. 16:09:11  (90 s)
+
+Interpretation: 45 s at go-live (first evaluations after the prod deploy) and 3 x 90 s = exactly the three P-01 load-test runs, when all 10 instances were occupied by test games with the autoscaler paused (the designed capacity limit, MAX_INSTANCES 10). Self-inflicted, so counted (DESIGN §6 excludes only platform outages).
+
+Result (negative control): PASS, staging 0.75 over the 20 min ending at the restart, expected 1 - 302/1200 = 0.748; 1.0 in the 20 min before. Result (A-01): OPEN until 13.12. 20:00. Interim 17:10 UTC: 0.9367 over 79 min; the 315 s of gaps are ~0.3 % of the ~28 h window, so without further gaps the final value would be ~0.997 (target >= 0.995).
+
+== Addendum 18:35 UTC (after P-04 and F-21)
+Unjoinable intervals since go-live (query_range, step 15 s), interim 0.9328 at 18:34:26:
+  15:50:56..15:51:26 (45 s)  go-live
+  16:04:26..16:09:11 (3 x 90 s)  P-01, all 10 instances in test games (really unjoinable)
+  18:20:26..18:27:26 (60+60+45+45+45+45 s = 300 s)  P-04 steps
+  18:33:11..18:33:41 (45 s)  F-21 reboot of app-prod (really unjoinable)
+P-04 gaps are a measurement error, not an outage: at 18:22:00 prod-9 and prod-10 had
+labyrinth_instance_in_lobby 1, status LOBBY 1, probe_success 1, but
+labyrinth_instance_running 0: the autoscaler was paused and its metrics file still
+showed the state before game-3..10 were started by hand. Players could join them.
+Fix in deploy/app/autoscaler (metrics written while paused), deployed with the merge.
+SLO burn alerts SLOBurnFast/SLOBurnSlow for prod fired at 18:3x from these test windows
+(the alerting works as designed; the budget is consumed by our own tests).
+
+Projection to 13.12. 20:00 (window ~28 h ~ 101,000 s, assuming no further gap):
+  measured (the criterion):           1 - 660/101000 ~ 0.9935  -> below the 0.995 target
+  without the proven P-04 artefact:   1 - 360/101000 ~ 0.9964
+Both numbers go into the report; the criterion is not changed after the fact.

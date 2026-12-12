@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +51,11 @@ abstract class AbstractGameRecorderTest {
         recorderB = new JdbcGameRecorder(ds, tx, objectMapper, "", "Team02 #2", 8083);
     }
 
+    private List<String> columnsOf(String table) {
+        return jdbc.sql("SELECT lower(column_name) FROM information_schema.columns WHERE lower(table_name) = ?")
+                .param(table).query(String.class).list();
+    }
+
     private static GameRecords.GameStarted started(UUID id) {
         return new GameRecords.GameStarted(id, OffsetDateTime.now(), 7, 7, 24, 3, 30, 1800, 2);
     }
@@ -62,8 +68,8 @@ abstract class AbstractGameRecorderTest {
 
         recorderA.gameStarted(started(gameId));
         recorderA.gameFinished(new GameRecords.GameFinished(gameId, OffsetDateTime.now(), List.of(
-                new GameRecords.PlayerResult(winner, "Anna", false, 1, 300, 6, 40, 12, List.of("RUNNER", "PUSHER"), true),
-                new GameRecords.PlayerResult(loser, "Bot 1", true, 2, 120, 3, 55, 9, List.of(), false))));
+                new GameRecords.PlayerResult(winner, false, 1, 300, 6, 40, 12, List.of("RUNNER", "PUSHER"), true),
+                new GameRecords.PlayerResult(loser, true, 2, 120, 3, 55, 9, List.of(), false))));
         recorderA.flush();
 
         var game = jdbc.sql("SELECT status, instance_id, server_name, ended_at, player_count FROM game WHERE id = ?")
@@ -75,11 +81,13 @@ abstract class AbstractGameRecorderTest {
         assertEquals(2, ((Number) game.get("player_count")).intValue());
 
         var rows = jdbc.sql("""
-                        SELECT username, placement, score, achievements, ended_game, is_bot
+                        SELECT placement, score, achievements, ended_game, is_bot
                         FROM player_result WHERE game_id = ? ORDER BY placement""")
                 .param(gameId).query().listOfRows();
         assertEquals(2, rows.size());
-        assertEquals("Anna", rows.get(0).get("username"));
+        assertEquals(1, ((Number) rows.get(0).get("placement")).intValue());
+        assertEquals(300, ((Number) rows.get(0).get("score")).intValue());
+        assertFalse(columnsOf("player_result").contains("username"));
         assertEquals("RUNNER,PUSHER", rows.get(0).get("achievements"));
         assertEquals(true, rows.get(0).get("ended_game"));
         assertEquals("", rows.get(1).get("achievements"));
@@ -117,7 +125,7 @@ abstract class AbstractGameRecorderTest {
     void databaseErrorDoesNotThrowIntoTheGame() throws Exception {
         // Finishing an unknown game violates the foreign key; must only be logged.
         recorderA.gameFinished(new GameRecords.GameFinished(UUID.randomUUID(), OffsetDateTime.now(), List.of(
-                new GameRecords.PlayerResult(UUID.randomUUID(), "x", false, 1, 0, 0, 0, 0, List.of(), true))));
+                new GameRecords.PlayerResult(UUID.randomUUID(), false, 1, 0, 0, 0, 0, List.of(), true))));
         recorderA.flush();
         assertEquals(0, jdbc.sql("SELECT count(*) FROM player_result").query(Integer.class).single());
     }
@@ -222,7 +230,7 @@ abstract class AbstractGameRecorderTest {
         assertEquals(1, snapshotCount(gameId));
 
         recorderA.gameFinished(new GameRecords.GameFinished(gameId, OffsetDateTime.now(), List.of(
-                new GameRecords.PlayerResult(UUID.randomUUID(), "Anna", false, 1, 300, 6, 40, 12, List.of(), true))));
+                new GameRecords.PlayerResult(UUID.randomUUID(), false, 1, 300, 6, 40, 12, List.of(), true))));
         recorderA.flush();
         assertEquals(0, snapshotCount(gameId));
     }

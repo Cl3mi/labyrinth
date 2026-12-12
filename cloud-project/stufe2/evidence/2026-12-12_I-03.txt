@@ -1,0 +1,55 @@
+I-03: VM replacement drill on staging, 2026-12-12
+
+Env: app-staging (cpus 0.5, data volume b47be62a-… 10 GB), stufe2 063da0b, plan pi03; Clemens' laptop over the VPN.
+Commands: fingerprint (tools/db_fingerprint.sql) -> comment change in infra/cloud-init/app.yaml.tftpl (commit) -> stage1_snapshot before-i03 -> tofu plan (replacement of cloudstack_instance.vm["app-staging"] due to replace_triggered_by, NOT an update; disk only re-attached) -> plan_guard with ALLOW_DELETE=vm[app-staging] terraform_data.port_forward -> tofu apply -> collect_host_keys.sh app-staging (read from ops) -> commit known_hosts -> push -> Delivery run 48992101529 redeploys staging -> fingerprint -> tofu plan (I-02) -> stage1_snapshot after-i03 (I-05).
+
+Raw output:
+before 15:31:04:
+game|3|cd25f1b22f1f0d369f5a4b6a69d7c4a9
+player_result|6|c0620d3a76abad071fde531863cafe05
+game_snapshot|0|
+.team02-app-staging
+team02-app-staging
+ea3466fb-a884-45af-91dd-0573b3cae2da
+apply start 15:31:28
+terraform_data.port_forward: Destroying... [id=53c62e8d-be9e-2f3c-9569-976777ae0fc0]
+terraform_data.port_forward: Provisioning with 'local-exec'...
+terraform_data.port_forward (local-exec): port_forward: deleted 7e2ff14d-8d06-49e6-98b1-ae5712a009fa
+terraform_data.port_forward (local-exec): port_forward: deleted 931b6692-934b-451d-bcae-d6c1a30af0fa
+terraform_data.port_forward (local-exec): port_forward: deleted d290a0fa-84ae-4695-988a-338b5634e3c5
+terraform_data.port_forward (local-exec): port_forward: 4905c99e-6430-451e-96b5-72e396913a01 in sync
+terraform_data.port_forward: Destruction complete after 7s
+cloudstack_instance.vm["app-staging"]: Destruction complete after 16s
+terraform_data.user_data["app-staging"]: Modifications complete after 0s [id=d9260387-1caf-53c3-ebfe-9ad72780be71]
+cloudstack_instance.vm["app-staging"]: Creation complete after 11s [id=97989959-e80c-488b-8ef5-5d69af38bf94]
+terraform_data.port_forward: Creating...
+terraform_data.port_forward: Provisioning with 'local-exec'...
+terraform_data.port_forward (local-exec): port_forward: created tcp 9182-9182 -> 97989959-e80c-488b-8ef5-5d69af38bf94:9182-9182
+terraform_data.port_forward (local-exec): port_forward: created tcp 22-22 -> 758a8b13-3b48-4c24-8bc0-edcf02eb9eb1:22-22
+cloudstack_disk.data["app-staging"]: Modifications complete after 6s [id=b47be62a-8f66-489e-bd6a-678c6462a400]
+terraform_data.port_forward (local-exec): port_forward: created tcp 3000-3000 -> 758a8b13-3b48-4c24-8bc0-edcf02eb9eb1:3000-3000
+terraform_data.port_forward (local-exec): port_forward: 4905c99e-6430-451e-96b5-72e396913a01 in sync
+terraform_data.port_forward: Creation complete after 7s [id=e895e70d-fbbc-3a45-01c7-6532e5878b5c]
+Apply complete! Resources: 2 added, 2 changed, 2 destroyed.
+apply end 15:32:12
+status: done
+/dev/vdb /srv/data
+.team02-app-staging
+active
+activating
+7a2fa1f0-2505-41c2-987b-b474467c7e2b
+after 15:37:04:
+game|4|2d3f416b0db905277e8bf47afe90a533
+player_result|8|556cbdf92e5ec6cf120ebce88cb1838d
+game_snapshot|0|
+t0 apply start 15:31:28
+after, restricted to games that existed before the drill (ended_at < 15:31:04 UTC; same SQL otherwise):
+game|3|cd25f1b22f1f0d369f5a4b6a69d7c4a9
+player_result|6|c0620d3a76abad071fde531863cafe05
+new games after the drill start|1|2026-12-12 15:36:56.885345+00
+I-02 exit=0
+I-05 diff empty
+
+Timing: apply start 15:31:28; apply end 15:32:12; SSH up 15:32:21; cloud-init done, /dev/vdb on /srv/data with .team02-app-staging at 15:33:00 (1 min 32 s); redeploy (build, deploy-staging, verify-staging) green 15:37:00: 5 min 32 s apply start -> staging serving again on the new VM.
+
+Result: PASS. New VM (boot_id changed, id 97989959-e80c-488b-8ef5-5d69af38bf94), same data volume with its marker, re-attached without the cmk fallback. Fingerprint of the games that existed before the drill equal before and after (game 3/cd25f1b2…, player_result 6/c0620d3a…). The plain fingerprint differs only by the verification game the pipeline plays (1 game ended 15:36:56) — next time take the 'after' fingerprint before verify-staging or compare as here. I-02 'No changes', I-05 diff empty.

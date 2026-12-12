@@ -1,0 +1,356 @@
+B-01: boot of the ops profile
+=============================
+
+Criterion and negative control: evidence/INDEX.md, entry B-01.
+
+------------------------------------------------------------------------
+Run 2026-12-02T09:42:55Z .. 2026-12-02T09:44:13Z (B-01, RUN_ID 20261202T094255Z)
+Command:   tests/boot/boot_local.sh ops && tests/boot/assert_host.sh ops
+Criterion: assert_host.sh ops passes
+Git:       3fa8d4a
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 10125 MiB available at the start
+
+  boot_local: ops (ops) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22204
+  boot_local: ssh up after 17 s
+  /home/clemi/labyrinth/tests/boot/boot_local.sh: line 200: unexpected EOF while looking for matching `"'
+  boot_local: ops stopped, disks removed
+
+Result: FAIL (exit 2)
+
+------------------------------------------------------------------------
+Run 2026-12-02T09:58:12Z .. 2026-12-02T09:59:42Z (B-01, RUN_ID 20261202T095812Z)
+Command:   tests/boot/boot_local.sh ops && tests/boot/assert_host.sh ops
+Criterion: assert_host.sh ops passes
+Git:       3fa8d4a + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8458 MiB available at the start
+
+  boot_local: ops (ops) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22204
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 80 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   groups of runner
+  ok   sudo rights of runner
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   no ufw rule for 12345 (Alloy) on ops
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/prometheus
+  ok   directory /srv/data/prometheus-targets
+  ok   directory /srv/data/alertmanager
+  ok   directory /srv/data/alertmanager-secret
+  ok   directory /srv/data/loki
+  ok   directory /srv/data/grafana
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   runner version
+  ok   runner owner
+  ok   runner not registered
+  assert_host ops: all checks passed
+  boot_local: ops stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T10:31:14Z .. 2026-12-02T10:32:40Z (B-01, RUN_ID 20261202T103114Z)
+Command:   tests/boot/boot_local.sh ops && tests/boot/assert_host.sh ops
+Criterion: assert_host.sh ops passes
+Git:       df86743 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 8429 MiB available at the start
+
+  boot_local: ops (ops) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22204
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 71 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   groups of runner
+  ok   sudo rights of runner
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   no ufw rule for 12345 (Alloy) on ops
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/prometheus
+  ok   directory /srv/data/prometheus-targets
+  ok   directory /srv/data/alertmanager
+  ok   directory /srv/data/alertmanager-secret
+  ok   directory /srv/data/loki
+  ok   directory /srv/data/grafana
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   runner version
+  ok   runner owner
+  ok   runner not registered
+  assert_host ops: all checks passed
+  boot_local: ops stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T14:55:19Z .. 2026-12-02T14:56:50Z (B-01, RUN_ID 20261202T145519Z)
+Command:   tests/boot/boot_local.sh ops && tests/boot/assert_host.sh ops
+Criterion: assert_host.sh ops passes
+Git:       d244ff3 + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 6763 MiB available at the start
+
+  boot_local: ops (ops) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22204
+  boot_local: ssh up after 17 s
+  boot_local: cloud-init finished after 74 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   groups of runner
+  ok   sudo rights of runner
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   no ufw rule for 12345 (Alloy) on ops
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/prometheus
+  ok   directory /srv/data/prometheus-targets
+  ok   directory /srv/data/alertmanager
+  ok   directory /srv/data/alertmanager-secret
+  ok   directory /srv/data/loki
+  ok   directory /srv/data/grafana
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   runner version
+  ok   runner owner
+  ok   runner not registered
+  assert_host ops: all checks passed
+  boot_local: ops stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T15:26:31Z .. 2026-12-02T15:28:02Z (B-01, RUN_ID 20261202T152631Z)
+Command:   tests/boot/boot_local.sh ops && tests/boot/assert_host.sh ops
+Criterion: assert_host.sh ops passes
+Git:       66c0c3a + uncommitted changes
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 6796 MiB available at the start
+
+  boot_local: ops (ops) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22204
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 77 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   groups of runner
+  ok   sudo rights of runner
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   no ufw rule for 12345 (Alloy) on ops
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/prometheus
+  ok   directory /srv/data/prometheus-targets
+  ok   directory /srv/data/alertmanager
+  ok   directory /srv/data/alertmanager-secret
+  ok   directory /srv/data/loki
+  ok   directory /srv/data/grafana
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   runner version
+  ok   runner owner
+  ok   runner not registered
+  assert_host ops: all checks passed
+  boot_local: ops stopped, disks removed
+
+Result: PASS
+
+------------------------------------------------------------------------
+Run 2026-12-02T19:42:30Z .. 2026-12-02T19:44:02Z (B-01, RUN_ID 20261202T194230Z)
+Command:   tests/boot/boot_local.sh ops && tests/boot/assert_host.sh ops
+Criterion: assert_host.sh ops passes
+Git:       59e5002
+VM:        QEMU/KVM (labyrinth-qemu:10.0.13-1), Ubuntu 24.04 cloud image release-20261017, 2 vCPUs, user-mode network
+Host:      6 CPUs, 6942 MiB available at the start
+
+  boot_local: ops (ops) booting, 2048 MB, data disk 1, ssh 127.0.0.1:22204
+  boot_local: ssh up after 16 s
+  boot_local: cloud-init finished after 74 s: status: done 
+  ok   cloud-init status
+  ok   hostname
+  ok   login users (uid >= 1000)
+  ok   groups of tester
+  ok   groups of deploy
+  ok   groups of runner
+  ok   sudo rights of runner
+  ok   users with a password hash
+  ok   deploy key options
+  ok   sudo -l of deploy
+  ok   deploy: sudo of anything else
+  ok   deploy: unit installer with an argument
+  ok   unit installer owner and mode
+  ok   host facts owner and mode
+  ok   deploy: host facts
+  ok   deploy: host facts with an argument
+  ok   unit installer: valid units
+  ok   unit installer: symlink refused
+  ok   unit installer: foreign name refused
+  ok   sshd passwordauthentication no
+  ok   sshd kbdinteractiveauthentication no
+  ok   sshd permitrootlogin no
+  ok   sshd authenticationmethods publickey
+  ok   sshd permitemptypasswords no
+  ok   sshd x11forwarding no
+  ok   sshd allowusers
+  ok   ufw active
+  ok   ufw default incoming
+  ok   ufw rules (port@source)
+  ok   ufw rule count
+  ok   ufw rule for 12345 (Alloy) on ops
+  ok   docker.service
+  ok   docker major version
+  ok   docker logging
+  ok   docker live-restore
+  ok   docker compose plugin
+  ok   /srv/data source label
+  ok   /srv/data marker
+  ok   fstab entry
+  ok   docker drop-in
+  ok   directory /srv/data/prometheus
+  ok   directory /srv/data/prometheus-targets
+  ok   directory /srv/data/alertmanager
+  ok   directory /srv/data/alertmanager-secret
+  ok   directory /srv/data/loki
+  ok   directory /srv/data/grafana
+  ok   swap >= 1 GiB
+  ok   unattended-upgrades
+  ok   age installed
+  ok   rootfs metrics timer
+  ok   rootfs metrics file
+  ok   runner version
+  ok   runner owner
+  ok   runner not registered
+  assert_host ops: all checks passed
+  boot_local: ops stopped, disks removed
+
+Result: PASS

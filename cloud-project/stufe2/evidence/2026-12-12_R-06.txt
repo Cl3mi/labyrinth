@@ -1,0 +1,56 @@
+R-06: restore from a volume snapshot (staging), 2026-12-12
+
+Procedure (no registered steps existed; chosen so that the live disk and the tofu state stay untouched): fingerprint live staging -> cmk create snapshot of team02-app-staging-data -> cmk create volume from it -> attach to app-staging as a second disk -> relabel the copy (r06-copy, so the live disk keeps the only 'team02-data' label) -> mount it by device -> temporary Postgres (same image, --network none) on the copy, local trust auth in the copy's pg_hba only -> fingerprint the copy -> fingerprint live again -> remove container, unmount, detach, delete copy volume and manual snapshot -> tofu plan.
+Deviation from the wording 'restore the staging data volume': restored side by side and compared, not swapped in for the live disk (swapping would detach staging's live database and diverge from the tofu state).
+
+Raw output:
+== R-06 18:29:23
+fingerprint live staging (before the snapshot):
+game|6|93e7d10ac82902a15df3cf02d1dfeb52
+player_result|12|f28339c035a4a6d0cda6594c864e0b29
+game_snapshot|0|
+snapshot of team02-app-staging-data (b47be62a-…) at 18:29:25:
+  id 943cc6fb-887b-4d66-af90-f21dca1390b3 state BackedUp size 57212928
+snapshot done after 4 s
+volume from snapshot: bc2c0ca2-5023-44f8-b29f-1baf226b2204 after 4 s
+attached: team02-r06-restore 2 team02-app-staging
+attached after 8 s
+vdb  /srv/data  team02-data
+vdc             team02-data
+copy disk: /dev/vdc (live data disk /dev/vdb stays on /srv/data)
+Recovering journal.
+.team02-app-staging
+postgres on the copy ready after 2 s
+2026-12-12 18:30:03.366 UTC [19] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-12 18:30:03.375 UTC [19] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.003 s, sync=0.003 s, total=0.012 s; sync files=2, longest=0.002 s, average=0.002 s; distance=0 kB, estimate=0 kB; lsn=0/1A77CE8, redo lsn=0/1A77CE8
+2026-12-12 18:30:03.387 UTC [1] LOG:  database system is ready to accept connections
+fingerprint of the copy:
+psql: error: connection to server on socket "/run/postgresql/.s.PGSQL.5432" failed: FATAL:  Peer authentication failed for user "labyrinth_owner"
+fingerprint of the copy (restored from snapshot 943cc6fb):
+game|6|93e7d10ac82902a15df3cf02d1dfeb52
+player_result|12|f28339c035a4a6d0cda6594c864e0b29
+game_snapshot|0|
+fingerprint live staging (after):
+game|6|93e7d10ac82902a15df3cf02d1dfeb52
+player_result|12|f28339c035a4a6d0cda6594c864e0b29
+game_snapshot|0|
+== cleanup 18:30:36
+temp postgres removed
+copy unmounted
+/dev/vdb
+detached: team02-r06-restore vm= None
+volume deleted: True
+snapshot deleted: True
+-- remaining volumes:
+   ROOT-206 team02-game-01
+   team02-ops-data team02-ops
+   team02-app-staging-data team02-app-staging
+   ROOT-349 team02-ops
+   ROOT-350 team02-app-staging
+   ROOT-351 team02-app-prod
+   ROOT-352 team02-db-prod
+   team02-db-prod-data team02-db-prod
+vdb     /srv/data  team02-data
+tofu plan exit=0 (0 = no changes)
+
+Result: PASS. The copy restored from snapshot 943cc6fb (crash-consistent; Postgres ran its end-of-recovery checkpoint) has the live fingerprint: game 6/93e7d10a…, player_result 12/f28339c0…, game_snapshot 0. Snapshot 4 s, volume from snapshot 4 s, attach 4 s, Postgres ready 2 s: about 45 s from the snapshot to the verified copy. Everything removed again; tofu plan exit 0.

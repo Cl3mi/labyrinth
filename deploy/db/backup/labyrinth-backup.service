@@ -1,0 +1,24 @@
+# Nightly cleanup + encrypted backup of the labyrinth database (backup.sh), started
+# by labyrinth-backup.timer. The stack lives in /home/deploy/labyrinth/db (copied
+# there by the deploy), its rendered env file is .env there (0600, owner deploy):
+# BACKUP_ENV names the environment, the secrets are read by the script.
+[Unit]
+Description=Labyrinth: nightly DB cleanup and encrypted backup to S3
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+# the database is on the data volume; never run on a VM without it
+RequiresMountsFor=/srv/data
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+UMask=0077
+EnvironmentFile=/home/deploy/labyrinth/db/.env
+ExecStart=/home/deploy/labyrinth/db/backup/backup.sh ${BACKUP_ENV}
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes

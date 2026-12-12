@@ -1,0 +1,115 @@
+Prod go-live checks, 2026-12-12 (C-03, S-16, G-01 prod, G-02, S-13/S-14/S-20 after prod, A-01 start)
+
+Go-live commit pushed 15:45:07 UTC; Delivery run 48993313359 (stufe2-verify, R42): staging deploy+verify, prod-gate live=true, Deploy to production 15:50:47, Verify production 15:50:56 UTC. Ops run 48993313308 green (prod targets on).
+
+== C-03 lobby 15:51:24
+Team02 Cloud / Autoscale #1 ws://172.16.20.14:8082 LOBBY 0
+Team02 Cloud / Autoscale #2 ws://172.16.20.14:8083 LOBBY 0
+Team02 Staging #1 ws://172.16.20.22:9182 LOBBY 0
+Team02 Prod #1 ws://172.16.20.22:9082 LOBBY 0
+Team02 Prod #2 ws://172.16.20.22:9083 LOBBY 0
+== host_audit in the run:
+2026-12-12T15:49:23.0583364Z host_audit db-prod
+2026-12-12T15:49:23.1820818Z host_audit db-prod: all checks passed
+2026-12-12T15:50:43.7228548Z host_audit app-prod
+2026-12-12T15:50:43.8394709Z host_audit app-prod: all checks passed
+== S-16 5432 on db-prod:
+team02-app-staging -> 10.1.2.21:5432: refused/timeout
+team02-ops -> 10.1.2.21:5432: refused/timeout
+app-prod -> labyrinth_app login: TCP-OK
+2
+
+== G-01 prod game Alice,Bob on ws://172.16.20.22:9082 at 15:52:03
+OK game players=2 game_over=9.5s winner=Bob scripted_turns=5 ai_turns=3 total=9.8s
+Loki: 4 prod game line(s) since the game, 0 matching Alice|Bob|10.98. (last hour)
+negative control, docker logs of app-prod game-1 since the game: 0
+== G-02 \d player_result on db-prod
+                         Table "public.player_result"
+       Column        |          Type          | Collation | Nullable | Default 
+---------------------+------------------------+-----------+----------+---------
+ game_id             | uuid                   |           | not null | 
+ player_id           | uuid                   |           | not null | 
+ is_bot              | boolean                |           | not null | 
+ placement           | integer                |           | not null | 
+ score               | integer                |           | not null | 
+ treasures_collected | integer                |           | not null | 
+ steps_taken         | integer                |           | not null | 
+ tiles_pushed        | integer                |           | not null | 
+ achievements        | character varying(500) |           | not null | 
+ ended_game          | boolean                |           | not null | 
+Indexes:
+    "player_result_pkey" PRIMARY KEY, btree (game_id, player_id)
+Foreign-key constraints:
+    "player_result_game_id_fkey" FOREIGN KEY (game_id) REFERENCES game(id)
+
+Note G-01: the negative control (docker logs) is 0 on prod as well, because prod logs at WARN (D12) and the names never reach the log; masking itself is shown by the local negative control (G-01 local).
+
+== S-13 after prod, 15:52:46
+Not shown: 65522 filtered tcp ports (no-response)
+22/tcp   open  ssh
+3000/tcp open  ppp
+9082/tcp open  unknown
+9083/tcp open  emc-pp-mgmtsvc
+9084/tcp open  aurora
+9085/tcp open  ibm-rsyscon
+9086/tcp open  net2display
+9087/tcp open  classic
+9088/tcp open  sqlexec
+9089/tcp open  sqlexec-ssl
+9090/tcp open  zeus-admin
+9091/tcp open  xmltec-xmlmail
+9182/tcp open  unknown
+Nmap done: 1 IP address (1 host up) scanned in 66.19 seconds
+== S-14 from ops against app-prod and db-prod, 15:53:52
+-- 10.1.2.20
+Not shown: 65520 filtered tcp ports (no-response)
+22/tcp    open  ssh
+8080/tcp  open  http-proxy
+8899/tcp  open  ospf-lite
+9082/tcp  open  unknown
+9083/tcp  open  emc-pp-mgmtsvc
+9084/tcp  open  aurora
+9085/tcp  open  ibm-rsyscon
+9086/tcp  open  net2display
+9087/tcp  open  classic
+9088/tcp  open  sqlexec
+9089/tcp  open  sqlexec-ssl
+9090/tcp  open  zeus-admin
+9091/tcp  open  xmltec-xmlmail
+9100/tcp  open  jetdirect
+12345/tcp open  netbus
+-- 10.1.2.21
+Not shown: 65531 filtered tcp ports (no-response)
+22/tcp    open  ssh
+9100/tcp  open  jetdirect
+9187/tcp  open  unknown
+12345/tcp open  netbus
+nmap removed again
+
+== S-20 after prod 15:57:11
+firewall: [('tcp', 22, 22, '10.98.0.0/16'), ('tcp', 3000, 3000, '10.98.0.0/16'), ('tcp', 9082, 9091, '10.98.0.0/16'), ('tcp', 9182, 9182, '10.98.0.0/16')]
+forwards: [('tcp', 22, 22, 'team02-ops'), ('tcp', 3000, 3000, 'team02-ops'), ('tcp', 9082, 9091, 'team02-app-prod'), ('tcp', 9182, 9182, 'team02-app-staging')]
+Result: PASS
+== Prometheus targets 15:57:11
+('alertmanager', 'ops', 'up') 1
+('alloy', 'ops', 'up') 1
+('alloy', 'prod', 'up') 2
+('blackbox', 'ops', 'up') 1
+('cadvisor', 'ops', 'up') 1
+('cadvisor', 'prod', 'up') 1
+('game_probe', 'prod', 'up') 10
+('game_probe', 'staging', 'up') 1
+('lobby', 'ops', 'up') 1
+('loki', 'ops', 'up') 1
+('node', 'ops', 'up') 1
+('node', 'prod', 'up') 2
+('node', 'staging', 'up') 1
+('postgres', 'prod', 'up') 1
+('prometheus', 'ops', 'up') 1
+('traefik', 'prod', 'up') 1
+('traefik', 'staging', 'up') 1
+== SLI now
+{'__name__': 'labyrinth:joinable:bool', 'env': 'staging'} 1
+{'__name__': 'labyrinth:joinable:bool', 'env': 'prod'} 1
+
+Results: C-03 PASS (lobby lists Team02 Prod #1/#2 at ws://172.16.20.22:9082/9083; host_audit db-prod and app-prod pass). S-16 PASS (5432 not reachable from app-staging and ops; app-prod connects, Hikari pool started). G-01 prod PASS (0 Loki hits; negative control see note). G-02 PASS (no username column). S-13, S-14 (app-prod, db-prod), S-20 PASS. All 29 Prometheus targets up; SLI joinable=1 for prod and staging. A-01 go-live: 2026-12-12 15:50:56 UTC.

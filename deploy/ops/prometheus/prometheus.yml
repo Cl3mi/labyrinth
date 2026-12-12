@@ -1,0 +1,87 @@
+# Prometheus on ops. Targets of the other VMs come from file_sd files that
+# deploy/scripts/render_targets.py writes at deploy time into
+# /etc/prometheus-targets (re-read on change, no restart). Retention (15 days or
+# 6 GB, whichever comes first) is set on the command line in compose.yml.
+#
+# No external_labels: every label of an alert ends up in the phone notification.
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+
+rule_files:
+  - rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
+scrape_configs:
+  # --- the ops stack itself (same Compose network) -----------------------------
+  - job_name: prometheus
+    static_configs:
+      - {targets: [localhost:9090], labels: {env: ops, vm: ops}}
+  - job_name: alertmanager
+    static_configs:
+      - {targets: [alertmanager:9093], labels: {env: ops, vm: ops}}
+  - job_name: blackbox
+    static_configs:
+      - {targets: [blackbox:9115], labels: {env: ops, vm: ops}}
+  # honor_labels: the exporter's env label (one exporter, several environments)
+  - job_name: lobby
+    honor_labels: true
+    static_configs:
+      - {targets: [lobby-exporter:9300], labels: {env: ops, vm: ops}}
+  - job_name: loki
+    file_sd_configs: [{files: [/etc/prometheus-targets/loki.json]}]
+
+  # --- game probes: WebSocket handshake through Traefik ---------------------------
+  # The file_sd label instance (<prefix>-N) stays the instance label; the address
+  # becomes the probe target and blackbox is scraped instead.
+  - job_name: game_probe
+    metrics_path: /probe
+    params:
+      module: [ws_handshake]
+    file_sd_configs: [{files: [/etc/prometheus-targets/probes.json]}]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # --- exporters on the VMs ------------------------------------------------------
+  # node: textfile metrics carry their own env (autoscaler, backups), so
+  # honor_labels. The autoscaler writes instance="N"; it becomes <env>-N, the
+  # instance label of the probes and the lobby-exporter.
+  - job_name: node
+    honor_labels: true
+    file_sd_configs: [{files: [/etc/prometheus-targets/node.json]}]
+    metric_relabel_configs:
+      - source_labels: [__name__, env, instance]
+        regex: 'labyrinth_instance_(?:running|healthy);([a-z]+);([0-9]+)'
+        target_label: instance
+        replacement: '${1}-${2}'
+  # cadvisor: only what the dashboards and ContainerRestarting use, and only named
+  # containers (keeps the TSDB small)
+  - job_name: cadvisor
+    file_sd_configs: [{files: [/etc/prometheus-targets/cadvisor.json]}]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'container_(cpu_usage_seconds_total|memory_working_set_bytes|spec_memory_limit_bytes|start_time_seconds|last_seen)'
+        action: keep
+      - source_labels: [name]
+        regex: ''
+        action: drop
+  - job_name: traefik
+    file_sd_configs: [{files: [/etc/prometheus-targets/traefik.json]}]
+  # alloy: only its drop counters. Its per-container rate limit drops a log flood
+  # on the VM, before Loki, so LogsDropped needs Alloy's own count.
+  - job_name: alloy
+    file_sd_configs: [{files: [/etc/prometheus-targets/alloy.json]}]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'loki_process_dropped_lines_total|loki_write_dropped_entries_total'
+        action: keep
+  - job_name: postgres
+    file_sd_configs: [{files: [/etc/prometheus-targets/postgres.json]}]

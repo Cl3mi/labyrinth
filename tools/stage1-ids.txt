@@ -1,0 +1,15 @@
+# Stage 1 identifiers (team02-game-01 and what belongs to it). No Stage 2 resource
+# may reference them: infra/scripts/plan_guard.sh refuses any plan that contains
+# one, and infra/scripts/stage1_snapshot.sh reads the VM and IP IDs from here.
+# Kept outside infra/ and deploy/ on purpose: the CI check stage1-id-check greps
+# those directories for these values. One "<kind> <value>" per line; the guard
+# matches every value as a substring of the plan JSON (the 8-character prefixes
+# cover the full IDs).
+vm 4914418f-8c82-4fd2-9dd6-75abaec33c9e
+network deae537a-4da7-49d3-aaa3-6abf01912b96
+ip 746aa0a9-7f65-4cf2-b0f8-b64795d08fc6
+ipaddress 172.16.20.14
+rule 3e0ab4e1
+rule 6c6705c3
+rule fbedff7e
+rule 07187bd7

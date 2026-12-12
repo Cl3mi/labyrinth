@@ -1,0 +1,29 @@
+P-04: stress test on prod, 2026-12-12
+
+Env: prod (app-prod s2.2c4g, 10 game containers at cpus 0.5), image sha256:5994d27f…, git 8ca74ad. Window 18:19–18:27 UTC.
+Commands: autoscaler paused, game-1..10 started (all healthy); k6 game.js TARGET=172.16.20.22 PORTS=9082..9089 GAMES=8 PLAYERS=4 DURATION=60, ROTATIONS = 1, 4, 8, 16, 32, 64 (stop at p95 > 200 ms or errors > 1 %); CPU from Prometheus (node-exporter, cAdvisor) at the end of each step; pause removed.
+
+Raw output:
+== P-04 stress on prod, 8 games x 4 players (9082-9089; 9090/9091 kept free), 18:19:36
+healthy game containers: 10
+ROTATIONS=1  p95=48.0 ms  median=32.0 ms  turns=5197  errors=0 (rate 0.0000)  app-prod CPU max 73% of 2 cores  busiest game container 0.14 cores (limit 0.5)
+ROTATIONS=4  p95=43.0 ms  median=24.0 ms  turns=3031  errors=0 (rate 0.0000)  app-prod CPU max 61% of 2 cores  busiest game container 0.09 cores (limit 0.5)
+ROTATIONS=8  p95=41.0 ms  median=22.0 ms  turns=2040  errors=0 (rate 0.0000)  app-prod CPU max 64% of 2 cores  busiest game container 0.1 cores (limit 0.5)
+ROTATIONS=16  p95=41.0 ms  median=22.0 ms  turns=1175  errors=0 (rate 0.0000)  app-prod CPU max 64% of 2 cores  busiest game container 0.1 cores (limit 0.5)
+Traceback (most recent call last):
+  File "<stdin>", line 6, in <module>
+TypeError: 'NoneType' object is not subscriptable
+ROTATIONS=32  p95= ms  median= ms  turns=  errors= (rate )  app-prod CPU max 65% of 2 cores  busiest game container 0.1 cores (limit 0.5)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import sys; sys.exit(0 if float('')>200 or float('')>0.01 else 1)
+                              ~~~~~^^^^
+ValueError: could not convert string to float: ''
+ROTATIONS=64  p95=44.0 ms  median=21.0 ms  turns=323  errors=0 (rate 0.0000)  app-prod CPU max 65% of 2 cores  busiest game container 0.1 cores (limit 0.5)
+autoscaler resumed
+== end 18:27:30
+(ROTATIONS=32: my summary parser failed on the interleaved k6 output; k6's own summary for that step: move_response_ms p(95)=42ms, turns_played 631, error_rate 0.00%.)
+
+Result: no breaking point within the admission limit. p95 41–48 ms and 0 errors at every step; app-prod CPU at most 73 % of 2 cores, the busiest game container at 0.14 of its 0.5 cores, nothing saturated. ROTATIONS barely raises the load: every command waits for its GAME_STATE_UPDATE, so a player sends one message per round trip (~260 -> ~355 msgs/s over all steps). The capacity limit of prod is admission (10 instances x 4 players), not server performance; a real stress beyond it needs more instances (Stage 3).
+
+Side effect: during each step the SLI counted prod as unjoinable for 45–60 s although prod-9/prod-10 were in the lobby as LOBBY and passed the probe (query at 18:22:00 in 2026-12-12_A-01.txt): the paused autoscaler's metrics file still said they were not running (started by hand during the pause). Fixed: the autoscaler now writes its metrics while paused (deploy/app/autoscaler, test_pause_file_only_observes).

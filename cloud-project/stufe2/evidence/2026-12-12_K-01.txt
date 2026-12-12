@@ -1,0 +1,49 @@
+K-01: cost, Stage 1 vs Stage 2, 2026-12-12 (estimate; measurement pending)
+
+Commands (read-only, cmk 6.6.0, project team02 = account PrjAcct-team02-3):
+  cmk quota summary projectid=<team02>
+  cmk quota statement account=PrjAcct-team02-3 domainid=<cap2026> startdate=… enddate=…
+  cmk list volumes / virtualmachines projectid=<team02>
+The tariff list API is not available to team accounts ("unknown command or API").
+
+Measured (quota statement):
+  2026-11-01..30 (Stage 1 only, whole month): ALLOCATED_VM 47.1064, IP_ADDRESS 3.1100,
+    VOLUME 8.8420 -> total 59.06 €
+  2026-12-01..10: 4.99 € (ALLOCATED_VM 4.18, IP 0.20, VOLUME 0.60): incomplete, the
+    platform aggregates usage with a delay of several days
+  2026-12-11 and 2026-12-12..13: 0.00 € (not processed yet)
+  quota summary 12.12.: balance -65.18 €, period 01.12.–13.12.
+
+Unit prices derived from November (one month, Stage 1 = 1 VM s2.2c4g, 1 IP, 20 GB root):
+  VM s2.2c4g 47.11 €/month; public IP 3.11 €/month; volume 8.84 €/20 GB = 0.44 €/GB·month.
+  Prices of s2.2c2g and s2.1c1g are not known (no tariff API); estimated pro rata of RAM
+  (11.78 €/GB·month), to be replaced by the measured statement.
+
+Estimated monthly cost (running 24/7):
+  | Resource                         | Stage 1 | Stage 2 (estimate)                 |
+  |----------------------------------|---------|------------------------------------|
+  | VMs                              | 47.11   | app-prod 47.11, ops ~23.56,        |
+  |                                  |         | app-staging ~11.78, db-prod ~11.78 |
+  |                                  |         | = ~94.23                           |
+  | Volumes                          | 8.84    | 4 x 20 GB root + 20 + 10 + 10 GB   |
+  |                                  |         | data = 120 GB -> ~53.04            |
+  | Public IP                        | 3.11    | 3.11                               |
+  | Total per month                  | 59.06   | ~150.38 (Stage 1 kept: ~209.44)    |
+  Not in the quota statement so far: S3 (state + backups, a few MB) and volume snapshots
+  (7 x 2 database volumes, incremental) — both appear as BUCKET/SNAPSHOT once billed.
+
+Justification (each "Ausgabe" explained):
+  - app-prod 4 GB: 10 game containers measured at 158.8 MiB peak each (M-00) + Traefik,
+    autoscaler, agents: 3.6 GB needed; the largest single item, sized from measurement.
+  - db-prod (own VM, D5): stateless app VMs for Stage 3, DB not reachable from outside.
+  - app-staging (D3): real isolation of the pre-prod test; smallest offering.
+  - ops 2 GB: runner, monitoring stack, bastion; without it no deploy and no alerting.
+  - Volumes: the root disks are the template's 20 GB (not chosen); data volumes 10/20 GB.
+  - Second public IP (D1): keeps Stage 1 untouched; 3.11 €/month.
+  - Savings available: cutover = stop Stage 1 (-59.06 €/month, D2); staging could be
+    stopped outside test windows (~ -18 €/month incl. its volumes, but its backup and
+    alerts would pause).
+
+Result: PARTIAL. Stage 1 measured (59.06 €/month); Stage 2 estimated at ~150 €/month
+from November unit prices. Open: replace the estimate with the quota statement for
+13.12.–20.12. once the platform has processed those days (cmd above).

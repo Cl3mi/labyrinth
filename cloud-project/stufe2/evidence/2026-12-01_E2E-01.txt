@@ -1,0 +1,25 @@
+E2E-01: local game to GAME_OVER through the whole stack (automated part)
+========================================================================
+
+Criterion and negative control: evidence/INDEX.md, entry E2E-01.
+
+------------------------------------------------------------------------
+Run 2026-12-01T23:36:21Z (E2E-01, RUN_ID 20261201T232501Z)
+Command:   /home/clemi/labyrinth/tests/faults/e2e_game.sh
+Criterion: lobby lists Team02 Local #1 with ws://127.0.0.1:9082; game to GAME_OVER; game FINISHED with 2 player_result rows; no username column
+Git:       b771cea + uncommitted changes
+Image:     labyrinth-server:dev sha256:1f5dca8d8c440b1a238762ad140e7550452c4c697291ce36f11ce6ff19799cbb
+Stack:     Compose project s2t-stack (app + db + agents + ops, fake lobby, webhook sink),
+           game containers: s2t-stack-game-1-1 cpus=0.5 mem_limit=300m s2t-stack-game-2-1 cpus=0.5 mem_limit=300m
+Host:      6 CPUs, 6802 MiB available at start; load source: scripts and k6 on the same host, through Traefik on 127.0.0.1
+
+[23:36:21] services: alertmanager=healthy alloy= blackbox= cadvisor=healthy fake-lobby= game-1=healthy game-2=healthy grafana=healthy lobby-exporter= loki=healthy node-exporter= postgres-exporter= postgres=healthy prometheus=healthy traefik=healthy webhook-sink=
+[23:36:21] fake lobby: Team02_Local_#1|ws://127.0.0.1:9082|LOBBY Team02_Local_#2|ws://127.0.0.1:9083|LOBBY
+  ok    lobby entry Team02 Local #1 -> ws://127.0.0.1:9082
+OK game players=2 game_over=15.0s winner=smoke-20261201T232501Z-e2e-2 scripted_turns=7 ai_turns=5 total=15.1s
+  ok    game to GAME_OVER through Traefik (protocol_smoke --game exit 0)
+  ok    game FINISHED, no snapshot, 2 player_result rows (1 AI)
+  ok    player_result has no username column
+
+End:     2026-12-01T23:36:36Z
+Verdict: PASS

@@ -1,0 +1,230 @@
+I-01: first plan (network, ops, staging), 2026-12-03
+
+Commands (infra/, OpenTofu 1.13.10, provider cloudstack 0.7.0, S3 backend):
+  tofu init
+  infra/scripts/stage1_snapshot.sh before-p1   -> identical to the baseline
+  tofu plan -var enable_prod=false -out p1     -> 10 to add, 0 to change, 0 to destroy
+  infra/scripts/plan_guard.sh p1               -> "plan_guard: OK; plan: 10 create", exit 0
+
+The first plan attempt failed while taking the state lock: both buckets had the
+default server-side encryption (SSE-S3) switched on at creation, and the platform's
+object store has no key for it ("SSE-S3 requires RUSTFS_SSE_S3_MASTER_KEY"), so
+every write was refused. The bucket default encryption was removed from both
+buckets; the state is encrypted by OpenTofu and the backups by age before upload.
+
+Not applied: the apply waits for the team review of the branch and the team keys.
+The user data appears only as hashes. Plan text:
+
+Acquiring state lock. This may take a few moments...
+
+OpenTofu used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+OpenTofu will perform the following actions:
+
+  # cloudstack_disk.data["app-staging"] will be created
+  + resource "cloudstack_disk" "data" {
+      + attach             = true
+      + delete_protection  = (known after apply)
+      + device_id          = (known after apply)
+      + disk_offering      = "d1.10"
+      + id                 = (known after apply)
+      + name               = "team02-app-staging-data"
+      + project            = "cd9db827-32a4-4680-a337-da9002ed7888"
+      + reattach_on_change = false
+      + shrink_ok          = false
+      + size               = (known after apply)
+      + tags               = (known after apply)
+      + virtual_machine_id = (known after apply)
+      + zone               = "15f6f0a7-389e-4ee7-b4fd-5036429aac48"
+    }
+
+  # cloudstack_disk.data["ops"] will be created
+  + resource "cloudstack_disk" "data" {
+      + attach             = true
+      + delete_protection  = (known after apply)
+      + device_id          = (known after apply)
+      + disk_offering      = "d1.20"
+      + id                 = (known after apply)
+      + name               = "team02-ops-data"
+      + project            = "cd9db827-32a4-4680-a337-da9002ed7888"
+      + reattach_on_change = false
+      + shrink_ok          = false
+      + size               = (known after apply)
+      + tags               = (known after apply)
+      + virtual_machine_id = (known after apply)
+      + zone               = "15f6f0a7-389e-4ee7-b4fd-5036429aac48"
+    }
+
+  # cloudstack_firewall.s2 will be created
+  + resource "cloudstack_firewall" "s2" {
+      + id            = (known after apply)
+      + ip_address_id = (known after apply)
+      + managed       = true
+      + parallelism   = 2
+      + project       = (known after apply)
+
+      + rule {
+          + cidr_list = [
+              + "10.98.0.0/16",
+            ]
+          + icmp_code = (known after apply)
+          + icmp_type = (known after apply)
+          + ports     = [
+              + "22",
+              + "3000",
+              + "9182",
+            ]
+          + protocol  = "tcp"
+          + uuids     = (known after apply)
+        }
+    }
+
+  # cloudstack_instance.vm["app-staging"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + delete_protection      = (known after apply)
+      + disk_offering          = (known after apply)
+      + display_name           = "team02-app-staging"
+      + expunge                = true
+      + group                  = (known after apply)
+      + id                     = (known after apply)
+      + ip_address             = "10.1.2.30"
+      + name                   = "team02-app-staging"
+      + network_id             = (known after apply)
+      + override_disk_offering = (known after apply)
+      + project                = "cd9db827-32a4-4680-a337-da9002ed7888"
+      + root_disk_size         = (known after apply)
+      + service_offering       = "s2.1c1g"
+      + start_vm               = true
+      + tags                   = (known after apply)
+      + template               = "f512a94a-337b-4e5f-a19a-14ddf7ad28da"
+      + uefi                   = false
+      + user_data              = "d928bf79857a9c5bde6419d34ef1b45760afee3a"
+      + zone                   = "15f6f0a7-389e-4ee7-b4fd-5036429aac48"
+    }
+
+  # cloudstack_instance.vm["ops"] will be created
+  + resource "cloudstack_instance" "vm" {
+      + delete_protection      = (known after apply)
+      + disk_offering          = (known after apply)
+      + display_name           = "team02-ops"
+      + expunge                = true
+      + group                  = (known after apply)
+      + id                     = (known after apply)
+      + ip_address             = "10.1.2.10"
+      + name                   = "team02-ops"
+      + network_id             = (known after apply)
+      + override_disk_offering = (known after apply)
+      + project                = "cd9db827-32a4-4680-a337-da9002ed7888"
+      + root_disk_size         = (known after apply)
+      + service_offering       = "s2.2c2g"
+      + start_vm               = true
+      + tags                   = (known after apply)
+      + template               = "f512a94a-337b-4e5f-a19a-14ddf7ad28da"
+      + uefi                   = false
+      + user_data              = "606a54e2096967adecee1c7c8262f68e535a7f87"
+      + zone                   = "15f6f0a7-389e-4ee7-b4fd-5036429aac48"
+    }
+
+  # cloudstack_network.s2 will be created
+  + resource "cloudstack_network" "s2" {
+      + acl_id                    = "none"
+      + bypass_vlan_overlap_check = false
+      + cidr                      = "10.1.2.0/24"
+      + display_text              = "team02-s2 (Stage 2)"
+      + endip                     = (known after apply)
+      + endipv6                   = (known after apply)
+      + gateway                   = "10.1.2.1"
+      + id                        = (known after apply)
+      + ip6gateway                = (known after apply)
+      + name                      = "team02-s2"
+      + network_domain            = (known after apply)
+      + network_offering          = "isolated-internet"
+      + project                   = "cd9db827-32a4-4680-a337-da9002ed7888"
+      + source_nat_ip             = true
+      + source_nat_ip_address     = (known after apply)
+      + source_nat_ip_id          = (known after apply)
+      + startip                   = (known after apply)
+      + startipv6                 = (known after apply)
+      + tags                      = (known after apply)
+      + zone                      = "15f6f0a7-389e-4ee7-b4fd-5036429aac48"
+    }
+
+  # cloudstack_port_forward.s2 will be created
+  + resource "cloudstack_port_forward" "s2" {
+      + id            = (known after apply)
+      + ip_address_id = (known after apply)
+      + managed       = true
+      + project       = (known after apply)
+
+      + forward {
+          + private_end_port   = 22
+          + private_port       = 22
+          + protocol           = "tcp"
+          + public_end_port    = 22
+          + public_port        = 22
+          + uuid               = (known after apply)
+          + virtual_machine_id = (known after apply)
+        }
+      + forward {
+          + private_end_port   = 3000
+          + private_port       = 3000
+          + protocol           = "tcp"
+          + public_end_port    = 3000
+          + public_port        = 3000
+          + uuid               = (known after apply)
+          + virtual_machine_id = (known after apply)
+        }
+      + forward {
+          + private_end_port   = 9182
+          + private_port       = 9182
+          + protocol           = "tcp"
+          + public_end_port    = 9182
+          + public_port        = 9182
+          + uuid               = (known after apply)
+          + virtual_machine_id = (known after apply)
+        }
+    }
+
+  # cloudstack_snapshot_policy.data["app-staging"] will be created
+  + resource "cloudstack_snapshot_policy" "data" {
+      + id            = (known after apply)
+      + interval_type = "DAILY"
+      + max_snaps     = 7
+      + schedule      = "30:03"
+      + tags          = (known after apply)
+      + timezone      = "Europe/Vienna"
+      + volume_id     = (known after apply)
+    }
+
+  # terraform_data.user_data["app-staging"] will be created
+  + resource "terraform_data" "user_data" {
+      + id     = (known after apply)
+      + input  = "a8b525d5de43bf94ed4eb5887621f260a5c5efd30019548b7ce5b4723af93ae7"
+      + output = (known after apply)
+    }
+
+  # terraform_data.user_data["ops"] will be created
+  + resource "terraform_data" "user_data" {
+      + id     = (known after apply)
+      + input  = "d88f7669617f167f5200a4ba48969da58822d2132ff709302806d9cd8a297613"
+      + output = (known after apply)
+    }
+
+Plan: 10 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + network_id = (known after apply)
+  + public_ip  = (known after apply)
+  + vm_ips     = {
+      + app-staging = "10.1.2.30"
+      + ops         = "10.1.2.10"
+    }
+
+─────────────────────────────────────────────────────────────────────────────
+
+Saved the plan to: p1
+
+To perform exactly these actions, run the following command to apply:
+    tofu apply "p1"

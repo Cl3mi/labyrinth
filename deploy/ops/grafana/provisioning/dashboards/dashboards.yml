@@ -1,0 +1,14 @@
+# Dashboards from the repo (deploy/ops/grafana/dashboards), read-only: changes in
+# the UI cannot be saved and provisioned dashboards cannot be deleted. Change the
+# JSON in the repo and deploy.
+apiVersion: 1
+providers:
+  - name: labyrinth
+    folder: Labyrinth
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

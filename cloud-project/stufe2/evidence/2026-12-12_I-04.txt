@@ -1,0 +1,66 @@
+I-04: apply #2 (prod) only creates, 2026-12-12
+
+Operator: Clemens (laptop, OpenTofu 1.13.10, provider 0.7.0), stufe2 after 9a4e38e; plan p2 with -var enable_prod=true.
+Commands: stage1_snapshot.sh before-p2; tofu plan -var enable_prod=true -out p2; plan_guard.sh p2 (REFUSED terraform_data.port_forward replace -> ALLOW_DELETE='terraform_data.port_forward' only); tofu apply p2; tofu plan -var enable_prod=true -detailed-exitcode; stage1_snapshot.sh after-p2; cmk list snapshotpolicies (R-04); collect_host_keys.sh db-prod app-prod; first-boot checks.
+
+Plan p2 (resources with an action):
+  create cloudstack_instance.vm[app-prod] team02-app-prod s2.2c4g 10.1.2.20
+  create cloudstack_instance.vm[db-prod]  team02-db-prod  s2.1c1g 10.1.2.21
+  create cloudstack_disk.data[db-prod] team02-db-prod-data d1.10
+  create terraform_data.snapshot_policy[db-prod], terraform_data.user_data[app-prod|db-prod]
+  update cloudstack_firewall.s2: rule ports 22,3000,9182 -> 22,3000,9082-9091,9182, cidr 10.98.0.0/16 unchanged (provider replaces the rule block: ports briefly closed, never wider)
+  replace terraform_data.port_forward (R47: a change of the wanted forwards is a replace; the forwards were gone ~16 s)
+
+Apply output:
+apply #2 start 15:38:23
+terraform_data.port_forward: Destroying... [id=e895e70d-fbbc-3a45-01c7-6532e5878b5c]
+terraform_data.port_forward: Provisioning with 'local-exec'...
+terraform_data.port_forward (local-exec): port_forward: deleted 0fd4dc25-1397-4037-bb29-4629d161bf7e
+terraform_data.port_forward (local-exec): port_forward: deleted 6bdaf3db-34fe-4161-80ba-0213bb4082cd
+terraform_data.port_forward (local-exec): port_forward: deleted eabe2a0f-8695-4bfc-bb76-4f2a0b9be694
+terraform_data.port_forward (local-exec): port_forward: 4905c99e-6430-451e-96b5-72e396913a01 in sync
+terraform_data.port_forward: Destruction complete after 7s
+terraform_data.user_data["app-prod"]: Creation complete after 0s [id=1edadf1e-19fa-0cbb-cb00-311feef39a18]
+terraform_data.user_data["db-prod"]: Creation complete after 0s [id=b32627c4-a7bf-8638-fe6f-2b6f5fd44595]
+cloudstack_firewall.s2: Modifications complete after 21s [id=4905c99e-6430-451e-96b5-72e396913a01]
+cloudstack_instance.vm["app-prod"]: Creation complete after 16s [id=735ff67f-361e-4dd3-b3cf-00a9daea4c48]
+cloudstack_instance.vm["db-prod"]: Creation complete after 17s [id=ee8b08ec-66e5-4fd4-9236-f0e19cfd8c51]
+terraform_data.port_forward: Creating...
+terraform_data.port_forward: Provisioning with 'local-exec'...
+terraform_data.port_forward (local-exec): port_forward: created tcp 9082-9091 -> 735ff67f-361e-4dd3-b3cf-00a9daea4c48:9082-9091
+terraform_data.port_forward (local-exec): port_forward: created tcp 9182-9182 -> 97989959-e80c-488b-8ef5-5d69af38bf94:9182-9182
+cloudstack_disk.data["db-prod"]: Creation complete after 6s [id=d6a16187-b593-4530-a700-86a2d5cf1a78]
+terraform_data.port_forward (local-exec): port_forward: created tcp 22-22 -> 758a8b13-3b48-4c24-8bc0-edcf02eb9eb1:22-22
+terraform_data.snapshot_policy["db-prod"] (local-exec): snapshot_policy: d6a16187-b593-4530-a700-86a2d5cf1a78: policy set (DAILY 30:03 Europe/Vienna, keep 7)
+terraform_data.snapshot_policy["db-prod"]: Creation complete after 1s [id=f85952d8-47bd-16f6-dc94-9f488711742e]
+terraform_data.port_forward (local-exec): port_forward: created tcp 3000-3000 -> 758a8b13-3b48-4c24-8bc0-edcf02eb9eb1:3000-3000
+terraform_data.port_forward (local-exec): port_forward: 4905c99e-6430-451e-96b5-72e396913a01 in sync
+terraform_data.port_forward: Creation complete after 9s [id=ead47af1-fb5c-357b-f1f7-986478fb3df8]
+Apply complete! Resources: 7 added, 1 changed, 1 destroyed.
+apply #2 end 15:38:59
+
+I-02 after p2: exit 0, No changes. I-05: before-p2 = after-p2 (diff empty).
+
+R-04:
+R-04 15:39:13:
+{'intervaltype': 1, 'maxsnaps': 7, 'schedule': '30:03', 'timezone': 'Europe/Vienna', 'volumename': 'team02-app-staging-data'}
+{'intervaltype': 1, 'maxsnaps': 7, 'schedule': '30:03', 'timezone': 'Europe/Vienna', 'volumename': 'team02-db-prod-data'}
+
+First boot of the prod VMs (collect_host_keys via ops; Step 3 checks):
+== db-prod
+ 1f 8b
+status: done
+team02-setup: done (db-prod)
+/dev/vdb /srv/data
+.team02-db-prod
+activating
+Mem:             895         340         128           1         573         554
+== app-prod
+ 1f 8b
+status: done
+team02-setup: done (app-prod)
+no /srv/data
+active
+Mem:            3915         479        2550           1        1120        3436
+
+Result: PASS. Only creates of prod resources; the one replace is the script-managed port-forward set (R47) and the one update adds 9082-9091 from the VPN only. Stage 1 unchanged, no drift, both database volumes have the daily snapshot policy, both prod VMs booted clean (db-prod data volume with marker; app-prod stateless by design).

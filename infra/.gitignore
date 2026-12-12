@@ -1,0 +1,10 @@
+# provider downloads, local state and plan files never go into git (the lock
+# file .terraform.lock.hcl does)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+plan.json
+errored_test.tfstate
+p[0-9]

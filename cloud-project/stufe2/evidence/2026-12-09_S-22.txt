@@ -1,0 +1,108 @@
+S-22: GitHub settings of Cl3mi/labyrinth, read-only API checks
+
+Goal:       7 (controlled delivery), 5 (security)
+Started:    2026-12-09T15:47:20Z
+Ended:      2026-12-09T15:52Z
+Git SHA:    fd081a3 (branch stufe2; PR #76 open into cloud-project)
+Who/how:    gh CLI as the repository owner, GET requests only. Secret and
+            variable NAMES only; no secret value can be read through the API.
+Criterion (INDEX, fixed before the run): as DESIGN 8 M4, revised 08.12.:
+  environments staging, production, ops, each limited to the branch
+  cloud-project; production without required reviewers (team decision; the prod
+  gate is the reviewed merged PR plus "live": true in deploy/envs/prod.json);
+  the M4 secret names per environment; no repository secrets; secret scanning
+  and push protection on; fork PR approval for all outside contributors;
+  workflow token read-only and not allowed to approve PRs; cloud-project
+  protected: PR with 1 approval, required checks "Build & Test" and "Lint",
+  no force push, no deletion.
+
+----------------------------------------------------------------------------
+1. Environments
+   gh api repos/Cl3mi/labyrinth/environments/<env>
+   gh api repos/Cl3mi/labyrinth/environments/<env>/deployment-branch-policies
+   gh api repos/Cl3mi/labyrinth/environments/<env>/secrets   (names)
+   gh api repos/Cl3mi/labyrinth/environments/<env>/variables (names)
+
+== env staging
+{"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false},"name":"staging","protection_rules":[{"reviewers":0,"type":"branch_policy"}]}
+[{"name":"cloud-project","type":"branch"}]
+["DB_APP_PASSWORD","DB_MONITOR_PASSWORD","DB_OWNER_PASSWORD","DEPLOY_SSH_KEY","S3_ACCESS_KEY","S3_SECRET_KEY"]
+[]
+== env production
+{"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false},"name":"production","protection_rules":[{"reviewers":0,"type":"branch_policy"}]}
+[{"name":"cloud-project","type":"branch"}]
+["DB_APP_PASSWORD","DB_MONITOR_PASSWORD","DB_OWNER_PASSWORD","DEPLOY_SSH_KEY","S3_ACCESS_KEY","S3_SECRET_KEY"]
+[]
+== env ops
+{"deployment_branch_policy":{"custom_branch_policies":true,"protected_branches":false},"name":"ops","protection_rules":[{"reviewers":0,"type":"branch_policy"}]}
+[{"name":"cloud-project","type":"branch"}]
+["DEPLOY_SSH_KEY","GRAFANA_ADMIN_PASSWORD","GRAFANA_ADMIN_USER","NTFY_TOPIC"]
+[]
+
+-> PASS: three environments, each only for cloud-project; production has no
+   required reviewers (as decided); all M4 secret names present.
+
+2. Repository secrets and variables
+   gh api repos/Cl3mi/labyrinth/actions/secrets
+   gh api repos/Cl3mi/labyrinth/actions/variables
+
+{"names":[],"total_count":0}
+[{"name":"DELIVERY_ENABLED","value":"true"}]
+
+-> PASS: no repository secrets. DELIVERY_ENABLED=true (not secret).
+
+3. Code security and Actions settings
+   gh api repos/Cl3mi/labyrinth -q .security_and_analysis
+   gh api repos/Cl3mi/labyrinth/actions/permissions/fork-pr-contributor-approval
+   gh api repos/Cl3mi/labyrinth/actions/permissions/workflow
+
+{"dependabot_security_updates":{"status":"disabled"},"secret_scanning":{"status":"enabled"},"secret_scanning_non_provider_patterns":{"status":"disabled"},"secret_scanning_push_protection":{"status":"enabled"},"secret_scanning_validity_checks":{"status":"disabled"}}
+{"approval_policy":"all_external_contributors"}
+{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}
+
+-> PASS: secret scanning and push protection on; fork PRs of every external
+   contributor need approval; GITHUB_TOKEN read-only by default, cannot approve
+   PRs. (Observation: Dependabot *security updates* are off; the weekly version
+   updates from .github/dependabot.yml are separate and not checked here.)
+
+4. Protection of cloud-project
+   gh api repos/Cl3mi/labyrinth/rulesets
+   gh api repos/Cl3mi/labyrinth/rulesets/28614580
+   gh api repos/Cl3mi/labyrinth/rules/branches/cloud-project
+   gh api repos/Cl3mi/labyrinth/branches/cloud-project/protection
+   gh pr view 76 --json baseRefName,mergeStateStatus,reviewDecision,state
+
+ruleset 28614580 "cloud-project", enforcement active, target branch
+  conditions: {"ref_name":{"exclude":[],"include":[]}}
+  rules: deletion; non_fast_forward; pull_request (required_approving_review_count 1);
+         required_status_checks: "Build & Test",
+         "Lint (Dockerfiles, shell, YAML, workflows, secrets, Stage 1 ids)"
+  bypass_actors: []
+rules that apply to the branch cloud-project (rules/branches/cloud-project):
+  []
+classic branch protection of cloud-project:
+  required_pull_request_reviews.required_approving_review_count 1
+  required_status_checks: none
+  enforce_admins false, allow_force_pushes false, allow_deletions false
+PR #76: {"baseRefName":"cloud-project","mergeStateStatus":"BLOCKED","reviewDecision":"REVIEW_REQUIRED","state":"OPEN"}
+
+-> FAIL (partly): the ruleset has the right rules but its branch condition is
+   empty (include []), so it applies to no branch: GitHub lists no ruleset rule
+   for cloud-project. What actually protects cloud-project is the classic
+   branch protection: a PR with 1 approving review, no force push, no deletion.
+   The checks "Build & Test" and "Lint" are NOT required by GitHub today; a PR
+   with red CI could be merged once approved. enforce_admins is off, so the
+   owner could bypass the review (the owner is absent).
+   Fix (owner token, Administration write; not run, no GitHub writes in this
+   check): set the ruleset's condition to include refs/heads/cloud-project, then
+   repeat `gh api repos/Cl3mi/labyrinth/rules/branches/cloud-project`, which must
+   list pull_request and required_status_checks. Command in HANDOVER.md.
+   Until then the team rule is: merge only with all CI checks green.
+
+5. Runner and deploy keys (for later steps)
+   gh api repos/Cl3mi/labyrinth/actions/runners -q .total_count   -> 0 (Task 16)
+   gh api repos/Cl3mi/labyrinth/keys -q length                     -> 1
+
+Verdict: FAIL on item 4 (required checks not enforced because the ruleset
+targets no branch); items 1-3 PASS. Re-run item 4 after the fix and record the
+result as a new S-22 file.

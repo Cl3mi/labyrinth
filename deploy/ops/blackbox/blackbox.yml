@@ -1,0 +1,21 @@
+# blackbox-exporter modules.
+#
+# ws_handshake: the WebSocket upgrade a game client sends, over plain TCP, to the
+# game port on Traefik. Only a running game container answers 101 Switching
+# Protocols; Traefik itself answers 502 for a stopped one and the TCP port stays
+# open, so a plain TCP check would stay green while the game is down. The probe
+# closes the connection right after the 101, before any game message.
+#
+# blackbox appends "\n" to every send; the request therefore ends in "\r\n" + "\n",
+# which ends the headers for Traefik (Go's HTTP parser accepts a bare LF line) and
+# leaves no stray byte that the game would read as a WebSocket frame.
+modules:
+  ws_handshake:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      query_response:
+        - send: "GET /game HTTP/1.1\r\nHost: labyrinth\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+        - expect: "^HTTP/1.1 101"

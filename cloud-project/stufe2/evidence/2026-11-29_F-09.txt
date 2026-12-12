@@ -1,0 +1,72 @@
+F-09: idle client through Traefik (Traefik app stack spike)
+================================================
+
+Result: PASS. With Traefik's default entry-point readTimeout (60s) and with
+readTimeout 10s, every connection stayed open for 300 s idle, in the lobby and
+in a running game, and still worked both ways afterwards. Chosen value: 10s
+(it bounds unfinished handshakes; it does not apply to upgraded WebSockets).
+
+Environment
+- laptop, Linux 7.3.6, 6 CPUs, Docker 29.10.1, Compose 5.8.1
+- git: be228d7 + the uncommitted Traefik app stack files (deploy/app/compose.yml,
+  deploy/app/traefik/dynamic.yml, deploy/local/compose.override.yml)
+- game image labyrinth-server:dev, image ID sha256:e3d996c49e3e205293bf1c7dd59a28ef8cf8efb62a216b6f418330333e222d72
+- traefik:v3.7.20@sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28
+
+Conditions
+- local stack (project s2t-stack): Traefik on the labyrinth bridge network,
+  game-1 and game-2 (cpus 0.5, mem 300m, in-memory DB), fake lobby
+- clients on the laptop -> 127.0.0.1:9082 (entry point game1, lobby run) and
+  127.0.0.1:9083 (game2, game run); both runs in parallel, 2 players each
+- idle = the client sends nothing (pings would be answered; the server sent
+  none); afterwards: lobby -> a third player joins and both idle players must
+  see it; game -> each idle player sends a push and must get an answer
+
+Commands
+  docker compose -p s2t-stack --env-file <local env> -f deploy/app/compose.yml \
+    -f deploy/local/compose.override.yml up -d --wait traefik fake-lobby game-1 game-2
+  python3 loadtest/smoke/idle_client.py --url ws://127.0.0.1:9082/game --seconds 300
+  python3 loadtest/smoke/idle_client.py --url ws://127.0.0.1:9083/game --game --seconds 300
+  Run 1: the readTimeout variables removed from the compose file (Traefik
+  default); Run 2: readTimeout 10s on every game entry point.
+  Effective value read back: curl 127.0.0.1:8088/api/entrypoints/game1
+
+--- Run 1: Traefik default readTimeout
+UTC start 2026-11-29T11:03:15Z  end 2026-11-29T11:08:16Z
+api/entrypoints/game1 transport.respondingTimeouts: {"readTimeout": "1m0s", "idleTimeout": "3m0s"}
+idle lobby start (UTC 11:03:15)
+idle-f09d-lobby-1: open, round trip ok; frames received while idle: 0
+idle-f09d-lobby-2: open, round trip ok; frames received while idle: 0
+OK idle lobby 300s, 2/2 connections open
+rc=0
+idle game start (UTC 11:03:15)
+idle-f09d-game-1: open, round trip ok; frames received while idle: 3
+idle-f09d-game-2: open, round trip ok; frames received while idle: 3
+OK idle game 300s, 2/2 connections open
+rc=0
+
+--- Run 2: readTimeout 10s
+UTC start 2026-11-29T11:08:41Z  end 2026-11-29T11:13:41Z
+api/entrypoints/game1 and game2 transport.respondingTimeouts: {'readTimeout': '10s', 'idleTimeout': '3m0s'}
+idle lobby start (UTC 11:08:41)
+idle-f09t-lobby-1: open, round trip ok; frames received while idle: 0
+idle-f09t-lobby-2: open, round trip ok; frames received while idle: 0
+OK idle lobby 300s, 2/2 connections open
+rc=0
+idle game start (UTC 11:08:41)
+idle-f09t-game-1: open, round trip ok; frames received while idle: 3
+idle-f09t-game-2: open, round trip ok; frames received while idle: 3
+OK idle game 300s, 2/2 connections open
+rc=0
+
+--- Control: the 10s value is active before the upgrade
+A TCP client sends "GET /game HTTP/1.1\r\nHost: x\r\n" to 127.0.0.1:9082 and never
+finishes the headers:
+incomplete handshake: server closed/answered after 10.0s: b''
+
+Verdict: PASS for both values (all 4 connections per run open after 300 s, round
+trip ok). readTimeout bounds reading a request, i.e. the handshake. This is
+consistent with Go's HTTP server clearing the read deadline when it hands an
+upgraded connection over to the proxy, so idle game
+connections are not affected. 10s chosen: an unfinished handshake (slow-header
+connection flood) holds a connection for 10 s instead of 60 s.

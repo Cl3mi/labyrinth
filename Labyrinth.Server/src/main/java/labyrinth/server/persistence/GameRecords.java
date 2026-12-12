@@ -29,7 +29,6 @@ public final class GameRecords {
 
     public record PlayerResult(
             UUID playerId,
-            String username,
             boolean bot,
             int placement,
             int score,

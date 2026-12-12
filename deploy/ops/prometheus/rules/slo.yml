@@ -1,0 +1,76 @@
+# Service level: player-visible availability.
+#
+# An environment is joinable when at least one instance is listed in the lobby
+# with status LOBBY, answers the WebSocket handshake through Traefik and runs
+# (autoscaler). That is exactly what a player needs to join a game. The SLI is
+# the share of time an environment was joinable; the objective is 99.5 % for
+# prod, so the error budget is 0.5 %.
+#
+# Burn rate = error ratio over a window / error budget. A burn rate of 1 uses the
+# budget up in exactly the SLO period. Multi-window alerts (long window for
+# significance, short window so the alert stops soon after recovery):
+#   fast: 1h and 5m above 14.4 (2 % of a 30-day budget in an hour), page;
+#   slow: 6h and 30m above 6   (5 % of the budget in 6 hours), warning.
+#
+# Alert labels are only alertname, severity, env (and instance where there is
+# one): they are the whole text of the phone notification.
+groups:
+  - name: slo
+    rules:
+      # 1 if at least one instance is joinable, 0 otherwise. The second branch
+      # gives every environment with game probes a 0 when none is joinable
+      # (otherwise the series would be missing instead of 0).
+      - record: labyrinth:joinable:bool
+        expr: |
+          max by (env) (
+              (labyrinth_instance_in_lobby == 1)
+            and on (env, instance) (labyrinth_instance_status{status="LOBBY"} == 1)
+            and on (env, instance) (probe_success == 1)
+            and on (env, instance) (labyrinth_instance_running == 1)
+          )
+          or on (env)
+          0 * group by (env) (probe_success)
+
+      - record: labyrinth:sli:avg5m
+        expr: avg_over_time(labyrinth:joinable:bool[5m])
+      - record: labyrinth:sli:avg30m
+        expr: avg_over_time(labyrinth:joinable:bool[30m])
+      - record: labyrinth:sli:avg1h
+        expr: avg_over_time(labyrinth:joinable:bool[1h])
+      - record: labyrinth:sli:avg6h
+        expr: avg_over_time(labyrinth:joinable:bool[6h])
+
+      # error budget 0.005 (SLO 99.5 %)
+      - record: labyrinth:slo_burn:rate5m
+        expr: (1 - labyrinth:sli:avg5m) / 0.005
+      - record: labyrinth:slo_burn:rate30m
+        expr: (1 - labyrinth:sli:avg30m) / 0.005
+      - record: labyrinth:slo_burn:rate1h
+        expr: (1 - labyrinth:sli:avg1h) / 0.005
+      - record: labyrinth:slo_burn:rate6h
+        expr: (1 - labyrinth:sli:avg6h) / 0.005
+
+      - alert: NoFreeInstance
+        expr: labyrinth:joinable:bool{env="prod"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'NoFreeInstance {{ $labels.env }}'
+
+      - alert: SLOBurnFast
+        expr: |
+          max by (env) (labyrinth:slo_burn:rate1h{env="prod"} > 14.4)
+          and on (env)
+          max by (env) (labyrinth:slo_burn:rate5m{env="prod"} > 14.4)
+        labels: {severity: critical}
+        annotations:
+          summary: 'SLOBurnFast {{ $labels.env }}'
+
+      - alert: SLOBurnSlow
+        expr: |
+          max by (env) (labyrinth:slo_burn:rate6h{env="prod"} > 6)
+          and on (env)
+          max by (env) (labyrinth:slo_burn:rate30m{env="prod"} > 6)
+        labels: {severity: warning}
+        annotations:
+          summary: 'SLOBurnSlow {{ $labels.env }}'

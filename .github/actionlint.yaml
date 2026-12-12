@@ -1,0 +1,10 @@
+# Labels of the team's self-hosted runner on the ops VM.
+self-hosted-runner:
+  labels:
+    - team02
+    - ops
+paths:
+  # the Client coverage summary step is kept as it was before the Stage 2 jobs
+  .github/workflows/ci.yml:
+    ignore:
+      - 'SC2129'

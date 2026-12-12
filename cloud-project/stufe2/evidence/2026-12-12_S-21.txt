@@ -1,0 +1,31 @@
+S-21: no secrets in history or state, 2026-12-12
+
+Commands: gitleaks git (tests/lib/tools.sh, zricethezav/gitleaks:v8.28.0 pinned, repo .gitleaks.toml) over the whole history; tofu state pull | grep -E 'PASSWORD|SECRET|PRIVATE' (registered) and case-insensitive; negative control: a fake GitHub token committed on a local scratch branch, scanned, branch deleted (never pushed).
+
+Raw output:
+== S-21 16:01:35, git dce3d81
+-- gitleaks git (whole history, all branches reachable from HEAD):
+[90m4:01PM[0m [32mINF[0m [1mscanned ~6301485 bytes (6.30 MB) in 2.47s[0m
+[90m4:01PM[0m [32mINF[0m [1mno leaks found[0m
+exit 0
+-- tofu state pull | grep -ciE 'password|secret|private'
+state bytes: 19327
+1
+      9 "private"
+     24 "private_end_port"
+     24 "private_port"
+-- registered command: tofu state pull | grep -E 'PASSWORD|SECRET|PRIVATE' -> 0 line(s)
+-- context of the case-insensitive key "private":
+   cloudstack_disk/instances/private = 'bnVsbA=='
+   cloudstack_disk/instances/private = 'bnVsbA=='
+   cloudstack_disk/instances/private = 'bnVsbA=='
+   cloudstack_firewall/instances/private = 'bnVsbA=='
+   cloudstack_instance/instances/private = 'bnVsbA=='
+   cloudstack_instance/instances/private = 'bnVsbA=='
+   cloudstack_instance/instances/private = 'bnVsbA=='
+   cloudstack_instance/instances/private = 'bnVsbA=='
+   cloudstack_network/instances/private = 'bnVsbA=='
+-- negative control: planted fake GitHub token on local branch s21-negctl:
+[90m4:01PM[0m [33mWRN[0m [1mleaks found: 1[0m
+
+Result: PASS. History: no leaks. State: 0 lines for the registered pattern; case-insensitive hits are only field names (private_port, private_end_port) and OpenTofu's per-resource 'private' provider data, all base64 'null'. Negative control: the planted token is found (leaks found: 1).

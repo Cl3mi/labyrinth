@@ -1,0 +1,14 @@
+[Unit]
+Description=Labyrinth container autoscaler (one pass)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# AUTOSCALER_ENV, MIN_FREE, MIN_RUNNING, MAX_INSTANCES, NAME_PREFIX, PUBLIC_HOST,
+# BASE_PORT, VM_IP, COMPOSE_DIR come from this file (written by the deploy).
+EnvironmentFile=/etc/labyrinth/autoscaler.env
+RuntimeDirectory=labyrinth-autoscaler
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 /opt/labyrinth/autoscaler/autoscaler.py
+TimeoutStartSec=120

@@ -1,0 +1,10 @@
+# Build context is the repository root (docker build -f Labyrinth.Server/Dockerfile .).
+# Only the three Maven modules the server image needs are sent to the builder.
+*
+!Labyrinth.Contracts/pom.xml
+!Labyrinth.Contracts/src/
+!Labyrinth.ManagementClient/pom.xml
+!Labyrinth.ManagementClient/src/
+!Labyrinth.Server/pom.xml
+!Labyrinth.Server/src/
+**/target/

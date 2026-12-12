@@ -1,0 +1,39 @@
+R-02 (staging): backup readable and complete from a laptop
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: 15:06:58 ssh app-staging systemctl start labyrinth-backup.service -> s3://team02-backups/staging/2026-12-12T1507Z.dump.age; laptop: aws s3 cp, age -d with the team key, pg_restore -l (pinned postgres:17 image, no network); plaintext removed.
+
+Raw output:
+before:
+game|3|cd25f1b22f1f0d369f5a4b6a69d7c4a9
+player_result|6|c0620d3a76abad071fde531863cafe05
+game_snapshot|0|
+drop at 15:07:37
+DROP TABLE
+after drop:
+ERROR:  relation "player_result" does not exist
+LINE 6: FROM player_result t
+             ^
+restore_from_laptop: downloading s3://team02-backups/staging/2026-12-12T1507Z.dump.age
+restore_from_laptop: decrypting locally (10306 bytes)
+restore_from_laptop: restoring into staging on team02-app-staging
+tools/restore_from_laptop.sh: line 75: ssh -F /tmp/claude-1000/-home-clemi-master/6a88965b-9534-4ddd-b643-b0e71be2b4d8/scratchpad/ssh_config: No such file or directory
+restore_from_laptop: ERROR: restore on team02-app-staging failed
+after restore:
+ERROR:  relation "player_result" does not exist
+LINE 6: FROM player_result t
+             ^
+end 15:07:41; drop -> verified fingerprint: 4 s
+restore_from_laptop: downloading s3://team02-backups/staging/2026-12-12T1507Z.dump.age
+restore_from_laptop: decrypting locally (10306 bytes)
+restore_from_laptop: restoring into staging on team02-app-staging
+restore staging: restored into database labyrinth in 0 s
+restore_from_laptop: done in 3 s; compare tools/db_fingerprint.sql with the values before
+after restore:
+game|3|cd25f1b22f1f0d369f5a4b6a69d7c4a9
+player_result|6|c0620d3a76abad071fde531863cafe05
+game_snapshot|0|
+end 15:07:52 (drop was 15:07:37)
+
+Result: PASS. Backup uploaded in 17 s (10306 bytes encrypted). TABLE DATA for game and player_result present, game_snapshot data absent (pg_restore -l: flyway_schema_history, game, player_result).

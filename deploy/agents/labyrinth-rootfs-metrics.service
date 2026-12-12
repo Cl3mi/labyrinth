@@ -1,0 +1,15 @@
+# Root disk size and free space for node-exporter's textfile collector
+# (rootfs_metrics.sh), started by labyrinth-rootfs-metrics.timer. The directory
+# must exist (cloud-init); node-exporter mounts it read-only.
+[Unit]
+Description=Labyrinth: root filesystem metrics for node-exporter
+
+[Service]
+Type=oneshot
+ExecStart=/home/deploy/labyrinth/agents/rootfs_metrics.sh
+UMask=0022
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/node_exporter/textfile

@@ -1,0 +1,21 @@
+D-03 (staging): every game container on the deployed digest
+
+Env: staging (team02-app-staging 10.1.2.30, cpus 0.5, 1 game instance), branch stufe2-verify = stufe2 60f43e5 + TEMP ref swap (R42), image ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5. Run from Clemens' laptop over the NetBird VPN (address scrubbed).
+
+Commands: host_audit app-staging at the end of deploy-staging (run 48988942208) checks the digest of every game container; plus docker inspect from the laptop.
+
+Raw output:
+2026-12-12T15:04:57.2041097Z   DB_OWNER_PASSWORD: ***
+2026-12-12T15:04:57.2042694Z   DB_APP_PASSWORD: ***
+2026-12-12T15:04:57.2045033Z   DB_MONITOR_PASSWORD: ***
+2026-12-12T15:05:21.3571502Z host_audit app-staging
+2026-12-12T15:05:21.5006652Z host_audit app-staging: all checks passed
+2026-12-12T15:05:21.5012517Z deploy staging: done
+2026-12-12T15:05:29.1043542Z PASS remote-setup 0s
+2026-12-12T15:05:29.1731802Z PASS remote-probe 0s
+2026-12-12T15:05:29.4749733Z PASS remote-smoke 0s
+2026-12-12T15:05:35.6833307Z PASS remote-game 6s
+2026-12-12T15:05:35.7610056Z PASS remote-lobby 0s
+2026-12-12T15:05:35.7625877Z ALL PASSED (20261212T150529Z)
+
+Result: PASS. host_audit app-staging: all checks passed; game-1 runs ghcr.io/cl3mi/labyrinth-server@sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5.
