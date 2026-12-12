@@ -70,6 +70,10 @@ services:
     memswap_limit: 192m
     pids_limit: 64
     logging: *logging
+    environment:
+      # the image's own health check asks this URL (default localhost:8080), but
+      # cAdvisor listens on the internal address only
+      CADVISOR_HEALTHCHECK_URL: http://${VM_IP:?VM_IP is not set}:8080/healthz
     command:
       - --listen_ip=${VM_IP:?VM_IP is not set}
       - --port=8080

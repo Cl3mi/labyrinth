@@ -215,12 +215,16 @@ stack_access_log() {
     "$(grep -oE '"(ClientHost|ClientAddr|ClientPort|request_[A-Za-z-]+|origin_[A-Za-z-]+|downstream_[A-Za-z-]+)"' <<<"$log" | sort -u | xargs || true)none"
 }
 
-# Monitoring agents (deploy/agents): compose config and audit, node-exporter
-# answering on VM_IP (127.0.0.1 here; its textfile directory is a temp dir, so the
-# laptop gets no /var/lib/node_exporter), then the Alloy pipeline test.
+# Monitoring agents (deploy/agents): compose config and audit, node-exporter and
+# cAdvisor healthy and answering on VM_IP (node-exporter's textfile directory is
+# a temp dir, so the laptop gets no /var/lib/node_exporter), then the Alloy
+# pipeline test. VM_IP is 127.0.0.2, not 127.0.0.1: on a VM the agents listen on
+# the internal address only, so anything that still asks localhost (cAdvisor's
+# image health check did, first ops deploy 12.12.) must fail here too.
 AGENTS_PROJECT=s2t-agents
+AGENTS_IP=127.0.0.2
 agents_compose() {
-  VM_IP=127.0.0.1 ALLOY_ENV=local ALLOY_VM=laptop docker compose -p "$AGENTS_PROJECT" \
+  VM_IP=$AGENTS_IP ALLOY_ENV=local ALLOY_VM=laptop docker compose -p "$AGENTS_PROJECT" \
     -f "$AGENTS_COMPOSE" -f "$STACK_ENV_DIR/agents.override.yml" "$@"
 }
 stack_agents() {
@@ -233,13 +237,17 @@ services:
 YML
   python3 "$REPO_ROOT/tests/security/compose_audit.py" "$AGENTS_COMPOSE" "$STACK_ENV_DIR/agents.override.yml"
   agents_compose config -q
-  agents_compose up -d --wait --wait-timeout 60 node-exporter 2>&1 || true
+  # --wait fails when a container with a health check does not become healthy,
+  # exactly as the deploy's `up --wait` on the VM does
+  agents_compose up -d --wait --wait-timeout 90 node-exporter cadvisor 2>&1 \
+    || { agents_compose ps >&2; echo "agents not healthy with VM_IP=$AGENTS_IP" >&2; return 1; }
   local out="" end=$((SECONDS + 20))
-  until out=$(curl -fs 127.0.0.1:9100/metrics | grep '^node_load1 '); do
-    [ $SECONDS -lt $end ] || { agents_compose logs node-exporter >&2; echo "node_load1 not served on 127.0.0.1:9100" >&2; return 1; }
+  until out=$(curl -fs "$AGENTS_IP:9100/metrics" | grep '^node_load1 '); do
+    [ $SECONDS -lt $end ] || { agents_compose logs node-exporter >&2; echo "node_load1 not served on $AGENTS_IP:9100" >&2; return 1; }
     sleep 1
   done
   echo "$out"
+  expect_eq "cAdvisor health on $AGENTS_IP:8080" ok "$(curl -fs "$AGENTS_IP:8080/healthz")"
   agents_compose down -v --remove-orphans
   "$REPO_ROOT/deploy/agents/test_rootfs_metrics.sh"
 }
