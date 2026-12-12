@@ -3,10 +3,11 @@
 # upstream issue #355). scripts/port_forward.sh makes the forwards of the IP
 # exactly this set, like managed = true: a forward added by hand is removed at the
 # next change. It never opens the firewall (openfirewall=false), so only
-# firewall.tf opens ports. Any change (a replaced VM has a new id) replaces this
-# resource: the destroy removes the old forwards, the create sets the new ones.
-resource "terraform_data" "port_forward" {
-  input = {
+# firewall.tf opens ports. Provisioners run only on create, so any change (a
+# replaced VM has a new id) must replace this resource (triggers_replace): the
+# destroy removes the old forwards, the create sets the new ones.
+locals {
+  port_forward = {
     ip_address_id = cloudstack_network.s2.source_nat_ip_id
     project       = var.project
     forwards = [
@@ -20,6 +21,11 @@ resource "terraform_data" "port_forward" {
       }
     ]
   }
+}
+
+resource "terraform_data" "port_forward" {
+  input            = local.port_forward
+  triggers_replace = local.port_forward
 
   provisioner "local-exec" {
     command = "${path.module}/scripts/port_forward.sh"

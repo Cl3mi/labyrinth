@@ -10,6 +10,9 @@ resource "cloudstack_disk" "data" {
   zone               = var.zone
   project            = var.project
 
+  # No delete_protection: the platform does not allow updateVolume for team
+  # accounts (API error 432, Task 16 Step 3, 12.12.). prevent_destroy and
+  # plan_guard.sh (never deletes a disk) are the protection.
   lifecycle {
     prevent_destroy = true
   }

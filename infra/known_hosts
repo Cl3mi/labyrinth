@@ -5,3 +5,5 @@
 # (deploy/scripts/with_deploy_key.sh; the GitHub environment variable
 # SSH_KNOWN_HOSTS overrides it when set) and by infra/scripts/team_users.sh.
 # No entries until the VMs exist.
+ops ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICyBQxSJsZs7PaKlZDo717ZACW2ZE4hUA2la3pg4vhWI
+app-staging ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOCd/5fVhb1ez3etlLL+yVL+i7hNN0DWL5IVVT8FGzYI

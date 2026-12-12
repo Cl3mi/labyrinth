@@ -109,6 +109,18 @@ run "prod_enabled" {
     error_message = "the port forwards must name the team project"
   }
 
+  # provisioners run only on create: any change of the wanted forwards or policies
+  # (a replaced VM or disk has a new id) must replace the resource, or the scripts
+  # never run again (plan of 12.12. showed an in-place update)
+  assert {
+    condition     = terraform_data.port_forward.triggers_replace == terraform_data.port_forward.input
+    error_message = "terraform_data.port_forward must be replaced when its input changes (triggers_replace = input)"
+  }
+  assert {
+    condition     = alltrue([for k, v in terraform_data.snapshot_policy : v.triggers_replace == v.input])
+    error_message = "terraform_data.snapshot_policy must be replaced when its input changes (triggers_replace = input)"
+  }
+
   # public ports only on the Stage 2 source-NAT IP, from the VPN only
   assert {
     condition     = cloudstack_firewall.s2.ip_address_id == cloudstack_network.s2.source_nat_ip_id && cloudstack_firewall.s2.managed == true

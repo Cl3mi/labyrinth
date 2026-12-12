@@ -377,3 +377,30 @@ vm_ips = {
   "ops" = "10.1.2.10"
 }
 rc=0
+
+== Task 16 Step 3 and the VM replacement (12.12. afternoon) ==
+Step 3 on the first VMs: FAIL. user-data.txt starts with 1f 8b on both, but
+team02-setup aborted at `sshd -t` ("Missing privilege separation directory:
+/run/sshd"; sshd is socket-activated on the platform image), so no data volume, no
+Docker, no /etc/issue.d. ops still said cloud-init "done": runcmd had no set -e.
+Fixed in 9a024e4 (test infra/cloud-init/test_setup_order.sh); QEMU boot level
+ALL PASSED (8 profiles) before the next apply.
+Second finding in that plan: terraform_data.port_forward was an in-place update,
+so the scripts would not have re-run for the new VM ids; fixed with
+triggers_replace = input (tofu test RED -> GREEN) before applying.
+Apply p1r 14:41:56Z..14:42:46Z, exit 0, ALLOW_DELETE = the two VMs,
+terraform_data.port_forward, terraform_data.snapshot_policy["app-staging"]:
+  team02-ops 758a8b13-3b48-4c24-8bc0-edcf02eb9eb1, team02-app-staging
+  71e4890f-6c49-469e-a943-cb3d6fa078f6; data disks kept and re-attached (same ids);
+  forwards deleted and recreated for the new ids; snapshot policy "exists".
+I-02 after p1r: exit 0 "No changes". I-05 before-p1r = after-p1r (diff empty).
+New ops fingerprint (ED25519) SHA256:W3jCLZJKgGXEwiJ1ibCvQge6A91Yg5J4WIRLcoz7Pw8 = the line
+of /etc/issue.d on the CloudStack console (compared by Clemens); infra/known_hosts
+written by collect_host_keys.sh (app-staging's key read from ops).
+Step 3 on the new VMs: PASS on both: user-data 1f 8b; cloud-init status done,
+errors []; "team02-setup: done"; team02-data and docker active; /dev/vdb on
+/srv/data with marker .team02-<vm>; /etc/issue.d/team02-hostkey.issue present.
+delete_protection on the data disks: not available. tofu apply -> "The API
+[updateVolume] does not exist or is not available for the account" (error 432),
+nothing changed. Decision: no delete_protection; prevent_destroy and the guard's
+never-delete rule for disks remain the protection. I-02 afterwards: "No changes".
