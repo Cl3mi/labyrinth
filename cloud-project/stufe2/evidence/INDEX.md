@@ -1020,7 +1020,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** TCP times out from app-staging and ops; the login from app-prod works.
 - **Negative control:** a temporary ufw rule on db-prod allowing ops → the connect
   from ops succeeds; rule removed afterwards (CHANGELOG).
-- **Task:** 18 · **Evidence:** `<date>_S-16.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_C-03.txt` (S-16 section) · **Result 2026-12-12:** PASS. 5432 not reachable from app-staging and ops; app-prod connects, Hikari pool started.
 
 ## S-18 (cloud): Object Lock on the real backup bucket
 
@@ -1181,7 +1181,7 @@ an "Amendment" line before a new run instead, as above).
   `ws://<s2-ip>:9082/9083`; `host_audit.sh` PASS on app-prod and db-prod.
 - **Negative control:** a run with `live` false ends after staging (shown by every
   run before Task 18).
-- **Task:** 18 · **Evidence:** `<date>_C-03.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_C-03.txt` · **Result 2026-12-12:** PASS. The lobby lists Team02 Prod #1/#2 at ws://172.16.20.22:9082/9083; host audit of db-prod and app-prod passes; all 29 Prometheus targets up.
 
 ## G-01 (prod) / G-02: no names in Loki, no username column
 
@@ -1191,7 +1191,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** 0 Loki hits; no `username` column.
 - **Negative control:** (G-01) the same search over `docker logs` of that game
   container → hits.
-- **Task:** 18 · **Evidence:** `<date>_G-01-prod.txt`, `<date>_G-02.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_C-03.txt` (G-01 prod, G-02 sections) · **Result 2026-12-12:** PASS. G-01 prod: 0 Loki hits (negative control in the file); G-02: no `username` column.
 
 ## P-01..P-03: SLO load test on prod
 

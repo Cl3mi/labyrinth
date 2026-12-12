@@ -865,6 +865,10 @@ source), then writes a blameless postmortem.
 `cmk stop virtualmachine id=<team02-game-01>` → Stage 1 instances disappear from the
 lobby, only Stage 2 is left. **Rollback:** `cmk start virtualmachine ...`. Stage 1
 is deleted only in Stage 3.
+*(rev. 12.12. evening, PK-01: done differently. Since a stopped VM still counts
+against the RAM limit, Stage 1 was parked instead: stop, root snapshot, template,
+destroy with expunge. Network, IP and firewall rules stay; restore from the template
+in ~5 min, RUNBOOK §13.)*
 
 #### ⚠ MANUAL M9 – Emergency access (Web UI only)
 If SSH to a VM fails: Compute → **Instances** → VM → **View Console** (monitor icon).
@@ -879,13 +883,13 @@ Recovery for new VMs is "replace via `tofu`", by design.
 | Broken app VM | `tofu apply -replace=...` | ~5 min |
 | VM replaced, data volume not attached | services refuse to start (marker file); re-attach with the `cmk` step in RUNBOOK | ~10 min |
 | Broken DB | restore the latest dump from S3 into a fresh DB volume (from a laptop) | < 30 min |
-| Stage 2 broken overall | Stage 1 VM is still running (or `cmk start` after cutover) | ~30 s |
+| Stage 2 broken overall | restore Stage 1 from its template (parked 12.12., RUNBOOK §13) | ~5 min |
 | `tofu` would touch something unexpected | never apply; `plan_guard.sh` fails; Stage 1 is not in the configuration at all | – |
 
 ## 10. Risks and open points
 
 - No RAM headroom until Stage 1 is deleted (Stage 3); stopped VMs still count.
-  Mitigated by the gate in §5.2.
+  Mitigated by the gate in §5.2. *(Resolved 12.12.: Stage 1 parked, 8 of 12 GB used, PK-01.)*
 - Staging shares one VM between app and DB and ships no logs, so it does not test the
   app → DB network path or log shipping.
 - The platform is a single server, so our availability SLO depends on it; announced
