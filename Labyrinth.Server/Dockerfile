@@ -12,7 +12,7 @@
 #     class data archive (/app/app.jsa) is part of the entrypoint.
 
 # ---- build: the two library modules into the local Maven repo, then the server jar
-FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
+FROM maven:3.10.0-eclipse-temurin-27@sha256:a83dca2f65c72ace081f55a63231adbd6d88741caa4fdc68f7d5c9e450d1070c AS build
 WORKDIR /src
 COPY Labyrinth.Contracts/ Labyrinth.Contracts/
 COPY Labyrinth.ManagementClient/ Labyrinth.ManagementClient/
