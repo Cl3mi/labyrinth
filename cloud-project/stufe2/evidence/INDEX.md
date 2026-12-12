@@ -1048,7 +1048,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** gitleaks clean (allowed findings only as listed in `.gitleaksignore`);
   no grep hit.
 - **Negative control:** a planted fake secret on a scratch branch is found.
-- **Task:** 20 · **Evidence:** `<date>_S-21.txt` · **Result:** open.
+- **Task:** 20 · **Evidence:** `2026-12-12_S-21.txt` · **Result 2026-12-12:** PASS. History clean; state 0 hits (only field names and base64 null provider data case-insensitively); planted token found.
 
 ## I-02: no drift after the apply
 
@@ -1231,7 +1231,7 @@ an "Amendment" line before a new run instead, as above).
 - **Check:** the CloudStack quota API (`quotaSummary`, `quotaStatement` since
   go-live) through `cmk`, read-only.
 - **Pass:** a cost table per resource, Stage 1 vs Stage 2, with a justification.
-- **Task:** 19 · **Evidence:** `<date>_K-01.txt` · **Result:** open.
+- **Task:** 19 · **Evidence:** `2026-12-12_K-01.txt` · **Result 2026-12-12:** PARTIAL. Stage 1 measured 59.06 €/month (November statement); Stage 2 estimated ~150 €/month from those unit prices (no tariff API, usage aggregated with days of delay). Re-measure from the statement for 13.–20.12.
 
 ## GD-01 / PM-01: game day and postmortem
 
