@@ -234,9 +234,8 @@ def main(argv=None, env=None, runner=None) -> int:
     dry = "--dry-run" in argv
 
     state_dir = env.get("AUTOSCALER_STATE_DIR", "/run/labyrinth-autoscaler")
-    if os.path.exists(env.get("AUTOSCALER_PAUSE_FILE", "/etc/labyrinth/autoscaler.pause")):
-        print("paused, doing nothing")
-        return 0
+    paused = os.path.exists(env.get("AUTOSCALER_PAUSE_FILE", "/etc/labyrinth/autoscaler.pause"))
+    prom = env.get("AUTOSCALER_PROM_FILE", "/var/lib/node_exporter/textfile/autoscaler.prom")
 
     name = env.get("AUTOSCALER_ENV", "prod")
     cfg = Config(
@@ -258,10 +257,23 @@ def main(argv=None, env=None, runner=None) -> int:
         ps = parse_compose_ps(run(*base, "ps", "--all", "--format", "json"))
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"compose ps failed: {exc}", file=sys.stderr)
-        return 1
+        return 0 if paused else 1
     if ps is None:
         print("compose ps output not understood", file=sys.stderr)
-        return 1
+        return 0 if paused else 1
+
+    # Paused (deploy, maintenance): act on nothing and keep no idle state, but keep
+    # the running/healthy metrics current. The SLI counts an instance as joinable
+    # only while it runs here; a stale file hid joinable instances on 12.12.
+    if paused:
+        print("paused: metrics only")
+        if not dry:
+            observed = [Instance(n, *ps.get(n, (False, None)), None, None) for n in range(1, cfg.max_instances + 1)]
+            try:
+                _atomic_write(prom, render_prom(name, observed))
+            except OSError as exc:
+                print(f"cannot write {prom}: {exc}", file=sys.stderr)
+        return 0
 
     entries = None
     try:
@@ -319,7 +331,6 @@ def main(argv=None, env=None, runner=None) -> int:
                 except (OSError, subprocess.SubprocessError) as exc:
                     print(f"{label} game-{n} failed: {exc}", file=sys.stderr)
 
-    prom = env.get("AUTOSCALER_PROM_FILE", "/var/lib/node_exporter/textfile/autoscaler.prom")
     if dry:
         return 0
     try:

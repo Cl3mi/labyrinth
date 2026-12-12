@@ -59,8 +59,8 @@ zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 
 | Ziel | Umsetzung | Nachweis (ID) | Status | Messwert |
 |---|---|---|---|---|
-| 2 Performance | Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container | ST-00, P-00, F-09 (lokal) · P-01 (Prod) · F-03 (Staging) | erreicht | Zug-Antwort p95 54 / 48 / 47 ms, Median 48 ms bei 10 Spielen × 4 Spielern (P-01); Kaltstart routbar 6,66 s bei 0,5 CPU (F-03). Stresstest P-04 gestrichen (Cut-Liste) |
-| 4 Wiederherstellbarkeit | eigene DB-VM mit Datenvolume (fail-closed), nächtliche age-verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop | F-01, F-02, F-06, F-08, F-10, F-12, R-08 (lokal) · R-02, R-03, S-18, F-11, I-03 (Staging) · R-04 (Cloud) · R-05 (offen) | teilweise | Restore-Drill: Tabelle gelöscht → wiederhergestellt in 15 s, Fingerprints gleich (R-03); Absturz → routbar Median 7,01 s (F-11); VM ersetzt, Daten erhalten (I-03, 1:32 min); Löschen gesperrter Backups abgewiesen (S-18). Offen: erste nächtliche Prod-Sicherung (R-05, 13.12.) |
+| 2 Performance | Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container | ST-00, P-00, F-09 (lokal) · P-01, P-04 (Prod) · F-03 (Staging) | erreicht | Zug-Antwort p95 54 / 48 / 47 ms, Median 48 ms bei 10 Spielen × 4 Spielern (P-01); Stresstest bis 64 Rotationen je Zug: p95 ≤ 48 ms, 0 Fehler, CPU ≤ 73 % — Grenze ist die Zulassung (10 × 4 Spieler), nicht die Leistung (P-04); Kaltstart routbar 6,66 s bei 0,5 CPU (F-03) |
+| 4 Wiederherstellbarkeit | eigene DB-VM mit Datenvolume (fail-closed), nächtliche age-verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop | F-01, F-02, F-06, F-08, F-10, F-12, R-08 (lokal) · R-02, R-03, S-18, F-11, I-03 (Staging) · R-04, R-06, F-21 (Cloud) · R-05 (offen) | teilweise | Restore-Drill: Tabelle gelöscht → wiederhergestellt in 15 s, Fingerprints gleich (R-03); Absturz → routbar Median 7,01 s (F-11); VM ersetzt, Daten erhalten (I-03, 1:32 min); Löschen gesperrter Backups abgewiesen (S-18); Kopie aus Volume-Snapshot mit gleichem Fingerprint in ~45 s (R-06); app-prod nach Neustart in 51 s wieder in der Lobby (F-21). Offen: erste nächtliche Prod-Sicherung (R-05, 13.12.) |
 | 5 Sicherheit | nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks | S-01, S-02, S-19, F-05, F-07 (lokal) · S-03, S-11..S-16, S-20, S-21, S-22 (Cloud/GitHub) | erreicht | 5 von 200 Verbindungen einer IP angenommen, 195 × 429 (S-11); Quelladressen kommen unmaskiert an, eine zweite Quelle wird zugelassen, während die erste ihr Limit ausschöpft (S-03, mit zweiter Quelle aus dem internen Netz statt zweitem Laptop); öffentlich nur 22, 3000, 9082–9091, 9182 (S-13); DB nur von app-prod erreichbar (S-16); 0 CRITICAL im Image (S-15); keine Secrets in Historie und State (S-21) |
 | 6 Datenschutz | keine Spielernamen gespeichert (V3), Bereinigung nach 24 h/90 Tagen, Dumps ohne Snapshot-Zeilen, Maskierung in Logs, Verzeichnis `DATENSCHUTZ.md` | R-07, R-08, G-01, E2E-01 (lokal) · G-01, G-02 (Prod) · R-02 (Staging) | erreicht | 0 Treffer für Testnamen und VPN-Adressen in Loki nach einem Prod-Spiel (G-01); keine Spalte `username` (G-02); Dump enthält keine Snapshot-Zeilen (R-02) |
 | 7 Kontrollierte Auslieferung | GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit `live: true`; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest | C-01, C-02, C-03, D-03, S-22 · D-01 (offen) | teilweise | Pipeline grün bis Prod (C-03); Merge erfordert 1 Review und grüne Checks (S-22). Offen: Rollback-Drill (D-01) nach dem Merge |
@@ -69,7 +69,7 @@ zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 | 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG, Architekturbild | D-02 (offen) | teilweise | RUNBOOK-Schritte im Staging-Nachweis selbst benutzt (Kapitel 4); unabhängige Nachprüfung durch ein Teammitglied offen (D-02) |
 | 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB), Kosten je Ressource | M-00, M-01, B-04 · K-01 | teilweise | Stufe 1 gemessen 59,06 €/Monat; Stufe 2 geschätzt ~150 €/Monat (K-01), Messung nach Abrechnung der Plattform offen |
 | Container | Multi-Stage-Image, nicht root, read-only, Deploy nach Digest | ST-00, D-03 (lokal, Staging) | erreicht | alle Spielcontainer auf dem deployten Digest, geprüft im Host-Audit (D-03) |
-| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01 (läuft), PM-01 · GD-01 (offen) | teilweise | Go-live 12.12. 15:50 UTC; Zwischenstand 96,1 % nach 2 h 16 min (Lücken: 45 s beim Go-live und 3 × 90 s während des Lasttests, als alle 10 Instanzen belegt waren); Endwert bis 13.12. 20:00: TODO (**Messfenster ca. 1 Tag**, erwartet ≈ 99,7 %); Postmortem zur cAdvisor-Lücke (PM-01) |
+| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01 (läuft), PM-01 · GD-01 (offen) | teilweise | Go-live 12.12. 15:50 UTC; Zwischenstand 93,3 % (18:34) nach Lasttest, Stresstest und Neustart-Test auf Prod; die Burn-Rate-Alarme haben darauf angeschlagen. Hochrechnung bis 13.12. 20:00: ≈ 99,35 % gemessen, **unter dem Ziel 99,5 %**; ≈ 99,64 % ohne einen nachgewiesenen Messfehler während des Stresstests (A-01). Endwert: TODO. Postmortem (PM-01) |
 
 **Anti-Ziel Stufe 1 unberührt:** RC-01 (der Stufe-1-Autoscaler kann Stufe-2-Einträge
 nicht übernehmen), I-05 (Snapshot vor und nach jedem Apply vom 12.12.
@@ -174,6 +174,9 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 | S-21, S-22 | Secrets in Historie/State; Branch-Regeln | keine; Review + Checks erzwungen | bestanden (S-22 im zweiten Anlauf) |
 | S-03 | 6 Verbindungen von einer Quelle, gleichzeitig eine zweite Quelle | 6. abgewiesen, zweite Quelle zugelassen | bestanden (zweite Quelle intern statt zweiter Laptop) |
 | A-01 Negativkontrolle | Staging-Spiel 302 s gestoppt | SLI sinkt entsprechend | bestanden, 0,75 (erwartet 0,748) |
+| P-04 | Last bis 64 Rotationen je Zug | Bruchpunkt finden | keiner unterhalb der Zulassungsgrenze; p95 ≤ 48 ms |
+| R-06 | Kopie aus Volume-Snapshot | Fingerprints gleich | bestanden, ~45 s |
+| F-21 | Neustart app-prod per API | < 60 s zurück in der Lobby | bestanden, 51,4 s |
 
 **Fehlschläge und was daraus wurde**
 - **Erster Apply (I-01):** zwei Fehler des CloudStack-Providers mit
@@ -201,12 +204,16 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
   aktualisierten Laptops nie sichtbar. Im QEMU-Boot-Test reproduziert, mit
   cAdvisor v0.61.1 behoben (in der Cloud bestätigt), neuer Alarm
   `ContainerMetricsMissing`; Postmortem in `POSTMORTEM.md`.
+- **Verfügbarkeits-SLI während des Stresstests:** freie, beitretbare Instanzen
+  zählten als „nicht laufend“, weil der pausierte Autoscaler seine Metriken nicht
+  mehr schrieb (von Hand gestartete Instanzen). Behoben (Metriken auch in der
+  Pause, Test); der gemessene A-01-Wert bleibt trotzdem das Kriterium.
+- **F-21, erster Versuch:** falsche VM-ID, der Fehler der API wurde vom Skript
+  nicht ausgewertet; nicht gezählt, Skript prüft jetzt Antwort und `boot_id`.
 
 ## 5. Offene Punkte und Reflexion
 
 **Offene Nachweise (Stand 12.12.)**
-- F-21 (Cut-Liste): Neustart von app-prod über die API, einmal; in dieser Sitzung
-  nicht ausgeführt (Neustart auf Prod nur durch ein Teammitglied).
 - S-03 ergänzend mit einem zweiten Laptop und dem echten Client.
 - D-01: Rollback-Drill über „Run workflow“ mit einem früheren Digest; GitHub
   erlaubt manuelle Läufe nur für Workflows auf dem Default-Branch, also erst nach
@@ -219,8 +226,7 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
   abgerechnet hat (bis dahin geschätzt).
 - D-02: ein Teammitglied führt „VM ersetzen“ und „DB-Passwort rotieren“ nur mit
   dem RUNBOOK durch.
-- Gestrichen (Cut-Liste): P-04 Stresstest, R-06 Restore aus Volume-Snapshot,
-  Neustart-Test F-21..23 mit drei Läufen.
+- Aus der Cut-Liste doch erledigt: P-04, R-06, F-21 (ein statt drei Läufe).
 - Hinweis S-15: 3 Schwachstellen „HIGH“ in glibc des Ubuntu-Basisimages, für die
   es ein Update gibt; ein Neubau auf dem aktuellen Basisimage behebt sie.
 

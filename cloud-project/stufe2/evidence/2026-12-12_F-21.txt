@@ -1,0 +1,37 @@
+F-21: reboot of app-prod through the CloudStack API, 2026-12-12 (cut list: 1 run)
+
+First attempt 18:31:06: the cmk call carried a mistyped VM id and was rejected; the script did not check the API answer and measured a non-event (port never went down). Not counted. The script now stops on an API error and checks the boot_id.
+
+(first attempt 18:31: cmk rejected a mistyped VM id; nothing was rebooted)
+== F-21 reboot app-prod (735ff67f-361e-4dd3-b3cf-00a9daea4c48) 18:32:25; boot_id before fb11d069-174c-41bf-a89e-bfbe86c4283a; lobby ports: 9083 9085 9086 9087 9088 9089 9090 9091; probe 9083: 101
+API: state Running after 2.405 s
+game port 9083 answers 101 after 49.33 s
+prod in the lobby after 51.35 s (ports: 9086 9088 9089)
+boot_id/up since after: b3168c3b-8083-4d91-a610-36fdaa9a4a7f 2026-12-12 18:32:41 
+agents-cadvisor-1 Up About a minute (healthy)
+app-game-2-1 Up About a minute (healthy)
+app-game-4-1 Up About a minute (healthy)
+app-game-5-1 Up About a minute (healthy)
+app-game-6-1 Up About a minute (healthy)
+app-game-7-1 Up About a minute (healthy)
+app-game-8-1 Up About a minute (healthy)
+app-game-9-1 Up About a minute (healthy)
+app-game-10-1 Up About a minute (healthy)
+app-traefik-1 Up About a minute (healthy)
+active
+A-01 interim 18:34:26: 611/655 = 0.9328
+  unjoinable 15:50:56..15:51:26 (45 s)
+  unjoinable 16:04:26..16:05:41 (90 s)
+  unjoinable 16:06:11..16:07:26 (90 s)
+  unjoinable 16:07:56..16:09:11 (90 s)
+  unjoinable 18:20:26..18:21:11 (60 s)
+  unjoinable 18:21:41..18:22:26 (60 s)
+  unjoinable 18:23:11..18:23:41 (45 s)
+  unjoinable 18:24:26..18:24:56 (45 s)
+  unjoinable 18:25:41..18:26:11 (45 s)
+  unjoinable 18:26:56..18:27:26 (45 s)
+  unjoinable 18:33:11..18:33:41 (45 s)
+-- active alerts:
+   [('SLOBurnSlow', 'prod', 'active'), ('SLOBurnFast', 'prod', 'active')]
+
+Result: PASS (1 run). The VM really rebooted (boot_id changed, up since 18:32:41); a game port answers 101 after 49.3 s and prod is listed in the lobby after 51.4 s (< 60 s); all game containers healthy afterwards, autoscaler timer active. The SLO burn alerts that are active at this time come from the test windows (P-01, P-04, this reboot), see 2026-12-12_A-01.txt.

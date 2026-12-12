@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -277,16 +278,43 @@ class ParseTest(unittest.TestCase):
         finally:
             srv.shutdown(); srv.server_close()
 
-    def test_pause_file_does_nothing(self):
+    # Paused (deploy, maintenance): no start, stop, restart or idle bookkeeping, but
+    # the running/healthy metrics stay current. The SLI needs them: on 12.12. two
+    # instances started by hand during a pause were joinable but counted as not
+    # running, because the metrics file still showed the state before the pause.
+    def test_pause_file_only_observes(self):
         with tempfile.TemporaryDirectory() as d:
             pause = os.path.join(d, "pause")
             open(pause, "w").close()
-            env = {"AUTOSCALER_PAUSE_FILE": pause, "AUTOSCALER_STATE_DIR": d}
+            prom = os.path.join(d, "autoscaler.prom")
+            env = {"AUTOSCALER_PAUSE_FILE": pause, "AUTOSCALER_STATE_DIR": d,
+                   "AUTOSCALER_PROM_FILE": prom, "AUTOSCALER_ENV": "prod"}
+            ps = '{"Service":"game-1","State":"running","Health":"healthy"}\n' \
+                 '{"Service":"game-9","State":"running","Health":"healthy"}'
             calls = []
-            rc = a.main([], env=env, runner=lambda *x: calls.append(x))
+            rc = a.main([], env=env, runner=lambda *x: calls.append(x) or ps)
             self.assertEqual(rc, 0)
-            self.assertEqual(calls, [])
-            self.assertEqual(os.listdir(d), ["pause"])
+            self.assertEqual([c for c in calls if "ps" not in c], [], "paused: only compose ps")
+            self.assertEqual(sorted(os.listdir(d)), ["autoscaler.prom", "pause"])
+            with open(prom) as f:
+                text = f.read()
+            self.assertIn('labyrinth_instance_running{env="prod",instance="9"} 1', text)
+            self.assertIn('labyrinth_instance_running{env="prod",instance="2"} 0', text)
+
+    def test_pause_with_failing_ps_keeps_the_last_metrics(self):
+        with tempfile.TemporaryDirectory() as d:
+            pause = os.path.join(d, "pause")
+            open(pause, "w").close()
+            prom = os.path.join(d, "autoscaler.prom")
+            with open(prom, "w") as f:
+                f.write("old\n")
+            env = {"AUTOSCALER_PAUSE_FILE": pause, "AUTOSCALER_STATE_DIR": d, "AUTOSCALER_PROM_FILE": prom}
+
+            def fail(*x):
+                raise subprocess.SubprocessError("compose busy")
+            self.assertEqual(a.main([], env=env, runner=fail), 0)
+            with open(prom) as f:
+                self.assertEqual(f.read(), "old\n")
 
 
 if __name__ == "__main__":

@@ -26,3 +26,22 @@ first sample 15:50:56 samples 318
 Interpretation: 45 s at go-live (first evaluations after the prod deploy) and 3 x 90 s = exactly the three P-01 load-test runs, when all 10 instances were occupied by test games with the autoscaler paused (the designed capacity limit, MAX_INSTANCES 10). Self-inflicted, so counted (DESIGN §6 excludes only platform outages).
 
 Result (negative control): PASS, staging 0.75 over the 20 min ending at the restart, expected 1 - 302/1200 = 0.748; 1.0 in the 20 min before. Result (A-01): OPEN until 13.12. 20:00. Interim 17:10 UTC: 0.9367 over 79 min; the 315 s of gaps are ~0.3 % of the ~28 h window, so without further gaps the final value would be ~0.997 (target >= 0.995).
+
+== Addendum 18:35 UTC (after P-04 and F-21)
+Unjoinable intervals since go-live (query_range, step 15 s), interim 0.9328 at 18:34:26:
+  15:50:56..15:51:26 (45 s)  go-live
+  16:04:26..16:09:11 (3 x 90 s)  P-01, all 10 instances in test games (really unjoinable)
+  18:20:26..18:27:26 (60+60+45+45+45+45 s = 300 s)  P-04 steps
+  18:33:11..18:33:41 (45 s)  F-21 reboot of app-prod (really unjoinable)
+P-04 gaps are a measurement error, not an outage: at 18:22:00 prod-9 and prod-10 had
+labyrinth_instance_in_lobby 1, status LOBBY 1, probe_success 1, but
+labyrinth_instance_running 0: the autoscaler was paused and its metrics file still
+showed the state before game-3..10 were started by hand. Players could join them.
+Fix in deploy/app/autoscaler (metrics written while paused), deployed with the merge.
+SLO burn alerts SLOBurnFast/SLOBurnSlow for prod fired at 18:3x from these test windows
+(the alerting works as designed; the budget is consumed by our own tests).
+
+Projection to 13.12. 20:00 (window ~28 h ~ 101,000 s, assuming no further gap):
+  measured (the criterion):           1 - 660/101000 ~ 0.9935  -> below the 0.995 target
+  without the proven P-04 artefact:   1 - 360/101000 ~ 0.9964
+Both numbers go into the report; the criterion is not changed after the fact.

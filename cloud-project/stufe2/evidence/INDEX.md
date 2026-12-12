@@ -1123,7 +1123,7 @@ an "Amendment" line before a new run instead, as above).
 - **Goal:** 4
 - **Check / pass:** restore the staging data volume from its snapshot → fingerprints
   equal. Only if time allows.
-- **Task:** 17 · **Evidence:** `<date>_R-06.txt` · **Result:** open (cut list).
+- **Task:** 17 · **Evidence:** `2026-12-12_R-06.txt` · **Result 2026-12-12:** PASS. Copy restored from a fresh snapshot (side by side, not swapped in) has the live fingerprint; ~45 s snapshot → verified copy; everything removed, tofu plan clean.
 
 ## F-03 (staging): idle cold start at cpus 0.5
 
@@ -1207,14 +1207,14 @@ an "Amendment" line before a new run instead, as above).
 - **Goal:** 2
 - **Check / pass:** raise `ROTATIONS` until p95 > 200 ms or errors > 1 %; report the
   breaking point and the first saturated resource.
-- **Task:** 19 · **Evidence:** `<date>_P-04.txt` · **Result:** open (cut list).
+- **Task:** 19 · **Evidence:** `2026-12-12_P-04.txt` · **Result 2026-12-12:** no breaking point within the admission limit: p95 41–48 ms, 0 errors for ROTATIONS 1…64 with 8 games × 4 players; app-prod CPU ≤ 73 %, no resource saturated. The cap is admission (10 × 4 players).
 
 ## F-21..F-23: reboot of app-prod
 
 - **Goal:** 4
 - **Check:** `cmk reboot virtualmachine id=<app-prod>`, 3 runs.
 - **Pass:** instances back in the lobby < 60 s each run.
-- **Task:** 19 · **Evidence:** `<date>_F-21.txt` · **Result:** open (cut list: 1 run). 12.12.: not run; the reboot of app-prod through the API was refused by the session's permission rules (destructive on prod) — a team member runs `cmk reboot virtualmachine id=<app-prod>` and times it.
+- **Task:** 19 · **Evidence:** `2026-12-12_F-21.txt` · **Result 2026-12-12:** PASS (1 run). Prod back in the lobby 51.4 s after the API reboot (game port 49.3 s); boot_id changed. A first attempt with a mistyped VM id is documented and not counted.
 
 ## A-01: player-visible availability
 
@@ -1227,7 +1227,7 @@ an "Amendment" line before a new run instead, as above).
   excluded under the rule in DESIGN §6.
 - **Negative control:** stop the staging game container for 5 min → the staging SLI
   drops by the matching share.
-- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 18:06 UTC:** 0.9614 over 2 h 16 min (17:10: 0.9367 over 79 min); the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Result:** open (window until 13.12. 20:00).
+- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 18:34 UTC:** 0.9328 (after P-04 and F-21; 18:06: 0.9614); projection to 13.12. 20:00 ≈ 0.9935 measured, ≈ 0.9964 without the proven P-04 measurement error (autoscaler metrics stale while paused, fixed); the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Result:** open (window until 13.12. 20:00).
 
 ## K-01: cost
 
