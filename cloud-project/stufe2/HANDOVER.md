@@ -53,6 +53,11 @@ work needs the others.
 
 ## Where we are (12.12.2026, evening)
 
+**Start here for the meeting on 13.12.: `MEETING_2026-12-13.md`** (state, decisions,
+who does what). PR #76 is merged into `cloud-project` (18:54 UTC, squash); keep
+branch `stufe2` for its history. The first deploy from `cloud-project` waits for
+Romed's key on the VMs (`team_users.sh`, then re-run the failed jobs).
+
 | Part | Tasks | Status |
 |---|---|---|
 | Everything built and tested locally | 0–13 | done, reviewed, CI green (C-01) |

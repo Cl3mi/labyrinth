@@ -25,3 +25,11 @@ PASS remote-lobby 0s
 ALL PASSED (20261212T150611Z)
 
 Result: PASS. Both runs green end to end; prod skipped as designed. The first run (48987558651, 14:48) failed at the GHCR push with 'error from registry: denied' (first push of the package); not reproduced in the next two runs.
+
+== Merge of PR #76 into cloud-project (18:54:44 UTC, squash commit 03f8cef)
+First runs from cloud-project: Ops 49012858525 and Delivery 49012858577 FAILED at the host
+audit: "FAIL sshd allowusers: expected [... romed ...], actual [...]". PR #77 (Romed's key)
+was merged into stufe2 right before; syncing it to the VMs with team_users.sh was refused by
+the session's permission rules, so repo and VMs differed and the audit stopped both deploys
+(build and push of sha256:2831a53b… succeeded; prod jobs skipped, prod unchanged). The audit
+did what it is for. Fix: run team_users.sh (owner), then re-run the failed jobs.
