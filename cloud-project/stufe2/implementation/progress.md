@@ -302,3 +302,8 @@ Execution order: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 10, 12, 13 (see ruling R3).
 - 12.12. (resumed) stufe2-verify removed: env policies 70646218/22/23 deleted, branch deleted local+remote; environments accept cloud-project only again.
 - 12.12. S-21 PASS; K-01 PARTIAL (Stage 1 59.06 €/month measured, Stage 2 ~150 €/month estimated; statement for 11.12.+ not processed yet).
 - 12.12. P-01 PASS (p95 54/48/47 ms, median 48; one laptop, ruling R50: single source under the per-IP limit, recorded as deviation).
+- 12.12. evening: S-22 re-run PASS; report ch. 1/4/5 with results; RUNBOOK, DATENSCHUTZ, infra README, HANDOVER, PLAN.state updated; stufe2-verify and its policies deleted.
+- Final review: self-review of the code diff 4d1c380..stufe2 (no reviewer subagent: the session's rules allow spawning only when the user asks; the user can request one before the merge). No Critical/Important.
+- Final: minor (deferred): plan_guard ALLOWED_TYPES still lists cloudstack_port_forward and cloudstack_snapshot_policy (unused since R45) — tighten.
+- Final: minor (deferred): stack-agents uses VM_IP 127.0.0.2 — fine on Linux, probably not on macOS Docker Desktop.
+- Final: minor (deferred): any port-forward change replaces the set (R47): all forwards incl. bastion SSH gone ~8 s; a failed create is fixed by re-running the apply (tofu needs only the API).
