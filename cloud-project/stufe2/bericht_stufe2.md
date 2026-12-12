@@ -48,7 +48,7 @@ Unter 10 parallelen Spielen mit 40 Spielern antwortet der Server im p95 in 48 ms
 (P-01, Ziel < 200 ms); ein abgestürzter Spielserver ist nach 7 s wieder erreichbar
 (F-11), ein Restore aus der verschlüsselten, unlöschbaren Sicherung dauert 15 s
 (R-03). Spielernamen werden weder gespeichert noch in Loki abgelegt (G-01, G-02).
-Offen sind vor allem: der Rollback-Drill (D-01, erst nach dem Merge möglich), die
+Offen sind vor allem: die
 erste nächtliche Prod-Sicherung (R-05) und die Verfügbarkeitsmessung bis 13.12.
 20:00 (A-01), und der Game Day.
 
@@ -63,7 +63,7 @@ zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 | 4 Wiederherstellbarkeit | eigene DB-VM mit Datenvolume (fail-closed), nächtliche age-verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop | F-01, F-02, F-06, F-08, F-10, F-12, R-08 (lokal) · R-02, R-03, S-18, F-11, I-03 (Staging) · R-04, R-06, F-21 (Cloud) · R-05 (offen) | teilweise | Restore-Drill: Tabelle gelöscht → wiederhergestellt in 15 s, Fingerprints gleich (R-03); Absturz → routbar Median 7,01 s (F-11); VM ersetzt, Daten erhalten (I-03, 1:32 min); Löschen gesperrter Backups abgewiesen (S-18); Kopie aus Volume-Snapshot mit gleichem Fingerprint in ~45 s (R-06); app-prod nach Neustart in 51 s wieder in der Lobby (F-21). Offen: erste nächtliche Prod-Sicherung (R-05, 13.12.) |
 | 5 Sicherheit | nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks | S-01, S-02, S-19, F-05, F-07 (lokal) · S-03, S-11..S-16, S-20, S-21, S-22 (Cloud/GitHub) | erreicht | 5 von 200 Verbindungen einer IP angenommen, 195 × 429 (S-11); Quelladressen kommen unmaskiert an, eine zweite Quelle wird zugelassen, während die erste ihr Limit ausschöpft (S-03, mit zweiter Quelle aus dem internen Netz statt zweitem Laptop); öffentlich nur 22, 3000, 9082–9091, 9182 (S-13); DB nur von app-prod erreichbar (S-16); 0 CRITICAL im Image (S-15); keine Secrets in Historie und State (S-21) |
 | 6 Datenschutz | keine Spielernamen gespeichert (V3), Bereinigung nach 24 h/90 Tagen, Dumps ohne Snapshot-Zeilen, Maskierung in Logs, Verzeichnis `DATENSCHUTZ.md` | R-07, R-08, G-01, E2E-01 (lokal) · G-01, G-02 (Prod) · R-02 (Staging) | erreicht | 0 Treffer für Testnamen und VPN-Adressen in Loki nach einem Prod-Spiel (G-01); keine Spalte `username` (G-02); Dump enthält keine Snapshot-Zeilen (R-02) |
-| 7 Kontrollierte Auslieferung | GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit `live: true`; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest | C-01, C-02, C-03, D-03, S-22 · D-01 (offen) | teilweise | Pipeline grün bis Prod (C-03); Merge erfordert 1 Review und grüne Checks (S-22). Offen: Rollback-Drill (D-01) nach dem Merge |
+| 7 Kontrollierte Auslieferung | GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit `live: true`; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest | C-01, C-02, C-03, D-01, D-03, S-22 | erreicht | Pipeline grün bis Prod (C-03); Merge erfordert 1 Review und grüne Checks (S-22); Rollback per „Run workflow“: Staging nach 42 s, Prod nach 2:08 min auf dem vorherigen Image (D-01, Ziel < 5 min). Ein Fehler der Prod-Prüfung (prüfte immer Instanz 1) wurde dabei gefunden und behoben |
 | 8 IaC | OpenTofu für Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies; cloud-init; State verschlüsselt in S3; Plan-Guard | I-01, I-02, I-03, I-04, I-05, S-20, B-01..B-05 | erreicht | Nach jedem Apply `tofu plan` ohne Änderungen (I-02); Stufe 1 unverändert (I-05); Regeln per API = Soll (S-20) |
 | 9 Observability | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe auf das Spiel | O-01/O-02, F-04 (lokal) · O-01 (Staging) · A-01-Negativkontrolle | erreicht | hängender Spielserver → Alarm aktiv nach 81 s, an ntfy versandt ≤ 96 s, 0 Fehlschläge, Push kommt am Handy an (O-01); Verfügbarkeits-SLI sieht einen 5-min-Ausfall korrekt (0,75 statt erwartet 0,748). Lücke gefunden: cAdvisor lieferte in der Cloud keine Container-Metriken → behoben, neuer Alarm `ContainerMetricsMissing`, in der Cloud bestätigt (POSTMORTEM.md) |
 | 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG, Architekturbild | D-02 (offen) | teilweise | RUNBOOK-Schritte im Staging-Nachweis selbst benutzt (Kapitel 4); unabhängige Nachprüfung durch ein Teammitglied offen (D-02) |
@@ -177,6 +177,7 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 | P-04 | Last bis 64 Rotationen je Zug | Bruchpunkt finden | keiner unterhalb der Zulassungsgrenze; p95 ≤ 48 ms |
 | R-06 | Kopie aus Volume-Snapshot | Fingerprints gleich | bestanden, ~45 s |
 | F-21 | Neustart app-prod per API | < 60 s zurück in der Lobby | bestanden, 51,4 s |
+| D-01 | Rollback auf den vorherigen Digest | < 5 min | bestanden, Staging 42 s, Prod 2:08 min |
 
 **Fehlschläge und was daraus wurde**
 - **Erster Apply (I-01):** zwei Fehler des CloudStack-Providers mit
@@ -215,9 +216,6 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 
 **Offene Nachweise (Stand 12.12.)**
 - S-03 ergänzend mit einem zweiten Laptop und dem echten Client.
-- D-01: Rollback-Drill über „Run workflow“ mit einem früheren Digest; GitHub
-  erlaubt manuelle Läufe nur für Workflows auf dem Default-Branch, also erst nach
-  dem Merge von PR #76 (der Default-Branch ist dafür seit 12.12. `cloud-project`).
 - R-05: erste nächtliche Prod-Sicherung am 13.12. morgens; A-01:
   Verfügbarkeit von Go-live bis 13.12. 20:00 (Fenster ca. 1 Tag statt 7).
 - Screenshots für die Präsentation (ntfy-Push, Grafana); P-01: Container-Werte
