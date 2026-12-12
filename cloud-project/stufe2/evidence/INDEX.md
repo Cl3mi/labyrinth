@@ -1080,7 +1080,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** only creates (db-prod, app-prod, their disk, rules, snapshot policy),
   guard exit 0, Stage 1 snapshot equal.
 - **Negative control:** guard fixtures (unit level).
-- **Task:** 18 · **Evidence:** `<date>_I-04.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_I-04.txt` · **Result 2026-12-12:** PASS. Creates only for prod (app-prod, db-prod, disk, policy); firewall adds 9082–9091 from the VPN; port-forward set replaced (R47); I-02 and I-05 pass.
 
 ## R-02 (staging) / R-03: backup and restore drill on staging
 
@@ -1102,7 +1102,7 @@ an "Amendment" line before a new run instead, as above).
   app-staging data volumes.
 - **Pass:** a daily policy (03:30 Europe/Vienna, keep 7) on both.
 - **Negative control:** –
-- **Task:** 18 · **Evidence:** `<date>_R-04.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_I-04.txt` (R-04 section) · **Result 2026-12-12:** PASS. Daily 03:30 Europe/Vienna, keep 7, on team02-app-staging-data and team02-db-prod-data.
 
 ## R-05: first nightly prod backup
 
@@ -1223,7 +1223,7 @@ an "Amendment" line before a new run instead, as above).
   excluded under the rule in DESIGN §6.
 - **Negative control:** stop the staging game container for 5 min → the staging SLI
   drops by the matching share.
-- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** open · **Result:** open.
+- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Result:** open (window until 13.12. 20:00).
 
 ## K-01: cost
 
