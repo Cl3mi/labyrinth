@@ -27,6 +27,12 @@ fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 expect() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: expected [$2], actual [$3]"; fi; }
+# waits_after_restart <service>: yes if a `up ... --wait ... <service>` call comes
+# after the service's restart in the calls log (the host audit right after the
+# step must not see it half started: first ops deploy 12.12., Loki)
+waits_after_restart() {
+  awk -v s="$1" '$0 ~ ("restart " s "$") {r = NR} r && NR > r && $0 ~ ("up .*--wait.* " s "$") {w = 1} END {print (w ? "yes" : "no")}' "$CALLS"
+}
 
 export HOST_STEPS_DIR="$tmp/dir" HOST_STEPS_ETC="$tmp/etc" HOST_STEPS_PAUSE="$tmp/etc/pause" HOST_STEPS_PAUSE_WAIT=2
 mkdir -p "$tmp/etc"
@@ -131,6 +137,7 @@ echo "a: 1" >"$HOST_STEPS_DIR/agents/alloy/config.alloy"
 : >"$CALLS"
 expect "agents first run" 0 "$(run_step step_agents node-exporter alloy)"
 expect "first run (no recorded hash): Alloy restarted" 1 "$(grep -c -- '-p agents.* restart alloy' "$CALLS")"
+expect "Alloy healthy again before the step ends" yes "$(waits_after_restart alloy)"
 : >"$CALLS"
 run_step step_agents node-exporter alloy >/dev/null
 expect "unchanged Alloy config: no restart" 0 "$(grep -c 'restart alloy' "$CALLS")"
@@ -196,6 +203,7 @@ echo "limits: 1" >"$HOST_STEPS_DIR/ops/loki/config.yml"
 expect "ops first run" 0 "$(run_step step_ops)"
 expect "first run: SIGHUP to Prometheus, Alertmanager and blackbox" 1 "$(grep -c 'kill -s HUP prometheus alertmanager blackbox' "$CALLS")"
 expect "first run (no recorded hash): Loki restarted" 1 "$(grep -c 'restart loki' "$CALLS")"
+expect "Loki healthy again before the step ends" yes "$(waits_after_restart loki)"
 : >"$CALLS"
 run_step step_ops >/dev/null
 expect "unchanged Loki config: no restart" 0 "$(grep -c 'restart loki' "$CALLS")"

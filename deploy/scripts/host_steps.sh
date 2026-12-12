@@ -131,6 +131,8 @@ step_agents() {
   *" alloy "*)
     if changed_since_deploy alloy-config agents/alloy/config.alloy; then
       agents_compose restart alloy
+      # back to healthy before the next step (the host audit checks its listener)
+      agents_compose up -d --no-deps --wait --wait-timeout 180 alloy
       log "Alloy restarted (configuration changed)"
     fi
     record_deployed alloy-config agents/alloy/config.alloy
@@ -248,6 +250,8 @@ step_ops() {
   # Loki has no reload signal
   if changed_since_deploy loki-config ops/loki/config.yml; then
     docker compose restart loki
+    # back to healthy before the host audit, which checks its listener
+    docker compose up -d --no-deps --wait --wait-timeout 180 loki
     log "Loki restarted (configuration changed)"
   fi
   record_deployed loki-config ops/loki/config.yml
