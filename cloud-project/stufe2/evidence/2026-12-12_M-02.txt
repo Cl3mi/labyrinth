@@ -1,0 +1,29 @@
+M-02: RAM per VM in the cloud under load and under stress, 2026-12-12 (measurement)
+
+Purpose: replace the local estimate (M-00) with cloud values for the cost and
+capacity slide (goal 11). Read-only; no load was generated for this measurement.
+Source: Prometheus on ops (node-exporter, cAdvisor), queried at 21:05 UTC over
+SSH to 127.0.0.1:9090. Windows: P-01 load test 16:03-16:09 UTC (10 games x 4
+players), P-04 stress test 18:19-18:27 UTC (8 games x 4 players, 10 containers up).
+Used = MemTotal - MemAvailable, maximum over the window at 15 s resolution.
+
+== P-01 (16:03-16:09)
+  host used MiB max: ops 835 / 1902, app-prod 2109 / 3915, db-prod 461 / 896, app-staging 546 / 896
+  container series: none (cAdvisor gap, POSTMORTEM.md, fixed later that day)
+== P-04 (18:19-18:27)
+  host used MiB max: ops 874 / 1902, app-prod 2123 / 3915, db-prod 484 / 896, app-staging 536 / 896
+  game containers, sum of working sets, max: 1411 MiB (10 containers)
+  single game container, max working set: 146 MiB
+== idle (21:05)
+  host used MiB: ops 888, app-prod 922, db-prod 409, app-staging 537
+  game containers, sum: 289 MiB; single max 145 MiB
+
+Queries:
+  max_over_time(((node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)/2^20)[<w>:15s])
+  max_over_time(sum by (instance)(container_memory_working_set_bytes{name=~".*game-[0-9]+.*"})[<w>:15s])/2^20
+  max(max_over_time(container_memory_working_set_bytes{name=~".*game-[0-9]+.*"}[<w>]))/2^20
+
+Result: app-prod peaks at 2.1 of 3.8 GiB (54 %) under the admission limit; a game
+container at 146 MiB in the cloud (M-00 local: 158.8 MiB). db-prod and app-staging
+use about 55-60 % of 0.9 GiB, ops 46 % of 1.9 GiB. No VM is RAM-bound; the
+capacity limit of prod stays admission (10 x 4 players), as in P-04.

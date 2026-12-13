@@ -524,6 +524,16 @@ entries).
 | `team02-ops` | s2.2c2g | 2 GB | root + data 20 GB | runner, Prometheus, Grafana, Alertmanager, Loki, blackbox, lobby-exporter, agents; 1 GB swap |
 | **Total** | | **12 GB (limit)** | 8 of 16 volumes | 5 of 7 VMs |
 
+Why each service sits on its VM:
+
+| VM | Why it runs these services |
+|---|---|
+| `app-prod` | The only VM that takes game traffic. Stateless (data on `db-prod`) so Stage 3 can add more; no deploy agent with Docker rights (D7); no swap because latency matters. |
+| `db-prod` | Dedicated VM with its own data volume (D5): data survives VM replacement, Postgres is unreachable from outside and accepts only `app-prod` on 5432. The backup job runs here because the dump is made locally, then age-encrypted to S3. |
+| `app-staging` | Real isolation from prod with the same image (D3). Because of the 12 GB limit app and DB share the VM and only node-exporter runs as agent, so staging tests neither the app → DB network path nor log shipping. |
+| `ops` | Operations host outside the game VMs (D7, D11). The runner sits inside the cloud network because GitHub-hosted runners cannot reach the VPN, and it deploys to staging and prod. Monitoring lives here so a prod outage does not take the alerts down with it. It is also the only SSH entry from outside (bastion, `ProxyJump`). |
+| `game-01` | Stage 1 fallback until Stage 2 went live; parked on 12.12. because stopped VMs still count against the 12 GB (D2). |
+
 The budget has no headroom, so it is checked before any IaC is written:
 - **Memory and start-time gate (Phase 0):** the real image with the planned limits,
   idle and in a game; the staging profile booted in a local 1 GB VM.
@@ -865,6 +875,10 @@ source), then writes a blameless postmortem.
 `cmk stop virtualmachine id=<team02-game-01>` → Stage 1 instances disappear from the
 lobby, only Stage 2 is left. **Rollback:** `cmk start virtualmachine ...`. Stage 1
 is deleted only in Stage 3.
+*(rev. 12.12. evening, PK-01: done differently. Since a stopped VM still counts
+against the RAM limit, Stage 1 was parked instead: stop, root snapshot, template,
+destroy with expunge. Network, IP and firewall rules stay; restore from the template
+in ~5 min, RUNBOOK §13.)*
 
 #### ⚠ MANUAL M9 – Emergency access (Web UI only)
 If SSH to a VM fails: Compute → **Instances** → VM → **View Console** (monitor icon).
@@ -879,13 +893,13 @@ Recovery for new VMs is "replace via `tofu`", by design.
 | Broken app VM | `tofu apply -replace=...` | ~5 min |
 | VM replaced, data volume not attached | services refuse to start (marker file); re-attach with the `cmk` step in RUNBOOK | ~10 min |
 | Broken DB | restore the latest dump from S3 into a fresh DB volume (from a laptop) | < 30 min |
-| Stage 2 broken overall | Stage 1 VM is still running (or `cmk start` after cutover) | ~30 s |
+| Stage 2 broken overall | restore Stage 1 from its template (parked 12.12., RUNBOOK §13) | ~5 min |
 | `tofu` would touch something unexpected | never apply; `plan_guard.sh` fails; Stage 1 is not in the configuration at all | – |
 
 ## 10. Risks and open points
 
 - No RAM headroom until Stage 1 is deleted (Stage 3); stopped VMs still count.
-  Mitigated by the gate in §5.2.
+  Mitigated by the gate in §5.2. *(Resolved 12.12.: Stage 1 parked, 8 of 12 GB used, PK-01.)*
 - Staging shares one VM between app and DB and ships no logs, so it does not test the
   app → DB network path or log shipping.
 - The platform is a single server, so our availability SLO depends on it; announced

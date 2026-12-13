@@ -28,8 +28,8 @@ digraph stufe2 {
     }
 
     subgraph cluster_s1 {
-      label="Netz team02-net (Stufe 1, unverändert, nicht in Tofu)"; style="rounded,dashed"; color="#999999";
-      s1 [label="team02-game-01\n172.16.20.14", fillcolor="#f2f2f2"];
+      label="Netz team02-net (Stufe 1, nicht in Tofu)"; style="rounded,dashed"; color="#999999";
+      s1 [label="team02-game-01 geparkt seit 12.12.\nSnapshot + Template, IP 172.16.20.14", fillcolor="#f2f2f2", style="rounded,filled,dashed"];
     }
 
     s3 [label="Object Storage (S3)\nteam02-tfstate · team02-backups\n(Object Lock Compliance 14 d)", shape=cylinder];

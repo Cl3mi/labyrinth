@@ -1,0 +1,35 @@
+D-01: rollback drill, 2026-12-12
+
+After the merge of #76: Delivery run 49012858577 (re-run 19:03) deployed sha256:2831a53b… (built from cloud-project 03f8cef) to staging and prod. Rollback to the previous digest sha256:5994d27f… (the go-live image).
+Command: gh workflow run delivery.yml --ref cloud-project -f digest=sha256:5994d27f7e2ca56d0e2995d04dee531c63eec013b6df377446cc42435dd650a5 -f no_drain=true (= Actions -> Delivery -> Run workflow), dispatched 19:14:14 UTC, run 49014851085.
+
+Jobs:
+  Build, check and push the image: success 2026-12-12T19:14:17Z -> 2026-12-12T19:14:23Z
+  Is prod live?: success 2026-12-12T19:14:17Z -> 2026-12-12T19:14:22Z
+  Deploy to staging: success 2026-12-12T19:14:26Z -> 2026-12-12T19:14:56Z
+  Verify staging: success 2026-12-12T19:14:58Z -> 2026-12-12T19:15:35Z
+  Deploy to production: success 2026-12-12T19:15:38Z -> 2026-12-12T19:16:22Z
+  Verify production: failure 2026-12-12T19:16:24Z -> 2026-12-12T19:16:34Z
+
+Log excerpt:
+2026-12-12T19:14:52.5261939Z host_audit app-staging
+2026-12-12T19:14:52.6444113Z host_audit app-staging: all checks passed
+2026-12-12T19:14:52.6445435Z deploy staging: done
+2026-12-12T19:15:01.1685592Z PASS remote-setup 0s
+2026-12-12T19:15:01.1930201Z PASS remote-probe 0s
+2026-12-12T19:15:01.4323076Z PASS remote-smoke 0s
+2026-12-12T19:15:32.1331863Z PASS remote-game 31s
+2026-12-12T19:15:32.2157286Z PASS remote-lobby 0s
+2026-12-12T19:15:52.7480948Z host_audit db-prod
+2026-12-12T19:15:52.8685391Z host_audit db-prod: all checks passed
+2026-12-12T19:16:19.3878657Z host_audit app-prod
+2026-12-12T19:16:19.5096087Z host_audit app-prod: all checks passed
+2026-12-12T19:16:19.5096548Z deploy prod: done
+2026-12-12T19:16:26.9799688Z PASS remote-setup 0s
+2026-12-12T19:16:27.5746276Z FAIL remote-probe 0s
+2026-12-12T19:16:30.7077072Z FAIL remote-smoke 3s
+2026-12-12T19:16:30.7906385Z FAIL remote-lobby 0s
+
+Running images afterwards: app-staging game-1 and app-prod game-2/game-8 on 5994d27f7e2c.
+
+Result: PASS. Dispatch -> deploy-staging green in 42 s (criterion < 5 min); staging verified at 81 s; prod rolled back at 2 min 08 s. 'Verify production' failed on a defect of the check (it always probed game-1, which the autoscaler had stopped; prod served on game-2 and game-8): fixed in PR #96, verified against the real prod with remote prod --public.

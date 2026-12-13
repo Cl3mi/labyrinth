@@ -1,0 +1,58 @@
+{
+  "_hinweis": "Alle Werte, die sich bis zur Präsentation noch ändern. Nach jeder Änderung: npm run build (siehe README.md). Jede Zahl braucht ihre Nachweis-ID aus evidence/INDEX.md.",
+  "stand": "13.12.2026",
+
+  "anforderungen": [
+    { "name": "Container", "erreicht": true, "wie": "Multi-Stage-Image, nicht root, read-only; Deploy per Digest" },
+    { "name": "IaC (8)", "erreicht": true, "wie": "OpenTofu + cloud-init, danach „plan“ ohne Änderung" },
+    { "name": "Storage (4)", "erreicht": true, "wie": "eigene DB-VM, verschlüsselte Backups, nächtliche Prod-Sicherung läuft" },
+    { "name": "Sicherheit (5)", "erreicht": true, "wie": "nur Soll-Ports, Limits je IP, geprüftes Image, keine Secrets" },
+    { "name": "Datenschutz (6)", "erreicht": true, "wie": "keine Spielernamen gespeichert, Maskierung in Logs" },
+    { "name": "CI/CD (7)", "erreicht": true, "wie": "Staging → Prod nur mit Review und Freigabe, Rollback per Knopfdruck" },
+    { "name": "Observability (9)", "erreicht": true, "wie": "Metriken, Logs, Spiel-Probe, Alarm aufs Handy" },
+    { "name": "Performance (2)", "erreicht": true, "wie": "Limits je IP und Container, Lasttest mit echten Spielzügen" },
+    { "name": "Kosten (11)", "erreicht": false, "wie": "Kapazität gemessen, Stufe 1 geparkt; Stufe-2-Kosten noch geschätzt" },
+    { "name": "SRE-Grundlagen", "erreicht": false, "wie": "SLOs, Burn-Rate-Alarme, Postmortem; Verfügbarkeit unter Ziel" },
+    { "name": "Dokumentation (10)", "erreicht": false, "wie": "Runbook, Übergabe, Datenschutz; Test durch Teammitglied offen" },
+    { "name": "Stufe 1 geschützt", "erreicht": true, "wie": "bis zur Ablösung bei jedem Apply unverändert" }
+  ],
+
+  "zielwerte": [
+    { "nr": "Z1", "ziel": "Antwortzeit p95 < 200 ms bei 10 Spielen × 4 Spielern", "test": "k6 mit echten Zügen, 3 Läufe auf Prod", "ergebnis": "48 ms (P-01)", "erreicht": true },
+    { "nr": "Z2", "ziel": "Abgestürzter Spielserver < 12 s wieder erreichbar", "test": "kill -SEGV, 3 Läufe auf Staging", "ergebnis": "7,01 s (F-11)", "erreicht": true },
+    { "nr": "Z3", "ziel": "Nach VM-Neustart < 60 s wieder in der Lobby", "test": "Neustart app-prod per API", "ergebnis": "51,4 s (F-21)", "erreicht": true },
+    { "nr": "Z4", "ziel": "Restore < 30 min, Datenverlust ≤ 24 h", "test": "Tabelle gelöscht, Restore vom Laptop", "ergebnis": "15 s (R-03)", "erreicht": true },
+    { "nr": "Z5", "ziel": "Rollback < 5 min", "test": "vorheriger Digest per „Run workflow“", "ergebnis": "2:08 min Prod (D-01)", "erreicht": true },
+    { "nr": "Z6", "ziel": "Alarm < 2 min auf dem Handy", "test": "Spielserver angehalten (Staging)", "ergebnis": "≤ 96 s (O-01)", "erreicht": true },
+    { "nr": "Z7", "ziel": "Höchstens 5 Verbindungen je Quell-IP", "test": "200 Verbindungen von einer IP", "ergebnis": "5 angenommen (S-11)", "erreicht": true },
+    { "nr": "Z8", "ziel": "Verfügbarkeit ≥ 99,5 %", "test": "SLI aus Lobby + Probe ab Go-live", "ergebnis": "98,93 % Zwischenstand (A-01)", "erreicht": false }
+  ],
+  "zielwerte_fussnote": "Z8 gemessen von Go-live bis 13.12. 08:32 UTC (Zwischenstand, Endwert nach 20:00); Hochrechnung bis 20:00 ≈ 99,35 %, ≈ 99,64 % ohne einen gefundenen und behobenen Messfehler. Lücken stammen aus unseren eigenen Tests auf Prod.",
+
+  "ram": {
+    "_quelle": "Prometheus, Spitze in den Fenstern P-01 (16:03–16:09) und P-04 (18:19–18:27) am 12.12.; evidence/2026-12-12_M-02.txt",
+    "vms": [
+      { "name": "app-prod", "zugeteilt_gb": 3.8, "genutzt_gb": 2.1 },
+      { "name": "ops", "zugeteilt_gb": 1.9, "genutzt_gb": 0.9 },
+      { "name": "db-prod", "zugeteilt_gb": 0.9, "genutzt_gb": 0.5 },
+      { "name": "app-staging", "zugeteilt_gb": 0.9, "genutzt_gb": 0.5 }
+    ],
+    "fussnote": "10 Spielcontainer im Stresstest zusammen 1,4 GB, einzeln höchstens 146 MiB (M-02)",
+    "belegt": "4 / 7 VMs · 6 / 12 vCPU · 8 / 12 GB RAM · 2 / 3 Public IPs"
+  },
+
+  "kosten": {
+    "zeile": "Stufe 1: 59,06 €/Monat gemessen · Stufe 2: ~150 €/Monat geschätzt (~209 € mit laufender Stufe 1)",
+    "gemessen": false
+  },
+
+  "offen": [
+    { "geloest": true, "punkt": "Aus Stufe 1: Spielstand nur im Arbeitsspeicher", "massnahme": "gelöst: Snapshots in Postgres, das Spiel läuft nach einem Absturz weiter" },
+    { "geloest": true, "punkt": "Aus Stufe 1: hängender Prozess nicht erkannt", "massnahme": "gelöst: Spiel-Probe, Alarm, der Autoscaler startet neu" },
+    { "geloest": false, "punkt": "Aus Stufe 1: unverschlüsselte Verbindung (ws://)", "massnahme": "zurückgestellt: braucht einen DNS-Namen → Stufe 3" },
+    { "geloest": false, "punkt": "Z8 Verfügbarkeit unter Ziel", "massnahme": "Messwert berichten; Ursache eigene Tests, Messfehler behoben" },
+    { "geloest": false, "punkt": "Plattform läuft auf einem einzigen Server", "massnahme": "kein echtes HA möglich; Stufe 3 verteilt auf mehrere App-VMs" },
+    { "geloest": false, "punkt": "Lobby-Squatting, Fluten in offener Verbindung", "massnahme": "ohne Änderung am Spiel-Code nicht lösbar, bewusst akzeptiert" },
+    { "geloest": false, "punkt": "Offen: Runbook-Test, Game Day, Kosten", "massnahme": "D-02, GD-01, K-01 vor Stufe 3" }
+  ]
+}

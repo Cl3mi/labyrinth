@@ -25,7 +25,7 @@ until then it is "teilweise" with the local evidence.
 |---|---|---|
 | 1 Stage 1 untouched (anti-goal) | RC-01, I-05 (baseline, before-p1) | I-05 after every apply |
 | 2 Performance | ST-00, P-00, F-09 | P-01..P-03, P-04 |
-| 4 Recoverable | F-01, F-02, F-03, F-04b, F-06, F-08, F-10, F-12, R-02 (local), R-08, S-18 (local) | F-11, F-03 staging cold start, R-02 + R-03 staging, S-18 cloud, R-04, R-05, R-06 (cut list), I-03, F-21..23 |
+| 4 Recoverable | F-01, F-02, F-03, F-04b, F-06, F-08, F-10, F-12, R-02 (local), R-08, S-18 (local) | F-11, F-03 staging cold start, R-02 + R-03 staging, S-18 cloud, R-04, R-05 (PASS 13.12.), R-06 (cut list), I-03, F-21..23 |
 | 5 Secure | S-01, S-02, S-19, F-05, F-07 | S-03, S-11/S-12, S-13, S-14, S-15, S-16, S-20, S-21; S-22 **failed in part** (required checks not enforced) |
 | 6 Data protection | R-07, R-08, G-01 (local), E2E-01 | G-01 prod, G-02 |
 | 7 Controlled delivery | C-01, D-03 (local), E2E-01 | C-02, C-03, D-01, S-22 re-run |
@@ -1020,7 +1020,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** TCP times out from app-staging and ops; the login from app-prod works.
 - **Negative control:** a temporary ufw rule on db-prod allowing ops → the connect
   from ops succeeds; rule removed afterwards (CHANGELOG).
-- **Task:** 18 · **Evidence:** `<date>_S-16.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_C-03.txt` (S-16 section) · **Result 2026-12-12:** PASS. 5432 not reachable from app-staging and ops; app-prod connects, Hikari pool started.
 
 ## S-18 (cloud): Object Lock on the real backup bucket
 
@@ -1116,7 +1116,7 @@ an "Amendment" line before a new run instead, as above).
   in Prometheus.
 - **Pass:** object present, `BackupTooOld` and `BackupMissing` silent.
 - **Negative control:** the `promtool` cases (an old timestamp fires the alert).
-- **Task:** 18 · **Evidence:** `<date>_R-05.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-13_R-05.txt` · **Result 2026-12-13:** PASS. `prod/2026-12-13T0200Z.dump.age` (13392 bytes, 02:01 UTC), backup timestamp 6.3 h old, `BackupTooOld` and `BackupMissing` silent.
 
 ## R-06 (cut list): restore from a volume snapshot
 
@@ -1169,7 +1169,7 @@ an "Amendment" line before a new run instead, as above).
   live, `deploy-prod`).
 - **Pass:** < 5 min from dispatch to every instance on the previous digest.
 - **Negative control:** – (the audit in the deploy checks every container's digest).
-- **Task:** 17 · **Evidence:** `<date>_D-01.txt` · **Result:** open.
+- **Task:** 17 · **Evidence:** `2026-12-12_D-01.txt` · **Result 2026-12-12:** PASS. Run workflow with the previous digest and no_drain: deploy-staging green 42 s after the dispatch, prod rolled back after 2 min 08 s. Verify production red on a defect of the check (always game-1), fixed in PR #96.
 
 ## C-03: prod deploy through the pipeline
 
@@ -1181,7 +1181,7 @@ an "Amendment" line before a new run instead, as above).
   `ws://<s2-ip>:9082/9083`; `host_audit.sh` PASS on app-prod and db-prod.
 - **Negative control:** a run with `live` false ends after staging (shown by every
   run before Task 18).
-- **Task:** 18 · **Evidence:** `<date>_C-03.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_C-03.txt` · **Result 2026-12-12:** PASS. The lobby lists Team02 Prod #1/#2 at ws://172.16.20.22:9082/9083; host audit of db-prod and app-prod passes; all 29 Prometheus targets up.
 
 ## G-01 (prod) / G-02: no names in Loki, no username column
 
@@ -1191,7 +1191,7 @@ an "Amendment" line before a new run instead, as above).
 - **Pass:** 0 Loki hits; no `username` column.
 - **Negative control:** (G-01) the same search over `docker logs` of that game
   container → hits.
-- **Task:** 18 · **Evidence:** `<date>_G-01-prod.txt`, `<date>_G-02.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-12_C-03.txt` (G-01 prod, G-02 sections) · **Result 2026-12-12:** PASS. G-01 prod: 0 Loki hits (negative control in the file); G-02: no `username` column.
 
 ## P-01..P-03: SLO load test on prod
 
@@ -1227,7 +1227,7 @@ an "Amendment" line before a new run instead, as above).
   excluded under the rule in DESIGN §6.
 - **Negative control:** stop the staging game container for 5 min → the staging SLI
   drops by the matching share.
-- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 18:34 UTC:** 0.9328 (after P-04 and F-21; 18:06: 0.9614); projection to 13.12. 20:00 ≈ 0.9935 measured, ≈ 0.9964 without the proven P-04 measurement error (autoscaler metrics stale while paused, fixed); the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Result:** open (window until 13.12. 20:00).
+- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 18:34 UTC:** 0.9328 (after P-04 and F-21; 18:06: 0.9614); projection to 13.12. 20:00 ≈ 0.9935 measured, ≈ 0.9964 without the proven P-04 measurement error (autoscaler metrics stale while paused, fixed); the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Interim 2026-12-13 08:32 UTC:** 0.9893 measured over 60102 s since go-live (not final, `2026-12-12_A-01.txt`) · **Result:** open (window until 13.12. 20:00).
 
 ## K-01: cost
 
@@ -1236,6 +1236,23 @@ an "Amendment" line before a new run instead, as above).
   go-live) through `cmk`, read-only.
 - **Pass:** a cost table per resource, Stage 1 vs Stage 2, with a justification.
 - **Task:** 19 · **Evidence:** `2026-12-12_K-01.txt` · **Result 2026-12-12:** PARTIAL. Stage 1 measured 59.06 €/month (November statement); Stage 2 estimated ~150 €/month from those unit prices (no tariff API, usage aggregated with days of delay). Re-measure from the statement for 13.–20.12.
+
+## M-02: RAM per VM in the cloud (measurement)
+
+- **Goal:** 11 (capacity from measurements, replaces the local M-00 for the slides)
+- **Check:** Prometheus on ops, read-only: maximum used RAM per VM and per game
+  container in the P-01 and P-04 windows of 12.12., and idle.
+- **Pass:** – (a measurement, no criterion); it must name its windows and queries.
+- **Evidence:** `2026-12-12_M-02.txt` · **Result 2026-12-12:** app-prod at most 2.1 of 3.8 GiB under load and stress; 10 game containers 1.4 GiB together, one at most 146 MiB (M-00 local: 158.8); db-prod and app-staging ≤ 0.5 of 0.9 GiB, ops 0.9 of 1.9 GiB. No VM is RAM-bound.
+
+## PK-01: Stage 1 parked (cutover, DESIGN D2)
+
+- **Goal:** 11, anti-goal Stage 1
+- **Check:** baseline `I-05-before-park`; stop `team02-game-01`; snapshot of its
+  root volume; template from the snapshot; destroy with expunge; project counts.
+- **Pass:** snapshot `BackedUp` and template ready **before** the destroy; RAM in
+  use drops by 4096 MB; network, IP and firewall rules of Stage 1 unchanged.
+- **Evidence:** `2026-12-12_PK-01.txt` · **Result:** see the evidence file. Restore: RUNBOOK §13.
 
 ## GD-01 / PM-01: game day and postmortem
 
