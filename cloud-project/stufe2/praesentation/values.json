@@ -1,11 +1,11 @@
 {
   "_hinweis": "Alle Werte, die sich bis zur Präsentation noch ändern. Nach jeder Änderung: npm run build (siehe README.md). Jede Zahl braucht ihre Nachweis-ID aus evidence/INDEX.md.",
-  "stand": "12.12.2026",
+  "stand": "13.12.2026",
 
   "anforderungen": [
     { "name": "Container", "erreicht": true, "wie": "Multi-Stage-Image, nicht root, read-only; Deploy per Digest" },
     { "name": "IaC (8)", "erreicht": true, "wie": "OpenTofu + cloud-init, danach „plan“ ohne Änderung" },
-    { "name": "Storage (4)", "erreicht": false, "wie": "eigene DB-VM, verschlüsselte Backups; erste nächtliche Prod-Sicherung offen" },
+    { "name": "Storage (4)", "erreicht": true, "wie": "eigene DB-VM, verschlüsselte Backups, nächtliche Prod-Sicherung läuft" },
     { "name": "Sicherheit (5)", "erreicht": true, "wie": "nur Soll-Ports, Limits je IP, geprüftes Image, keine Secrets" },
     { "name": "Datenschutz (6)", "erreicht": true, "wie": "keine Spielernamen gespeichert, Maskierung in Logs" },
     { "name": "CI/CD (7)", "erreicht": true, "wie": "Staging → Prod nur mit Review und Freigabe, Rollback per Knopfdruck" },
@@ -53,6 +53,6 @@
     { "geloest": false, "punkt": "Z8 Verfügbarkeit unter Ziel", "massnahme": "Messwert berichten; Ursache eigene Tests, Messfehler behoben" },
     { "geloest": false, "punkt": "Plattform läuft auf einem einzigen Server", "massnahme": "kein echtes HA möglich; Stufe 3 verteilt auf mehrere App-VMs" },
     { "geloest": false, "punkt": "Lobby-Squatting, Fluten in offener Verbindung", "massnahme": "ohne Änderung am Spiel-Code nicht lösbar, bewusst akzeptiert" },
-    { "geloest": false, "punkt": "Offen: nächtliche Prod-Sicherung, Runbook-Test, Game Day, Kosten", "massnahme": "R-05 am 13.12.; D-02, GD-01, K-01 vor Stufe 3" }
+    { "geloest": false, "punkt": "Offen: Runbook-Test, Game Day, Kosten", "massnahme": "D-02, GD-01, K-01 vor Stufe 3" }
   ]
 }

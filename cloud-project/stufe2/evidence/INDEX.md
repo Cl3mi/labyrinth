@@ -25,7 +25,7 @@ until then it is "teilweise" with the local evidence.
 |---|---|---|
 | 1 Stage 1 untouched (anti-goal) | RC-01, I-05 (baseline, before-p1) | I-05 after every apply |
 | 2 Performance | ST-00, P-00, F-09 | P-01..P-03, P-04 |
-| 4 Recoverable | F-01, F-02, F-03, F-04b, F-06, F-08, F-10, F-12, R-02 (local), R-08, S-18 (local) | F-11, F-03 staging cold start, R-02 + R-03 staging, S-18 cloud, R-04, R-05, R-06 (cut list), I-03, F-21..23 |
+| 4 Recoverable | F-01, F-02, F-03, F-04b, F-06, F-08, F-10, F-12, R-02 (local), R-08, S-18 (local) | F-11, F-03 staging cold start, R-02 + R-03 staging, S-18 cloud, R-04, R-05 (PASS 13.12.), R-06 (cut list), I-03, F-21..23 |
 | 5 Secure | S-01, S-02, S-19, F-05, F-07 | S-03, S-11/S-12, S-13, S-14, S-15, S-16, S-20, S-21; S-22 **failed in part** (required checks not enforced) |
 | 6 Data protection | R-07, R-08, G-01 (local), E2E-01 | G-01 prod, G-02 |
 | 7 Controlled delivery | C-01, D-03 (local), E2E-01 | C-02, C-03, D-01, S-22 re-run |
@@ -1116,7 +1116,7 @@ an "Amendment" line before a new run instead, as above).
   in Prometheus.
 - **Pass:** object present, `BackupTooOld` and `BackupMissing` silent.
 - **Negative control:** the `promtool` cases (an old timestamp fires the alert).
-- **Task:** 18 · **Evidence:** `<date>_R-05.txt` · **Result:** open.
+- **Task:** 18 · **Evidence:** `2026-12-13_R-05.txt` · **Result 2026-12-13:** PASS. `prod/2026-12-13T0200Z.dump.age` (13392 bytes, 02:01 UTC), backup timestamp 6.3 h old, `BackupTooOld` and `BackupMissing` silent.
 
 ## R-06 (cut list): restore from a volume snapshot
 
