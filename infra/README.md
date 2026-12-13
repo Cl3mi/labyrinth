@@ -13,9 +13,8 @@ Creates the Stage 2 part of the team's CloudStack project and nothing else:
 | `scripts/team_users.sh`, `scripts/collect_host_keys.sh` | from a team laptop: sync team users on running VMs; collect host keys |
 | `backend.tf` | state in S3 `team02-tfstate/stufe2/terraform.tfstate` (lock file), encrypted by OpenTofu (state and plan) |
 
-Stage 1 (its VM, network, IP and rules) is not referenced anywhere. The
-identifiers that must never appear are listed in `../tools/stage1-ids.txt`;
-`tests/check.sh unit` fails if any of them shows up under `infra/` or `deploy/`.
+Stage 1 (VM, network, IP, snapshots, template) was deleted for good on
+13.12.2026; this configuration never managed it.
 
 ## Safety rails
 
@@ -75,11 +74,7 @@ identifiers that must never appear are listed in `../tools/stage1-ids.txt`;
   replaces a prod VM without `ALLOW_PROD_VM` (any `cloudstack_instance` with the
   index `app-prod`/`db-prod`, also inside a module, or planned with the name
   `team02-app-prod`/`team02-db-prod`), has a change without an action or with an
-  unknown one, contains an unexpected resource type, or contains a Stage 1
-  identifier.
-- **`scripts/stage1_snapshot.sh <label>`** writes a read-only snapshot of Stage 1
-  (VM, firewall rules, port forwards) to the evidence folder; the snapshots before
-  and after an apply must be identical.
+  unknown one, or contains an unexpected resource type.
 
 ## Apply (from a laptop on the VPN, or the pipeline)
 
@@ -91,19 +86,14 @@ and `TF_VAR_state_passphrase` (state encryption, at least 16 characters).
 tests/check.sh boot          # recommended when cloud-init or an embedded file changed (QEMU, ~20 min)
 cd infra
 tofu init
-../infra/scripts/stage1_snapshot.sh before-p1        # label per apply: p1 first apply, p2 prod, ...
 tofu plan -var enable_prod=false -out p1             # -var enable_prod=true once prod exists or for apply #2
 ../infra/scripts/plan_guard.sh p1                    # exit 0 required
 tofu apply p1
 tofu plan -var enable_prod=false                     # "No changes."
-../infra/scripts/stage1_snapshot.sh after-p1
-diff ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-before-p1.json \
-     ../cloud-project/stufe2/evidence/$(date -u +%F)_I-05-after-p1.json
 tofu output public_ip                                # -> deploy/envs/{staging,prod}.json public_ip
 ```
 
-The snapshot files are named by the UTC date; if the date changed between before
-and after, diff the two files by name. `HANDOVER.md` (in `cloud-project/stufe2/`)
+`HANDOVER.md` (in `cloud-project/stufe2/`)
 has the full first-apply sequence, including the host keys and the runner.
 
 A deliberate VM replacement names the resource, e.g.
@@ -243,8 +233,7 @@ Nothing secret is in the user data; `tests/plan.tftest.hcl` fails if it matches
   `tofu validate`, `tofu test` (`tests/plan.tftest.hcl`, mock provider, no cloud
   contact), the plan guard against `scripts/fixtures/*.json`
   (`scripts/test_plan_guard.sh`), `prepare-data.sh` against stubbed disk tools
-  (`cloud-init/test_prepare_data.sh`), the snapshot normalisation
-  (`scripts/test_stage1_snapshot.sh`) and the Stage 1 identifier check.
+  (`cloud-init/test_prepare_data.sh`).
 - `tests/check.sh unit` also runs `scripts/test_team_users.sh`:
   `team_users.sh` and `collect_host_keys.sh` against stubbed `ssh` and
   `ssh-keyscan` (refusals, connection paths, host key options).

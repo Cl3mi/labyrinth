@@ -1,21 +1,14 @@
 #!/usr/bin/env bash
 # Exit codes of plan_guard.sh on the fixture plans in fixtures/ (plan JSON as
-# `tofu show -json` prints it). plan_touches_stage1_id.json carries the placeholder
-# @STAGE1_IP_ID@, replaced here by the Stage 1 IP ID from tools/stage1-ids.txt, so
-# no file under infra/ contains a Stage 1 ID.
+# `tofu show -json` prints it).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/../.." && pwd)"
 guard="$HERE/plan_guard.sh"
 fx="$HERE/fixtures"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
-
-ip_id=$(awk '$1 == "ip" {print $2}' "$REPO/tools/stage1-ids.txt")
-[ -n "$ip_id" ] || { echo "no ip line in tools/stage1-ids.txt" >&2; exit 1; }
-sed "s/@STAGE1_IP_ID@/$ip_id/" "$fx/plan_touches_stage1_id.json" >"$tmp/plan_touches_stage1_id.json"
 
 # expect <exit code> <description> <plan json> [VAR=value...]
 expect() {
@@ -34,7 +27,6 @@ expect() {
 expect 0 "plan_ok (creates, updates of the rules)" "$fx/plan_ok.json"
 expect 1 "plan_deletes_network" "$fx/plan_deletes_network.json"
 expect 1 "plan_deletes_network even with ALLOW_DELETE" "$fx/plan_deletes_network.json" ALLOW_DELETE=cloudstack_network.s2
-expect 1 "plan_touches_stage1_id" "$tmp/plan_touches_stage1_id.json"
 expect 1 "plan_updates_prod_vm" "$fx/plan_updates_prod_vm.json"
 expect 0 "plan_updates_prod_vm with ALLOW_PROD_VM" "$fx/plan_updates_prod_vm.json" 'ALLOW_PROD_VM=cloudstack_instance.vm["app-prod"]'
 expect 1 "plan_updates_prod_vm with ALLOW_PROD_VM for the other VM" "$fx/plan_updates_prod_vm.json" 'ALLOW_PROD_VM=cloudstack_instance.vm["db-prod"]'

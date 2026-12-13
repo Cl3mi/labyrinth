@@ -1,5 +1,4 @@
-# The Stage 2 network with its own source-NAT IP. Stage 1's network and IP are
-# not referenced anywhere in this configuration.
+# The Stage 2 network with its own source-NAT IP.
 resource "cloudstack_network" "s2" {
   name             = "team02-s2"
   display_text     = "team02-s2 (Stage 2)"

@@ -20,7 +20,7 @@ self-hosted GitHub Actions runner on the ops VM, over SSH as the `deploy` user
 
 - `.github/workflows/ci.yml` (GitHub-hosted, every push and PR to `main` and
   `cloud-project`): unit level, lint (hadolint, shellcheck, yamllint, actionlint,
-  gitleaks, Stage 1 identifiers), Python tests, OpenTofu, promtool/amtool, compose
+  gitleaks), Python tests, OpenTofu, promtool/amtool, compose
   config + audit, image level (build, smoke, full game, Trivy CRITICAL) and the
   DB role test. Each job runs `tests/check.sh` (or a named part of it with
   `CHECK_FILTER`), so a failure is reproduced locally with the same command.

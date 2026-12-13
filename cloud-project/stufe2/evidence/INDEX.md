@@ -846,6 +846,9 @@ against the boot VM (D-03 below); on staging and prod by C-02/C-03 (staging and 
 
 ## I-05: Stage 1 unchanged around every apply
 
+*Closed 2026-12-13: Stage 1 is deleted, `stage1_snapshot.sh` is removed. The results
+below stay as the record up to the cutover.*
+
 - **Goal:** 1
 - **Check:** `infra/scripts/stage1_snapshot.sh <label>` (read-only list calls) before
   and after each apply: the Stage 1 VM, and the firewall rules and port forwards of
@@ -1252,7 +1255,9 @@ an "Amendment" line before a new run instead, as above).
   root volume; template from the snapshot; destroy with expunge; project counts.
 - **Pass:** snapshot `BackedUp` and template ready **before** the destroy; RAM in
   use drops by 4096 MB; network, IP and firewall rules of Stage 1 unchanged.
-- **Evidence:** `2026-12-12_PK-01.txt` · **Result:** see the evidence file. Restore: RUNBOOK §13.
+- **Evidence:** `2026-12-12_PK-01.txt` · **Result:** see the evidence file.
+- **Follow-up 2026-12-13:** the team decided not to restore Stage 1; template,
+  snapshots, network, IP and keypair deleted (same file). No restore path remains.
 
 ## GD-01 / PM-01: game day and postmortem
 

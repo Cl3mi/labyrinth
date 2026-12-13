@@ -32,3 +32,20 @@ Result: PASS. Snapshot BackedUp and template ready before the destroy; RAM in us
 -4096 MB, vCPU -2, VMs -1; network, IP and firewall rules unchanged.
 Note: stage1_snapshot.sh (I-05) now reports "Stage 1 VM not found" by design;
 I-05 applies again only after Stage 1 is restored (RUNBOOK §13).
+
+Follow-up 2026-12-13: Stage 1 deleted for good
+Decision of the team: Stage 1 will not be restored; Stage 2 stays. Done with cmk
+(profile of a team member, project cd9db827-…), each call answered success=true.
+
+  delete template  d9a38281-… team02-game-01-park-20261212
+  delete snapshot  3583b27e-… team02-game-01-root-park-20261212
+  delete snapshot  e7e63885-…, 3e5f591e-…, 96245db1-…, cf5c5cf8-…, e85b930f-…,
+                   5f5a6ce5-…, b15372eb-… (nightly ROOT-206 snapshots 06.–12.12.)
+  delete network   deae537a-… team02-net (released source-NAT IP 172.16.20.14 and its rules)
+  delete sshkeypair team02-key
+
+After (read-only lists):
+  Networks: team02-s2 only. Public IPs: 172.16.20.22 only. Templates: none.
+  Snapshots: 2 (team02-app-staging-data, team02-db-prod-data). Keypairs: none.
+  VMs: team02-ops, team02-app-staging, team02-app-prod, team02-db-prod, all Running.
+  Prod game port 172.16.20.22:9082 reachable over the VPN.

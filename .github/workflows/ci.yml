@@ -155,11 +155,11 @@ jobs:
           hadolint Labyrinth.Server/Dockerfile
           for f in tests/lib/*.Dockerfile; do hadolint "$f"; done
 
-      # stage1-id-check: no identifier from tools/stage1-ids.txt (Stage 1 VM,
-      # network, IP and rule ids) under infra/ or deploy/
-      - name: shellcheck, actionlint, yamllint, stage1-id-check
+      # The job name still says "Stage 1 ids": it is a required check in the
+      # cloud-project ruleset, renaming it means changing the ruleset too.
+      - name: shellcheck, actionlint, yamllint
         env:
-          CHECK_FILTER: '^(shellcheck|workflows|stage1-id-check)$'
+          CHECK_FILTER: '^(shellcheck|workflows)$'
         run: tests/check.sh unit --only
 
       - name: gitleaks (whole history)
@@ -192,9 +192,9 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
-      - name: tofu fmt/validate/test (mock provider, no backend), guard fixtures, snapshot normalisation
+      - name: tofu fmt/validate/test (mock provider, no backend), guard fixtures
         env:
-          CHECK_FILTER: '^(tofu|plan-guard|prepare-data|stage1-snapshot)$'
+          CHECK_FILTER: '^(tofu|plan-guard|prepare-data)$'
         run: tests/check.sh unit --only
 
   promtool:

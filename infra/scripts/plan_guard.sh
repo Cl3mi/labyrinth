@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# plan_guard.sh <planfile | plan.json>: refuses a tofu plan that could hurt
-# Stage 1, lose data or restart a prod VM implicitly. Every apply runs it on the
+# plan_guard.sh <planfile | plan.json>: refuses a tofu plan that could lose
+# data or restart a prod VM implicitly. Every apply runs it on the
 # saved plan first (`tofu plan -out=tfplan && plan_guard.sh tfplan && tofu apply
 # tfplan`). A binary plan file is read with `tofu show -json` (from the directory
 # of the configuration, with TF_VAR_state_passphrase set); a file ending in .json
@@ -18,18 +18,15 @@
 #     team02-db-prod (also after a rename of the resource);
 #   - has a change with no action or an action other than no-op, read, create,
 #     update, delete or forget;
-#   - contains a resource type outside the expected set;
-#   - contains a Stage 1 identifier anywhere (tools/stage1-ids.txt).
+#   - contains a resource type outside the expected set.
 # Exit 0 with a summary otherwise; exit 2 if the plan cannot be read.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 plan=${1:?usage: plan_guard.sh <planfile | plan.json>}
-ids_file=${STAGE1_IDS_FILE:-$REPO/tools/stage1-ids.txt}
 
 [ -r "$plan" ] || { echo "plan_guard: cannot read $plan" >&2; exit 2; }
-[ -r "$ids_file" ] || { echo "plan_guard: cannot read $ids_file" >&2; exit 2; }
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
@@ -44,10 +41,10 @@ case $plan in
     ;;
 esac
 
-python3 - "$tmp" "$ids_file" <<'EOF'
+python3 - "$tmp" <<'EOF'
 import json, os, re, sys
 
-plan_path, ids_path = sys.argv[1], sys.argv[2]
+plan_path = sys.argv[1]
 raw = open(plan_path, encoding="utf-8").read()
 try:
     plan = json.loads(raw)
@@ -102,11 +99,6 @@ for rc in plan.get("resource_changes", []):
         findings.append(f"{addr}: {key} needs ALLOW_DELETE='{addr}'")
     if is_prod_vm(rc) and ({"update", "delete", "forget"} & set(actions)) and addr not in allow_prod:
         findings.append(f"{addr}: {key} of a prod VM needs ALLOW_PROD_VM='{addr}'")
-
-for line in open(ids_path, encoding="utf-8"):
-    parts = line.split()
-    if len(parts) >= 2 and not parts[0].startswith("#") and parts[1] in raw:
-        findings.append(f"the plan contains the Stage 1 {parts[0]} identifier {parts[1]}")
 
 summary = ", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "no changes"
 if findings:

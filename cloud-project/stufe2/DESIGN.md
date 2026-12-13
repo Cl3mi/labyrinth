@@ -532,7 +532,7 @@ Why each service sits on its VM:
 | `db-prod` | Dedicated VM with its own data volume (D5): data survives VM replacement, Postgres is unreachable from outside and accepts only `app-prod` on 5432. The backup job runs here because the dump is made locally, then age-encrypted to S3. |
 | `app-staging` | Real isolation from prod with the same image (D3). Because of the 12 GB limit app and DB share the VM and only node-exporter runs as agent, so staging tests neither the app → DB network path nor log shipping. |
 | `ops` | Operations host outside the game VMs (D7, D11). The runner sits inside the cloud network because GitHub-hosted runners cannot reach the VPN, and it deploys to staging and prod. Monitoring lives here so a prod outage does not take the alerts down with it. It is also the only SSH entry from outside (bastion, `ProxyJump`). |
-| `game-01` | Stage 1 fallback until Stage 2 went live; parked on 12.12. because stopped VMs still count against the 12 GB (D2). |
+| `game-01` | Stage 1 fallback until Stage 2 went live; parked on 12.12. because stopped VMs still count against the 12 GB (D2); deleted for good on 13.12. |
 
 The budget has no headroom, so it is checked before any IaC is written:
 - **Memory and start-time gate (Phase 0):** the real image with the planned limits,
@@ -879,6 +879,8 @@ is deleted only in Stage 3.
 against the RAM limit, Stage 1 was parked instead: stop, root snapshot, template,
 destroy with expunge. Network, IP and firewall rules stay; restore from the template
 in ~5 min, RUNBOOK §13.)*
+*(rev. 13.12.: the team decided not to restore Stage 1. Template, snapshots, network
+`team02-net`, IP 172.16.20.14 and keypair `team02-key` deleted; PK-01 follow-up.)*
 
 #### ⚠ MANUAL M9 – Emergency access (Web UI only)
 If SSH to a VM fails: Compute → **Instances** → VM → **View Console** (monitor icon).
@@ -893,13 +895,13 @@ Recovery for new VMs is "replace via `tofu`", by design.
 | Broken app VM | `tofu apply -replace=...` | ~5 min |
 | VM replaced, data volume not attached | services refuse to start (marker file); re-attach with the `cmk` step in RUNBOOK | ~10 min |
 | Broken DB | restore the latest dump from S3 into a fresh DB volume (from a laptop) | < 30 min |
-| Stage 2 broken overall | restore Stage 1 from its template (parked 12.12., RUNBOOK §13) | ~5 min |
-| `tofu` would touch something unexpected | never apply; `plan_guard.sh` fails; Stage 1 is not in the configuration at all | – |
+| Stage 2 broken overall | rebuild from code (`tofu apply`, I-03) and restore the latest dump (R-03); Stage 1 no longer exists (deleted 13.12.) | ~30 min |
+| `tofu` would touch something unexpected | never apply; `plan_guard.sh` fails | – |
 
 ## 10. Risks and open points
 
 - No RAM headroom until Stage 1 is deleted (Stage 3); stopped VMs still count.
-  Mitigated by the gate in §5.2. *(Resolved 12.12.: Stage 1 parked, 8 of 12 GB used, PK-01.)*
+  Mitigated by the gate in §5.2. *(Resolved 12.12.: Stage 1 parked, 8 of 12 GB used, PK-01; deleted for good 13.12.)*
 - Staging shares one VM between app and DB and ships no logs, so it does not test the
   app → DB network path or log shipping.
 - The platform is a single server, so our availability SLO depends on it; announced
