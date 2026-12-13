@@ -141,6 +141,16 @@ Lobby der LV (`mgmt.dvl.spalx.dev`), GitHub/GHCR, ntfy.sh, NetBird-VPN.
 | team02-app-staging | s2.1c1g | 1 GB | root + 10 GB | 1 Spielcontainer, Postgres-Container, Traefik, Backup-Job |
 | team02-ops | s2.2c2g | 2 GB | root + 20 GB | Runner, Monitoring-Stack, Bastion |
 
+**Welche VM welche Dienste betreibt, und warum:**
+
+| VM | Dienste | Warum genau hier |
+|---|---|---|
+| team02-app-prod | 10 Spielcontainer, Traefik, Autoscaler, node-exporter, cAdvisor, Alloy | Einzige VM, die Spielverkehr annimmt; zustandslos (Daten liegen auf db-prod), damit sie in Stufe 3 vervielfacht werden kann. Hat bewusst keinen Deploy-Agenten mit Docker-Rechten (D7) und keinen Swap, weil Latenz zählt. |
+| team02-db-prod | Postgres 17, postgres-exporter, node-exporter, Alloy, nächtlicher Backup-Job | Eigene VM mit eigenem Datenvolume (D5): Daten überleben das Ersetzen der VM, die DB ist von außen nicht erreichbar, nur app-prod darf auf 5432. Der Backup-Job läuft hier, weil der Dump lokal entsteht und dann age-verschlüsselt nach S3 geht. |
+| team02-app-staging | 1 Spielcontainer, Postgres-Container, Traefik, node-exporter, Backup-Job | Echte Trennung von Prod bei gleichem Image (D3). Wegen des 12-GB-Limits teilen sich App und DB eine VM und nur ein Agent läuft; deshalb testet Staging weder den Netzweg App → DB noch das Log-Shipping. |
+| team02-ops | GitHub-Runner, Prometheus, Grafana, Alertmanager, Loki, blackbox-exporter, lobby-exporter, Bastion | Betriebsplatz außerhalb der Spiel-VMs (D7, D11): Der Runner liegt im Cloud-Netz, weil GitHub-gehostete Runner das VPN nicht erreichen; er deployt auf Staging und Prod. Das Monitoring liegt hier, damit ein Ausfall von app-prod die Alarme nicht mitreißt. ops ist auch die einzige SSH-Tür von außen (ProxyJump). |
+| team02-game-01 (Stufe 1) | – (seit 12.12. geparkt) | Rückfallweg bis zum Go-live von Stufe 2; geparkt, weil gestoppte VMs weiter gegen die 12 GB zählen (D2). |
+
 Die Kapazität für app-prod ist gemessen, nicht geschätzt: lokal Spitze 158,8 MiB je
 Spielcontainer, also passen 10 Container plus 600 MB in 3,6 GB (M-00). In der Cloud
 bestätigt (M-02): unter Last und im Stresstest nutzt app-prod höchstens 2,1 von

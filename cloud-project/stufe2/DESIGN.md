@@ -524,6 +524,16 @@ entries).
 | `team02-ops` | s2.2c2g | 2 GB | root + data 20 GB | runner, Prometheus, Grafana, Alertmanager, Loki, blackbox, lobby-exporter, agents; 1 GB swap |
 | **Total** | | **12 GB (limit)** | 8 of 16 volumes | 5 of 7 VMs |
 
+Why each service sits on its VM:
+
+| VM | Why it runs these services |
+|---|---|
+| `app-prod` | The only VM that takes game traffic. Stateless (data on `db-prod`) so Stage 3 can add more; no deploy agent with Docker rights (D7); no swap because latency matters. |
+| `db-prod` | Dedicated VM with its own data volume (D5): data survives VM replacement, Postgres is unreachable from outside and accepts only `app-prod` on 5432. The backup job runs here because the dump is made locally, then age-encrypted to S3. |
+| `app-staging` | Real isolation from prod with the same image (D3). Because of the 12 GB limit app and DB share the VM and only node-exporter runs as agent, so staging tests neither the app → DB network path nor log shipping. |
+| `ops` | Operations host outside the game VMs (D7, D11). The runner sits inside the cloud network because GitHub-hosted runners cannot reach the VPN, and it deploys to staging and prod. Monitoring lives here so a prod outage does not take the alerts down with it. It is also the only SSH entry from outside (bastion, `ProxyJump`). |
+| `game-01` | Stage 1 fallback until Stage 2 went live; parked on 12.12. because stopped VMs still count against the 12 GB (D2). |
+
 The budget has no headroom, so it is checked before any IaC is written:
 - **Memory and start-time gate (Phase 0):** the real image with the planned limits,
   idle and in a game; the staging profile booted in a local 1 GB VM.
