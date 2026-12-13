@@ -1227,7 +1227,7 @@ an "Amendment" line before a new run instead, as above).
   excluded under the rule in DESIGN §6.
 - **Negative control:** stop the staging game container for 5 min → the staging SLI
   drops by the matching share.
-- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 18:34 UTC:** 0.9328 (after P-04 and F-21; 18:06: 0.9614); projection to 13.12. 20:00 ≈ 0.9935 measured, ≈ 0.9964 without the proven P-04 measurement error (autoscaler metrics stale while paused, fixed); the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Result:** open (window until 13.12. 20:00).
+- **Task:** 18 (start), 19 · **Evidence:** `<date>_A-01.txt` · **Go-live:** 2026-12-12 15:50:56 UTC · **Negative control 2026-12-12:** PASS (staging 0.75 over 20 min with 302 s down, expected 0.748; `2026-12-12_A-01.txt`) · **Interim 18:34 UTC:** 0.9328 (after P-04 and F-21; 18:06: 0.9614); projection to 13.12. 20:00 ≈ 0.9935 measured, ≈ 0.9964 without the proven P-04 measurement error (autoscaler metrics stale while paused, fixed); the gaps are 45 s at go-live and 3 × 90 s during the P-01 runs (all 10 instances busy, autoscaler paused) · **Interim 2026-12-13 08:32 UTC:** 0.9893 measured over 60102 s since go-live (not final, `2026-12-12_A-01.txt`) · **Result:** open (window until 13.12. 20:00).
 
 ## K-01: cost
 

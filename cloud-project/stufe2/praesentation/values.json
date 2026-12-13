@@ -25,9 +25,9 @@
     { "nr": "Z5", "ziel": "Rollback < 5 min", "test": "vorheriger Digest per „Run workflow“", "ergebnis": "2:08 min Prod (D-01)", "erreicht": true },
     { "nr": "Z6", "ziel": "Alarm < 2 min auf dem Handy", "test": "Spielserver angehalten (Staging)", "ergebnis": "≤ 96 s (O-01)", "erreicht": true },
     { "nr": "Z7", "ziel": "Höchstens 5 Verbindungen je Quell-IP", "test": "200 Verbindungen von einer IP", "ergebnis": "5 angenommen (S-11)", "erreicht": true },
-    { "nr": "Z8", "ziel": "Verfügbarkeit ≥ 99,5 %", "test": "SLI aus Lobby + Probe ab Go-live", "ergebnis": "≈ 99,35 % (A-01)", "erreicht": false }
+    { "nr": "Z8", "ziel": "Verfügbarkeit ≥ 99,5 %", "test": "SLI aus Lobby + Probe ab Go-live", "ergebnis": "98,93 % Zwischenstand (A-01)", "erreicht": false }
   ],
-  "zielwerte_fussnote": "Z8 hochgerechnet bis 13.12. 20:00; ≈ 99,64 % ohne einen gefundenen und behobenen Messfehler. Lücken stammen aus unseren eigenen Tests auf Prod.",
+  "zielwerte_fussnote": "Z8 gemessen von Go-live bis 13.12. 08:32 UTC (Zwischenstand, Endwert nach 20:00); Hochrechnung bis 20:00 ≈ 99,35 %, ≈ 99,64 % ohne einen gefundenen und behobenen Messfehler. Lücken stammen aus unseren eigenen Tests auf Prod.",
 
   "ram": {
     "_quelle": "Prometheus, Spitze in den Fenstern P-01 (16:03–16:09) und P-04 (18:19–18:27) am 12.12.; evidence/2026-12-12_M-02.txt",

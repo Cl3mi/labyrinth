@@ -47,10 +47,15 @@ def q(expr, t=None):
     if t: p["time"] = t
     return json.load(urllib.request.urlopen(B + urllib.parse.urlencode(p)))["data"]["result"]
 go = datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+now = datetime.now(timezone.utc)
 for end in ("2026-12-13T19:00:00Z", "2026-12-13T20:00:00Z"):
     e = datetime.fromisoformat(end.replace("Z", "+00:00"))
-    if e > datetime.now(timezone.utc):
-        print(f"  A-01 until {end}: not reached yet"); continue
+    if e > now:
+        print(f"  A-01 until {end}: not reached yet (interim, up to now:)")
+        secs = int((now - go).total_seconds())
+        for s in q(f'avg_over_time(labyrinth:joinable:bool{{env="prod"}}[{secs}s])'):
+            print(f"    A-01 INTERIM {sys.argv[1]} .. now ({secs} s): {float(s['value'][1])*100:.2f} %  (not final)")
+        continue
     secs = int((e - go).total_seconds())
     for s in q(f'avg_over_time(labyrinth:joinable:bool{{env="prod"}}[{secs}s])', end):
         print(f"  A-01 {sys.argv[1]} .. {end} ({secs} s): {float(s['value'][1])*100:.2f} %")
