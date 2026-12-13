@@ -11,7 +11,7 @@
     { "name": "CI/CD (7)", "erreicht": true, "wie": "Staging → Prod nur mit Review und Freigabe, Rollback per Knopfdruck" },
     { "name": "Observability (9)", "erreicht": true, "wie": "Metriken, Logs, Spiel-Probe, Alarm aufs Handy" },
     { "name": "Performance (2)", "erreicht": true, "wie": "Limits je IP und Container, Lasttest mit echten Spielzügen" },
-    { "name": "Kosten (11)", "erreicht": false, "wie": "Kapazität gemessen, Stufe 1 geparkt; Stufe-2-Kosten noch geschätzt" },
+    { "name": "Kosten (11)", "erreicht": false, "wie": "Kapazität gemessen, Stufe 1 gelöscht; Stufe-2-Kosten noch geschätzt" },
     { "name": "SRE-Grundlagen", "erreicht": false, "wie": "SLOs, Burn-Rate-Alarme, Postmortem; Verfügbarkeit unter Ziel" },
     { "name": "Dokumentation (10)", "erreicht": false, "wie": "Runbook, Übergabe, Datenschutz; Test durch Teammitglied offen" },
     { "name": "Stufe 1 geschützt", "erreicht": true, "wie": "bis zur Ablösung bei jedem Apply unverändert" }

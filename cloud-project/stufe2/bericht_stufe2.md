@@ -41,8 +41,7 @@ gesichertem Speicher ausgestattet.
 
 **Kurzfassung:** Stufe 2 läuft seit 12.12.2026, 15:50 UTC produktiv in einem
 eigenen CloudStack-Netz; die Stufe 1 lief bis dahin unverändert daneben (I-05 vor
-und nach jedem Apply identisch) und ist seit dem Abend des 12.12. als Snapshot und
-Template geparkt (PK-01). Vier VMs entstehen vollständig aus OpenTofu und cloud-init
+und nach jedem Apply identisch) und wurde nach dem Go-live gelöscht (PK-01). Vier VMs entstehen vollständig aus OpenTofu und cloud-init
 (`tofu plan` danach ohne Änderungen, I-02); Auslieferung über GitHub Actions per
 Image-Digest, Staging wird automatisch geprüft, Prod nur mit `live` (C-02, C-03).
 Unter 10 parallelen Spielen mit 40 Spielern antwortet der Server im p95 in 48 ms
@@ -68,15 +67,16 @@ zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 | 8 IaC | OpenTofu für Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies; cloud-init; State verschlüsselt in S3; Plan-Guard | I-01, I-02, I-03, I-04, I-05, S-20, B-01..B-05 | erreicht | Nach jedem Apply `tofu plan` ohne Änderungen (I-02); Stufe 1 unverändert (I-05); Regeln per API = Soll (S-20) |
 | 9 Observability | Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe auf das Spiel | O-01/O-02, F-04 (lokal) · O-01 (Staging) · A-01-Negativkontrolle | erreicht | hängender Spielserver → Alarm aktiv nach 81 s, an ntfy versandt ≤ 96 s, 0 Fehlschläge, Push kommt am Handy an (O-01); Verfügbarkeits-SLI sieht einen 5-min-Ausfall korrekt (0,75 statt erwartet 0,748). Lücke gefunden: cAdvisor lieferte in der Cloud keine Container-Metriken → behoben, neuer Alarm `ContainerMetricsMissing`, in der Cloud bestätigt (POSTMORTEM.md) |
 | 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG, Architekturbild | D-02 (offen) | teilweise | RUNBOOK-Schritte im Staging-Nachweis selbst benutzt (Kapitel 4); unabhängige Nachprüfung durch ein Teammitglied offen (D-02) |
-| 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB), Kosten je Ressource, Stufe 1 nach dem Go-live geparkt | M-00, M-01, M-02, B-04 · K-01 · PK-01 | teilweise | Stufe 1 gemessen 59,06 €/Monat; Stufe 2 geschätzt ~150 €/Monat statt ~209 € mit laufender Stufe 1 (K-01); RAM in der Cloud gemessen, app-prod ≤ 2,1 von 3,8 GiB (M-02); Messung nach Abrechnung der Plattform offen |
+| 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB), Kosten je Ressource, Stufe 1 nach dem Go-live gelöscht | M-00, M-01, M-02, B-04 · K-01 · PK-01 | teilweise | Stufe 1 gemessen 59,06 €/Monat; Stufe 2 geschätzt ~150 €/Monat statt ~209 € mit laufender Stufe 1 (K-01); RAM in der Cloud gemessen, app-prod ≤ 2,1 von 3,8 GiB (M-02); Messung nach Abrechnung der Plattform offen |
 | Container | Multi-Stage-Image, nicht root, read-only, Deploy nach Digest | ST-00, D-03 (lokal, Staging) | erreicht | alle Spielcontainer auf dem deployten Digest, geprüft im Host-Audit (D-03) |
 | SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01 (läuft), PM-01 · GD-01 (offen) | teilweise | Go-live 12.12. 15:50 UTC; Zwischenstand 93,3 % (18:34) nach Lasttest, Stresstest und Neustart-Test auf Prod; die Burn-Rate-Alarme haben darauf angeschlagen. Hochrechnung bis 13.12. 20:00: ≈ 99,35 % gemessen, **unter dem Ziel 99,5 %**; ≈ 99,64 % ohne einen nachgewiesenen Messfehler während des Stresstests (A-01). Zwischenstand 13.12. 08:32 UTC: 98,93 % gemessen seit Go-live (A-01); Endwert: TODO. Postmortem (PM-01) |
 
 **Anti-Ziel Stufe 1 unberührt:** RC-01 (der Stufe-1-Autoscaler kann Stufe-2-Einträge
 nicht übernehmen), I-05 (Snapshot vor und nach jedem Apply vom 12.12.
-identisch). Danach wurde die Stufe 1 bewusst geparkt (Cutover, PK-01): VM gestoppt,
-Systemplatte als Snapshot und Template gesichert, VM gelöscht; Netz, IP und
-Firewall-Regeln bleiben, Wiederherstellung in ca. 5 min (RUNBOOK §13).
+identisch). Nach dem Go-live wurde die Stufe 1 am 12.12. geparkt (VM gelöscht,
+Snapshot und Template behalten) und am 13.12. endgültig entfernt: Template,
+Snapshots, Netz, IP und Firewall-Regeln (PK-01). Eine Rückkehr zur Stufe 1 ist
+nicht mehr vorgesehen.
 
 ---
 
@@ -88,7 +88,7 @@ Alternativen steht in `DESIGN.md` §4 (D1–D15).
 | Entscheidung | Begründung (und Preis) |
 |---|---|
 | Eigenes Netz `team02-s2` (10.1.2.0/24) mit eigener öffentlicher IP neben Stufe 1 (D1) | Stufe 1 bleibt eine unberührte Insel: OpenTofu kennt sie nicht, keine Regel teilt sich eine IP mit Code-verwalteten Regeln, also kann kein Apply sie verändern (geprüft vor/nach jedem Apply, I-05). Preis: eine zusätzliche IP (3,11 €/Monat). |
-| Cutover = Stufe 1 parken: Snapshot + Template, VM löschen (D2, umgesetzt 12.12.) | Clients finden Server über die Lobby, nicht über feste Ports; beide Stufen liefen daher bis zum Go-live parallel. Eine gestoppte VM zählt weiter gegen die 12 GB und kostet weiter, nur Löschen gibt RAM frei: 4 GB und 2 vCPU für Stufe 3. Preis: der Rückweg dauert ca. 5 min statt 28 s (PK-01, RUNBOOK §13). |
+| Cutover = Stufe 1 parken (12.12.), danach ganz löschen (13.12.) (D2) | Clients finden Server über die Lobby, nicht über feste Ports; beide Stufen liefen daher bis zum Go-live parallel. Eine gestoppte VM zählt weiter gegen die 12 GB und kostet weiter, nur Löschen gibt RAM frei: 4 GB und 2 vCPU für Stufe 3. Nachdem Stufe 2 stabil lief, hat das Team auch Template, Snapshots, Netz und IP entfernt; frei sind damit zusätzlich eine IP und ein Netz. Preis: kein Rückweg zur Stufe 1 (PK-01). |
 | Eigene Staging-VM, Postgres dort als Container (D3) | Echte Trennung von Prod bei gleichem Image. Preis: Staging testet den Netzweg App → DB-VM und das Log-Shipping nicht (beides lokal und auf Prod geprüft). |
 | cloud-init statt Ansible, Änderung = VM ersetzen (D4) | Kein SSH zum Provisionieren, ein Werkzeug, unveränderliche VMs; Daten liegen auf eigenen Volumes, die „fail-closed“ eingebunden werden (ohne Marker startet keine leere DB). Eine geänderte User Data erzwingt per Hash eine Ersetzung, Team-Schlüssel ausgenommen. |
 | Eigene DB-VM für Prod, zwei DB-Rollen (D5) | App-VMs werden zustandslos (Vorbereitung Stufe 3), die DB ist von außen nicht erreichbar. Spielcontainer kennen nur `labyrinth_app` (keine DDL); Migrationen laufen im Pipeline-Job mit `labyrinth_owner`. |
@@ -110,7 +110,7 @@ Alternativen steht in `DESIGN.md` §4 (D1–D15).
 ![Architektur Stufe 2](architektur_stufe2.png)
 
 Stufe 2 läuft in einem eigenen isolierten Netz `team02-s2` (10.1.2.0/24) mit einer
-eigenen Source-NAT-IP (172.16.20.22) neben dem unveränderten Stufe-1-Netz. Alle
+eigenen Source-NAT-IP (172.16.20.22). Alle
 Ports sind nur aus dem VPN (10.98.0.0/16) erreichbar:
 
 | Öffentlicher Port | Ziel | Zweck |
@@ -131,11 +131,10 @@ Compose, Traefik, GitHub Actions mit selbst gehostetem Runner auf ops, GHCR,
 Prometheus, Grafana, Loki/Alloy, Alertmanager, age. **Externe Abhängigkeiten:**
 Lobby der LV (`mgmt.dvl.spalx.dev`), GitHub/GHCR, ntfy.sh, NetBird-VPN.
 
-**RAM-Budget (Limit 12 GB; bis 12.12. voll ausgenutzt, seit dem Parken der Stufe 1 8 GB belegt):**
+**RAM-Budget (Limit 12 GB; bis 12.12. voll ausgenutzt, seit dem Löschen der Stufe 1 8 GB belegt):**
 
 | VM | Offering | RAM | Volumes | Dienste |
 |---|---|---|---|---|
-| team02-game-01 (Stufe 1) | s2.2c4g | ~~4 GB~~ 0 | – | seit 12.12. geparkt (Snapshot + Template), nicht in Tofu |
 | team02-app-prod | s2.2c4g | 4 GB | root | 10 Spielcontainer, Traefik, Autoscaler, Agenten |
 | team02-db-prod | s2.1c1g | 1 GB | root + 10 GB | Postgres 17, Exporter, Backup-Job |
 | team02-app-staging | s2.1c1g | 1 GB | root + 10 GB | 1 Spielcontainer, Postgres-Container, Traefik, Backup-Job |
@@ -149,7 +148,6 @@ Lobby der LV (`mgmt.dvl.spalx.dev`), GitHub/GHCR, ntfy.sh, NetBird-VPN.
 | team02-db-prod | Postgres 17, postgres-exporter, node-exporter, Alloy, nächtlicher Backup-Job | Eigene VM mit eigenem Datenvolume (D5): Daten überleben das Ersetzen der VM, die DB ist von außen nicht erreichbar, nur app-prod darf auf 5432. Der Backup-Job läuft hier, weil der Dump lokal entsteht und dann age-verschlüsselt nach S3 geht. |
 | team02-app-staging | 1 Spielcontainer, Postgres-Container, Traefik, node-exporter, Backup-Job | Echte Trennung von Prod bei gleichem Image (D3). Wegen des 12-GB-Limits teilen sich App und DB eine VM und nur ein Agent läuft; deshalb testet Staging weder den Netzweg App → DB noch das Log-Shipping. |
 | team02-ops | GitHub-Runner, Prometheus, Grafana, Alertmanager, Loki, blackbox-exporter, lobby-exporter, Bastion | Betriebsplatz außerhalb der Spiel-VMs (D7, D11): Der Runner liegt im Cloud-Netz, weil GitHub-gehostete Runner das VPN nicht erreichen; er deployt auf Staging und Prod. Das Monitoring liegt hier, damit ein Ausfall von app-prod die Alarme nicht mitreißt. ops ist auch die einzige SSH-Tür von außen (ProxyJump). |
-| team02-game-01 (Stufe 1) | – (seit 12.12. geparkt) | Rückfallweg bis zum Go-live von Stufe 2; geparkt, weil gestoppte VMs weiter gegen die 12 GB zählen (D2). |
 
 Die Kapazität für app-prod ist gemessen, nicht geschätzt: lokal Spitze 158,8 MiB je
 Spielcontainer, also passen 10 Container plus 600 MB in 3,6 GB (M-00). In der Cloud
@@ -254,8 +252,9 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 - Die Plattform ist ein einzelner Server; unser Verfügbarkeits-SLO hängt davon ab.
   Angekündigte Plattformausfälle zählen nicht gegen das Error Budget und werden
   gesondert aufgeführt.
-- Die Stufe 1 ist keine sofortige Rückfallebene mehr: ihre Wiederherstellung aus
-  dem Template dauert ca. 5 min (RUNBOOK §13) und braucht 4 GB freien RAM.
+- Es gibt keine Rückfallebene neben Stufe 2 mehr: die Stufe 1 ist seit 13.12.
+  vollständig gelöscht (PK-01). Bei einem Totalausfall bleibt der Neuaufbau aus
+  Code und Sicherung (I-03, R-03).
 - Spring-Boot-4-Migration offen: 2 CVEs bis 31.01.2027 bewusst akzeptiert.
 - Ein entfernter Team-Schlüssel bleibt auf laufenden VMs bis zum nächsten
   `team_users.sh`-Lauf gültig.

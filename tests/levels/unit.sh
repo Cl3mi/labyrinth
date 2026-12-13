@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Level unit: Maven build and tests, Python unit tests, alert rule tests and ops
 # configuration checks, shell lint, infrastructure (tofu fmt/validate/test with
-# the mock provider, plan guard fixtures, Stage 1 snapshot normalisation, the
-# team user and host key scripts against stubs, no Stage 1 identifier under
-# infra/ or deploy/).
+# the mock provider, plan guard fixtures, the team user and host key scripts
+# against stubs).
 # MANAGEMENT_API_URL points at a dead address so no test server registers in the
 # shared lobby.
 
@@ -89,22 +88,8 @@ unit_team_users() {
   "$REPO_ROOT/infra/scripts/test_team_users.sh"
 }
 
-unit_stage1_snapshot() {
-  "$REPO_ROOT/infra/scripts/test_stage1_snapshot.sh"
-}
-
 unit_cloud_scripts() {
   "$REPO_ROOT/infra/scripts/test_port_forward.sh" && "$REPO_ROOT/infra/scripts/test_snapshot_policy.sh"
-}
-
-# No Stage 2 file may reference Stage 1 (ids from tools/stage1-ids.txt).
-unit_stage1_ids() {
-  cd "$REPO_ROOT" || return
-  local pattern hits
-  pattern=$(awk '!/^#/ && NF >= 2 {print $2}' tools/stage1-ids.txt | paste -sd'|' | sed 's/\./\\./g')
-  [ -n "$pattern" ] || { echo "no identifiers in tools/stage1-ids.txt" >&2; return 1; }
-  hits=$(grep -rEl --exclude-dir=.terraform --exclude-dir=__pycache__ "$pattern" infra deploy || true)
-  expect_eq "files under infra/ and deploy/ with a Stage 1 identifier" "" "$hits"
 }
 
 # Compose: each VM's files with the env file deploy.sh renders for it (secrets
@@ -170,10 +155,8 @@ level_unit() {
   check plan-guard unit_plan_guard
   check prepare-data unit_prepare_data
   check setup-order unit_setup_order
-  check stage1-snapshot unit_stage1_snapshot
   check cloud-scripts unit_cloud_scripts
   check team-users unit_team_users
-  check stage1-id-check unit_stage1_ids
   check compose unit_compose
   check deploy-dry-run unit_deploy_dry_run
   check host-steps unit_host_steps

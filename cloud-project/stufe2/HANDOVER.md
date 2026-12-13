@@ -78,7 +78,8 @@ used for every deploy on 12.12., and then deleted together with its environment
 policies. Everything that runs in the cloud is the code on `stufe2`. Stage 1
 (`team02-game-01`) stayed untouched (I-05) until go-live and was **parked on 12.12.
 evening** (PK-01): root snapshot + template kept, VM deleted, network/IP/firewall
-kept. That freed 4 GB RAM and 2 vCPU; RUNBOOK §13 brings it back in ~5 min.
+kept. That freed 4 GB RAM and 2 vCPU. On 13.12. the team deleted the rest for good
+(template, snapshots, network, IP, keypair): there is no way back to Stage 1.
 
 ## What to read
 
@@ -234,20 +235,14 @@ key files changed, and the boot test uses its own test key instead.
 git switch cloud-project && git pull
 cd infra
 tofu init
-../infra/scripts/stage1_snapshot.sh before-p1          # evidence/<date>_I-05-before-p1.json
 tofu plan -var enable_prod=false -out p1                # the plan of 03.12. is stale
 ../infra/scripts/plan_guard.sh p1                       # must exit 0; no ALLOW_* overrides here
 tofu show p1 | less                                     # the team looks at it: only creates
 tofu apply p1
 tofu plan -var enable_prod=false                        # must say "No changes." (I-02)
-../infra/scripts/stage1_snapshot.sh after-p1
-diff ../cloud-project/stufe2/evidence/<date>_I-05-before-p1.json \
-     ../cloud-project/stufe2/evidence/<date>_I-05-after-p1.json   # must be empty (I-05)
 tofu output public_ip
 ```
-The snapshot files carry the UTC date (a `before-p1` file from 03.12. already
-exists; yours gets today's date; if midnight UTC passes between the two, the
-dates differ). Save the plan text, scrubbed, as `evidence/<date>_I-01.txt`, and
+Save the plan text, scrubbed, as `evidence/<date>_I-01.txt`, and
 the resource IDs in CHANGELOG. Then, on a branch:
 
 1. Put the `public_ip` value into `deploy/envs/staging.json` **and**
@@ -387,9 +382,6 @@ Already done, no owner action needed:
 
 ## Rules that stay
 
-- Never touch Stage 1's network and IP (`team02-net`, 172.16.20.14) or its parked
-  snapshot/template: the plan guard checks every apply. The VM itself is parked
-  (PK-01); `stage1_snapshot.sh` reports it as not found until RUNBOOK §13 restores it.
 - No secrets in git; the CI secret scan and push protection check it.
 - Player names are never stored; logs mask them before they leave the VM.
 - Only the ports in `DESIGN.md` §5.3 are open, only from the VPN.

@@ -167,23 +167,23 @@ async function applyTheme(file) {
   pres.addSection({ title: SEC[1] });
   {
     const s = slide("Inhalt", SEC[1], "Architektur", N(2, "1:00",
-      "Unten das neue Netz team02-s2 mit eigener öffentlicher IP. Vier VMs mit klaren Rollen: ops ist Bastion, Pipeline-Runner und Monitoring; app-staging; app-prod mit Traefik vor bis zu 10 Spielcontainern und dem Autoscaler; db-prod mit Postgres auf einem eigenen Datenvolume, ohne öffentlichen Port. Oben GitHub: Actions bauen und prüfen das Image, GHCR speichert es, der Runner auf ops holt die Deploy-Jobs. Rechts der Object Storage für den Tofu-State und die Backups. Die Stufe-1-VM lief bis zum Go-live unverändert daneben; seit 12.12. abends ist sie als Snapshot und Template geparkt und in wenigen Minuten wiederherstellbar."));
+      "Unten das neue Netz team02-s2 mit eigener öffentlicher IP. Vier VMs mit klaren Rollen: ops ist Bastion, Pipeline-Runner und Monitoring; app-staging; app-prod mit Traefik vor bis zu 10 Spielcontainern und dem Autoscaler; db-prod mit Postgres auf einem eigenen Datenvolume, ohne öffentlichen Port. Oben GitHub: Actions bauen und prüfen das Image, GHCR speichert es, der Runner auf ops holt die Deploy-Jobs. Rechts der Object Storage für den Tofu-State und die Backups. Die Stufe-1-VM lief bis zum Go-live unverändert daneben; inzwischen ist sie samt Netz und IP gelöscht."));
     const png = fs.readFileSync(ARCH), pw = png.readUInt32BE(16), ph = png.readUInt32BE(20);
     const w = Math.min(CW, 5.4 * pw / ph), ih = w * ph / pw;
-    s.addImage({ path: ARCH, x: (W - w) / 2, y: 1.35, w, h: ih, altText: "Architektur Stufe 2: GitHub (Actions, GHCR, Environments), CloudStack-Projekt mit Netz team02-s2 (ops, app-staging, app-prod, db-prod) und geparkter Stufe 1, Object Storage, ntfy und Lobby", objectName: "Architekturdiagramm" });
+    s.addImage({ path: ARCH, x: (W - w) / 2, y: 1.35, w, h: ih, altText: "Architektur Stufe 2: GitHub (Actions, GHCR, Environments), CloudStack-Projekt mit Netz team02-s2 (ops, app-staging, app-prod, db-prod), Object Storage, ntfy und Lobby", objectName: "Architekturdiagramm" });
   }
 
   // ================= 4 Ressourcen, RAM und Kosten =================
   {
     const s = slide("Inhalt", SEC[1], "Ressourcen, RAM und Kosten (11)", N(2, "1:00",
-      "Alles hier entsteht aus OpenTofu. Kostenbewusstsein heißt für uns: Größen messen statt schätzen. Rechts die Spitzen aus Prometheus während des Lasttests mit 40 Spielern und des Stresstests: app-prod nutzt höchstens etwa die Hälfte seines RAM, ein Spielcontainer höchstens 146 MiB. Darum reicht eine 4-GB-VM für 10 Spiele. Seit Stufe 2 läuft, haben wir die Stufe-1-VM geparkt: Snapshot und Template behalten, VM gelöscht. Das gibt 4 GB RAM für Stufe 3 frei und spart die Kosten der VM. Kosten: Stufe 1 laut Abrechnung 59 € im Monat; Stufe 2 aus denselben Einheitspreisen auf etwa 150 € geschätzt, mit laufender Stufe 1 wären es 209 €. Den echten Wert lesen wir aus der Abrechnung, sobald die Plattform die Tage ab 11.12. verbucht hat."));
+      "Alles hier entsteht aus OpenTofu. Kostenbewusstsein heißt für uns: Größen messen statt schätzen. Rechts die Spitzen aus Prometheus während des Lasttests mit 40 Spielern und des Stresstests: app-prod nutzt höchstens etwa die Hälfte seines RAM, ein Spielcontainer höchstens 146 MiB. Darum reicht eine 4-GB-VM für 10 Spiele. Seit Stufe 2 läuft, haben wir Stufe 1 gelöscht: VM, Netz und IP. Das gibt 4 GB RAM, eine IP und ein Netz für Stufe 3 frei und spart die Kosten der VM. Kosten: Stufe 1 laut Abrechnung 59 € im Monat; Stufe 2 aus denselben Einheitspreisen auf etwa 150 € geschätzt, mit laufender Stufe 1 wären es 209 €. Den echten Wert lesen wir aus der Abrechnung, sobald die Plattform die Tage ab 11.12. verbucht hat."));
     const rows = [
       ["Netz", "team02-s2, isolated, 10.1.2.0/24"],
       ["Public IP", "172.16.20.22 (Source NAT), Firewall nur aus dem VPN"],
       ["VMs", "ops 2c2g · app-prod 2c4g · db-prod 1c1g · app-staging 1c1g"],
       ["Volumes", "Daten 10 + 10 + 20 GB, DB-Volumes täglich als Snapshot"],
       ["Object Storage", "team02-tfstate (State), team02-backups (Object Lock)"],
-      ["Stufe 1", "geparkt seit 12.12.: Snapshot + Template, Netz und IP bleiben"],
+      ["Stufe 1", "gelöscht (VM 12.12., Netz und IP 13.12.)"],
       ["Kosten (K-01)", V.kosten.zeile],
     ];
     const hdr = { bold: true, color: C.background1, fill: { color: C.text2 }, fontSize: 13 };
@@ -468,7 +468,7 @@ async function applyTheme(file) {
   // ================= 13 Erkenntnisse und nächste Schritte =================
   {
     const s = slide("Inhalt dunkel", SEC[4], "Erkenntnisse und nächste Schritte", N(6, "0:45",
-      "Reflexion. Erstens: alles war lokal getestet, trotzdem scheiterte der erste echte Apply an drei Stellen, die nur in der Cloud sichtbar waren; den ersten Durchstich hätten wir früher machen sollen. Zweitens: eine Messung ist erst glaubwürdig, wenn eine Negativkontrolle zeigt, dass sie einen Fehler auch sieht. Drittens: Tests auf Prod kosten Error Budget, das muss man vorher einplanen. Stufe 3 am 04.02.: Spiele auf einer anderen Instanz fortsetzen, mehrere App-VMs mit Load Balancing und Autoscaling. Die Grundlage steht: zustandslose App-VMs, eine eigene DB-VM, und durch das Parken von Stufe 1 sind 4 GB RAM frei."));
+      "Reflexion. Erstens: alles war lokal getestet, trotzdem scheiterte der erste echte Apply an drei Stellen, die nur in der Cloud sichtbar waren; den ersten Durchstich hätten wir früher machen sollen. Zweitens: eine Messung ist erst glaubwürdig, wenn eine Negativkontrolle zeigt, dass sie einen Fehler auch sieht. Drittens: Tests auf Prod kosten Error Budget, das muss man vorher einplanen. Stufe 3 am 04.02.: Spiele auf einer anderen Instanz fortsetzen, mehrere App-VMs mit Load Balancing und Autoscaling. Die Grundlage steht: zustandslose App-VMs, eine eigene DB-VM, und durch das Löschen von Stufe 1 sind 4 GB RAM und eine IP frei."));
     const w = (CW - 0.4) / 2, y = 1.4, h = 3.6;
     const boxes = [
       ["FaLightbulb", "Was wir gelernt haben", [
@@ -497,7 +497,7 @@ async function applyTheme(file) {
   // ================= 14 Danke =================
   {
     const s = slide("Titel", SEC[4], null, N(6, "Rest",
-      "Restzeit für Fragen. Mögliche Rückfragen: Warum kein TLS? (DNS-Name nötig, bewusst auf Stufe 3 verschoben.) Warum Compose statt Kubernetes? (Die Plattform bietet keinen Kubernetes-Dienst; ein Host je Rolle reicht für Stufe 2.) Warum keine Pflicht-Reviewer für Prod? (Freigabe ist der geprüfte, gemergte PR plus „live“ im Code; nachvollziehbar und testbar.) Warum liegt die Verfügbarkeit unter Ziel? (eigene Tests auf Prod; Messwert berichtet, Messfehler behoben.) Wie kommt Stufe 1 zurück? (VM aus dem Template team02-game-01-park-20261212, RUNBOOK.) Wo sind die Nachweise? (cloud-project/stufe2/evidence, jede ID auf den Folien.)"));
+      "Restzeit für Fragen. Mögliche Rückfragen: Warum kein TLS? (DNS-Name nötig, bewusst auf Stufe 3 verschoben.) Warum Compose statt Kubernetes? (Die Plattform bietet keinen Kubernetes-Dienst; ein Host je Rolle reicht für Stufe 2.) Warum keine Pflicht-Reviewer für Prod? (Freigabe ist der geprüfte, gemergte PR plus „live“ im Code; nachvollziehbar und testbar.) Warum liegt die Verfügbarkeit unter Ziel? (eigene Tests auf Prod; Messwert berichtet, Messfehler behoben.) Gibt es noch eine Rückfallebene? (Nein, Stufe 1 ist gelöscht; bei Totalausfall Neuaufbau aus Code und Sicherung.) Wo sind die Nachweise? (cloud-project/stufe2/evidence, jede ID auf den Folien.)"));
     t(s, "Danke! Fragen?", { x: 0.6, y: 2.9, w: 8.5, h: 1.0, fontSize: 44, bold: true, color: C.background1, fontFace: THEME.head, valign: "middle" });
     t(s, "Bericht, Runbook und Nachweise: Branch cloud-project", { x: 0.6, y: 3.95, w: 8.5, h: 0.5, fontSize: 18, color: C.accent1 });
     s.addImage({ data: await icon("FaCloud", HEX.accent1), x: 9.6, y: 2.2, w: 3.0, h: 3.0, altText: "Wolke", objectName: "Wolke" });

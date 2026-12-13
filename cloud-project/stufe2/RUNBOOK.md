@@ -87,7 +87,7 @@ environment.
 | Alert | Severity | Means | Do |
 |---|---|---|---|
 | `GameInstanceDown <env> <instance>` | critical | for 1 min the WebSocket handshake through Traefik fails while the autoscaler reports the container as running: a hung or broken game behind a working proxy | `ssh team02-app-<env> sudo docker ps -a`; logs `sudo docker logs --tail 200 <container>`; the autoscaler restarts a container unhealthy for 30 s; if it does not recover, `sudo docker restart <container>`; if every instance is down, check Traefik (`sudo docker ps --filter name=traefik`) |
-| `NoFreeInstance prod` | critical | for 2 min no prod instance is joinable (in the lobby as `LOBBY` and answering) | check the lobby and `GameInstanceDown`; the autoscaler should start one (up to 10); if Stage 2 prod is broken, players still have Stage 1 |
+| `NoFreeInstance prod` | critical | for 2 min no prod instance is joinable (in the lobby as `LOBBY` and answering) | check the lobby and `GameInstanceDown`; the autoscaler should start one (up to 10) |
 | `SLOBurnFast prod` | critical | the error budget burns > 14.4× (1 h and 5 min windows) | same as `NoFreeInstance`; note the time for A-01 (platform outage? see DESIGN §6 rule) |
 | `SLOBurnSlow prod` | warning | burns > 6× (6 h and 30 min) | look at the availability panel; find the instance that drops out |
 | `ContainerUnhealthy <env> <instance>` | warning | a running container failed its healthcheck for 2 min (the autoscaler did not heal it) | logs of that container; restart it; check memory (`docker stats`) |
@@ -402,24 +402,22 @@ game ports in `deploy/envs/*.json`) or a deploy key replaces the VMs that embed
 it. Team keys do not.
 
 1. Env file loaded, `cd infra`, `tofu init`.
-2. `../infra/scripts/stage1_snapshot.sh before-<label>`.
-3. `tofu plan -out tfplan` (prod VMs exist: add `-var enable_prod=true`, or the
+2. `tofu plan -out tfplan` (prod VMs exist: add `-var enable_prod=true`, or the
    plan destroys them; `plan_guard.sh` would refuse that anyway).
-4. The plan must show a **replacement** of exactly the VM you mean. Then
+3. The plan must show a **replacement** of exactly the VM you mean. Then
    `ALLOW_DELETE='cloudstack_instance.vm["app-staging"] terraform_data.port_forward' ../infra/scripts/plan_guard.sh tfplan`
    (the new VM id replaces the port forwards too: the destroy removes the old
    ones, the create sets them for the new VM; a prod VM also needs `ALLOW_PROD_VM='cloudstack_instance.vm["app-prod"]'`;
    announce a window first).
-5. Team looks at the plan; `tofu apply tfplan`.
-6. `tofu plan` again: no changes, **no disk diff**.
-7. `../infra/scripts/stage1_snapshot.sh after-<label>` and diff with before.
-8. New VM = new host keys: delete its line in `infra/known_hosts`, run
+4. Team looks at the plan; `tofu apply tfplan`.
+5. `tofu plan` again: no changes, **no disk diff**.
+6. New VM = new host keys: delete its line in `infra/known_hosts`, run
    `infra/scripts/collect_host_keys.sh <vm>` (ops rebuilt: delete the `ops` line
    and pass `--ops-fingerprint` from the console, HANDOVER Task 16), commit in a
    PR, merge.
-9. Re-run Delivery (or Ops stack for ops). The deploy recreates everything on the
+7. Re-run Delivery (or Ops stack for ops). The deploy recreates everything on the
    VM. Ops rebuilt: register the runner again (section 10) first.
-10. Check the data volume: `ssh team02-<vm> 'findmnt /srv/data; ls -a /srv/data'`
+8. Check the data volume: `ssh team02-<vm> 'findmnt /srv/data; ls -a /srv/data'`
     shows the mount and the marker `.team02-<role>`.
 
 **The data volume did not come back:** Docker stays down on purpose (it starts
@@ -433,35 +431,11 @@ another VM's marker is refused; never format a data volume by hand.
 
 ## 13. Cutover
 
-**Done 12.12.2026, 21:01 UTC: Stage 1 is parked** (evidence `2026-12-12_PK-01.txt`).
-A stopped VM still counts against the 12 GB RAM and still costs money
-(platform docs, "Limits je Team"), so stopping alone frees nothing. Instead:
-`team02-game-01` stopped → root volume snapshot `team02-game-01-root-park-20261212`
-(`3583b27e-1d68-4ba0-a49b-39ce51e5c23e`) → template `team02-game-01-park-20261212`
-(`d9a38281-9bad-4e7a-b196-66af3651559d`) → VM destroyed with expunge. Network
-`team02-net`, IP 172.16.20.14 and its two firewall rules stay. Freed: 4 GB RAM,
-2 vCPU, one VM.
-
-**Bring Stage 1 back** (needs 4 GB RAM and 2 vCPU free in the project; ~5 min):
-```sh
-set -a; . ~/.config/team02/env; set +a
-P=cd9db827-32a4-4680-a337-da9002ed7888
-cmk deploy virtualmachine projectid=$P name=team02-game-01 \
-  zoneid=15f6f0a7-389e-4ee7-b4fd-5036429aac48 \
-  templateid=d9a38281-9bad-4e7a-b196-66af3651559d \
-  serviceofferingid=29eece06-ba26-465b-83c6-e023e1e1ac69 \
-  networkids=deae537a-4da7-49d3-aaa3-6abf01912b96 ipaddress=10.1.0.158 \
-  keypair=team02-key
-VM=<id from the answer>
-IP=746aa0a9-7f65-4cf2-b0f8-b64795d08fc6   # 172.16.20.14
-cmk create portforwardingrule projectid=$P ipaddressid=$IP virtualmachineid=$VM protocol=tcp \
-  publicport=22 publicendport=22 privateport=22 privateendport=22 openfirewall=false
-cmk create portforwardingrule projectid=$P ipaddressid=$IP virtualmachineid=$VM protocol=tcp \
-  publicport=8082 publicendport=8091 privateport=8082 privateendport=8091 openfirewall=false
-```
-The disk is the Stage 1 disk of 12.12. (systemd units, autoscaler, team users), so
-the game servers start and register in the lobby by themselves. Update the `vm`
-line in `tools/stage1-ids.txt` with the new ID. Never change anything else on Stage 1.
+**Done.** Stage 1 was parked on 12.12.2026, 21:01 UTC (evidence
+`2026-12-12_PK-01.txt`: stop, root snapshot, template, VM destroyed) and **deleted
+for good on 13.12.2026** (same file, follow-up): template, all root snapshots,
+network `team02-net` with IP 172.16.20.14 and its firewall rules, keypair
+`team02-key`. There is no way back to Stage 1; Stage 2 is the only system.
 
 ## 14. Known traps
 

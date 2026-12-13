@@ -155,34 +155,6 @@ run "prod_enabled" {
     error_message = "output public_ip must be the network's source-NAT address, got ${output.public_ip}"
   }
 
-  # Stage 1 is never referenced: no configured value of any planned resource and
-  # no user data contains a Stage 1 identifier (tools/stage1-ids.txt, kept
-  # outside infra/; it lists the Stage 1 address too) or the name
-  # team02-game-01. Only configured values: computed attributes are unknown in a
-  # plan, and an unknown would make the whole condition unknown.
-  assert {
-    condition = length([
-      for needle in concat(
-        [for l in split("\n", file("../tools/stage1-ids.txt")) : split(" ", trimspace(l))[1] if length(split(" ", trimspace(l))) >= 2 && !startswith(trimspace(l), "#")],
-        ["team02-game-01"],
-        ) : needle if strcontains(join(" ", flatten([
-          [for a in ["name", "display_text", "cidr", "gateway", "network_offering", "zone", "project"] : cloudstack_network.s2[a]],
-          [for v in cloudstack_instance.vm : [v.name, v.display_name, v.template, v.zone, v.project, v.network_id, v.ip_address, v.service_offering]],
-          [for v in cloudstack_disk.data : [v.name, v.disk_offering, v.zone, v.project, v.virtual_machine_id]],
-          [for v in terraform_data.snapshot_policy : [v.input.volume_id, v.input.schedule, v.input.timezone]],
-          cloudstack_firewall.s2.ip_address_id, [for r in cloudstack_firewall.s2.rule : concat(tolist(r.cidr_list), tolist(r.ports))],
-          terraform_data.port_forward.input.ip_address_id, [for f in terraform_data.port_forward.input.forwards : f.virtual_machine_id],
-          [for k, m in module.cloud_init : m.user_data],
-      ])), needle)
-    ]) == 0
-    error_message = "a planned resource references Stage 1 (an identifier from tools/stage1-ids.txt or team02-game-01)"
-  }
-  # ... and the identifier list is not empty (the check above would pass vacuously)
-  assert {
-    condition     = length(regexall("(?m)^ip [0-9a-f-]{36}$", file("../tools/stage1-ids.txt"))) == 1 && length(cloudstack_instance.vm) > 0
-    error_message = "tools/stage1-ids.txt must list the Stage 1 IP ID"
-  }
-
   # user data: nothing secret-looking. The regex is case-sensitive on purpose:
   # sshd options such as "PasswordAuthentication no" are expected and harmless.
   # Known harmless words are removed first:
