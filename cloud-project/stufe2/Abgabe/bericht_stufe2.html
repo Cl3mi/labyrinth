@@ -1,0 +1,529 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Technischer Statusbericht Stufe 2: Engineer it for the Cloud</title><style>
+@page { size: A4; margin: 20mm 18mm 18mm 18mm;
+  @bottom-center { content: counter(page) " / " counter(pages); font-family: Arial, 'Liberation Sans', sans-serif; font-size: 8pt; color: #888; } }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: Arial, 'Liberation Sans', Helvetica, sans-serif; font-size: 10pt; line-height: 1.5; color: #1f2328; margin: 0; }
+.cover { page-break-after: always; font-family: 'Times New Roman', 'Liberation Serif', serif; text-align: center; color: #000; padding-top: 30mm; }
+.c-title { font-size: 26pt; font-weight: bold; margin-bottom: 30mm; }
+.c-box { border: 1px solid #000; padding: 7pt; font-weight: bold; font-size: 12.5pt; margin-bottom: 25mm; }
+.c-block { font-size: 11pt; line-height: 1.6; margin-bottom: 20mm; }
+.c-date { font-size: 11pt; margin-top: 20mm; }
+h1 { font-size: 22pt; line-height: 1.25; font-weight: 600; margin: 0 0 12pt; padding-bottom: 6pt; border-bottom: 1px solid #d1d9e0; }
+h2 { font-size: 16pt; font-weight: 600; margin: 18pt 0 10pt; padding-bottom: 5pt; border-bottom: 1px solid #d1d9e0; page-break-after: avoid; }
+h3 { font-size: 12pt; font-weight: 600; color: #1d4f9c; margin: 14pt 0 8pt; page-break-after: avoid; }
+p { margin: 0 0 9pt; }
+ul, ol { margin: 0 0 9pt; padding-left: 2em; }
+li { margin: 2pt 0; }
+hr { height: 2px; border: 0; background: #d1d9e0; margin: 14pt 0; }
+code { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 85%; background: rgba(129,139,152,0.15); padding: 0.1em 0.35em; border-radius: 4px; }
+pre { background: #f6f8fa; padding: 10pt; border-radius: 6px; font-size: 85%; white-space: pre-wrap; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 10pt; font-size: 8.6pt; line-height: 1.4; }
+th, td { border: 1px solid #d1d9e0; padding: 4pt 7pt; vertical-align: top; text-align: left; }
+th { background: #f6f8fa; font-weight: 600; }
+tr { page-break-inside: avoid; }
+thead { display: table-header-group; }
+img { max-width: 100%; display: block; margin: 8pt auto 4pt; }
+p.caption { text-align: center; font-size: 9pt; margin: 2pt 0 12pt; }
+</style></head><body>
+<section class="cover">
+  <div class="c-title">Cloud Application Project</div>
+  <div class="c-box">Technischer Statusbericht Stufe 2: Engineer it for the Cloud</div>
+  <div class="c-block">Master's Program<br><b>"Digital Business &amp; Software Engineering"</b><br>MCI | THE ENTREPRENEURIAL SCHOOL®</div>
+  <div class="c-block">Advisor:<br><b>Kristian Hasenjäger</b></div>
+  <div class="c-block">Author:<br><b>Miralem Djedovic, Fabian Egger, Clemens Huber, Romed Kelmer,<br>Thomas Klammer, Christian Plattner<br>Jahrgang 2025/26</b></div>
+  <div class="c-date">14. Dezember 2026</div>
+</section><h1>Technischer Statusbericht Stufe 2: Engineer it for the Cloud</h1>
+<p><strong>Team 02</strong> · Cloud Application Project WS 2026/27 · MCI Master DiBSE</p>
+<p><strong>Autor:innen:</strong> Miralem Djedovic, Fabian Egger, Clemens Huber, Romed Kelmer, Thomas Klammer, Christian Plattner</p>
+<p><strong>Stand:</strong> 14.12.2026 (offene Nachweise sind als solche markiert)</p>
+<hr />
+<h2>1. Zielerreichung</h2>
+<p><strong>Aufgabe der Stufe:</strong> Die Spieleserver-Anwendung wird containerisiert, per
+Infrastructure as Code reproduzierbar bereitgestellt, über eine Pipeline von
+Staging nach Produktion ausgeliefert, abgesichert, überwacht und mit persistentem,
+gesichertem Speicher ausgestattet.</p>
+<p><strong>Kurzfassung:</strong> Stufe 2 läuft seit 12.12.2026, 15:50 UTC produktiv in einem
+eigenen CloudStack-Netz; die Stufe 1 lief bis dahin unverändert daneben (I-05 vor
+und nach jedem Apply identisch) und wurde nach dem Go-live gelöscht (PK-01). Vier VMs entstehen vollständig aus OpenTofu und cloud-init
+(<code>tofu plan</code> danach ohne Änderungen, I-02); Auslieferung über GitHub Actions per
+Image-Digest, Staging wird automatisch geprüft, Prod nur mit <code>live</code> (C-02, C-03).
+Unter 10 parallelen Spielen mit 40 Spielern antwortet der Server im p95 in 48 ms
+(P-01, Ziel &lt; 200 ms); ein abgestürzter Spielserver ist nach 7 s wieder erreichbar
+(F-11), ein Restore aus der verschlüsselten, unlöschbaren Sicherung dauert 15 s
+(R-03). Spielernamen werden weder gespeichert noch in Loki abgelegt (G-01, G-02).
+Die Verfügbarkeit seit dem Go-live liegt bei 99,3 % und damit knapp unter dem
+Ziel von 99,5 % (A-01); offen ist vor allem der Game Day.</p>
+<h3>Ziele und Nachweise</h3>
+<p>Status: <strong>erreicht</strong> / <strong>teilweise</strong> / <strong>nicht erreicht</strong>. „Erreicht“ nur, wenn alle
+zugehörigen Prüfungen bestanden sind; Nachweise in <code>evidence/INDEX.md</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Ziel</th>
+<th>Umsetzung</th>
+<th>Nachweis (ID)</th>
+<th>Status</th>
+<th>Messwert</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2 Performance</td>
+<td>Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container</td>
+<td>ST-00, P-00, F-09 (lokal) · P-01, P-04 (Prod) · F-03 (Staging)</td>
+<td>erreicht</td>
+<td>Zug-Antwort p95 54 / 48 / 47 ms in drei Läufen, Median 31–32 ms bei 10 Spielen × 4 Spielern (P-01); Stresstest mit 8 Spielen × 4 Spielern bis 64 Rotationen je Zug: p95 ≤ 48 ms, 0 Fehler, CPU ≤ 73 % — Grenze ist die Zulassung (10 × 4 Spieler), nicht die Leistung (P-04); Kaltstart routbar 6,66 s bei 0,5 CPU (F-03)</td>
+</tr>
+<tr>
+<td>4 Wiederherstellbarkeit</td>
+<td>eigene DB-VM mit Datenvolume (fail-closed), nächtliche age-verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop</td>
+<td>F-01, F-02, F-06, F-08, F-10, F-12, R-08 (lokal) · R-02, R-03, S-18, F-11, I-03 (Staging) · R-04, R-06, F-21 (Cloud) · R-05 (13.12.)</td>
+<td>erreicht</td>
+<td>Restore-Drill: Tabelle gelöscht → wiederhergestellt in 15 s, Fingerprints gleich (R-03); Absturz → routbar Median 7,01 s (F-11); VM ersetzt, Daten erhalten (I-03, 1:32 min); Löschen gesperrter Backups abgewiesen (S-18); Kopie aus Volume-Snapshot mit gleichem Fingerprint in ~45 s (R-06); app-prod nach Neustart in 51 s wieder in der Lobby (F-21); erste nächtliche Prod-Sicherung am 13.12. 03:01 vorhanden, Alarme still (R-05)</td>
+</tr>
+<tr>
+<td>5 Sicherheit</td>
+<td>nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks</td>
+<td>S-01, S-02, S-19, F-05, F-07 (lokal) · S-03, S-11..S-16, S-20, S-21, S-22 (Cloud/GitHub)</td>
+<td>erreicht</td>
+<td>5 von 200 Verbindungen einer IP angenommen, 195 × 429 (S-11); Quelladressen kommen unmaskiert an, eine zweite Quelle wird zugelassen, während die erste ihr Limit ausschöpft (S-03, mit zweiter Quelle aus dem internen Netz statt zweitem Laptop); öffentlich nur 22, 3000, 9082–9091, 9182 (S-13); DB nur von app-prod erreichbar (S-16); 0 CRITICAL im Image (S-15); keine Secrets in Historie und State (S-21)</td>
+</tr>
+<tr>
+<td>6 Datenschutz</td>
+<td>keine Spielernamen gespeichert (V3), Bereinigung nach 24 h/90 Tagen, Dumps ohne Snapshot-Zeilen, Maskierung in Logs, Verzeichnis <code>DATENSCHUTZ.md</code></td>
+<td>R-07, R-08, G-01, E2E-01 (lokal) · G-01, G-02 (Prod) · R-02 (Staging)</td>
+<td>erreicht</td>
+<td>0 Treffer für Testnamen und VPN-Adressen in Loki nach einem Prod-Spiel (G-01); keine Spalte <code>username</code> (G-02); Dump enthält keine Snapshot-Zeilen (R-02)</td>
+</tr>
+<tr>
+<td>7 Kontrollierte Auslieferung</td>
+<td>GitHub Actions: Build, Tests, Scan, Push, Deploy Staging, Verify, Prod nur mit <code>live: true</code>; Freigabe = geprüfter, gemergter PR; Rollback = vorheriger Digest</td>
+<td>C-01, C-02, C-03, D-01, D-03, S-22</td>
+<td>erreicht</td>
+<td>Pipeline grün bis Prod (C-03); Merge erfordert 1 Review und grüne Checks (S-22); Rollback per „Run workflow“: Staging nach 42 s, Prod nach 2:08 min auf dem vorherigen Image (D-01, Ziel &lt; 5 min). Ein Fehler der Prod-Prüfung (prüfte immer Instanz 1) wurde dabei gefunden und behoben</td>
+</tr>
+<tr>
+<td>8 IaC</td>
+<td>OpenTofu für Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies; cloud-init; State verschlüsselt in S3; Plan-Guard</td>
+<td>I-01, I-02, I-03, I-04, I-05, S-20, B-01..B-05</td>
+<td>erreicht</td>
+<td>Nach jedem Apply <code>tofu plan</code> ohne Änderungen (I-02); Stufe 1 unverändert (I-05); Regeln per API = Soll (S-20)</td>
+</tr>
+<tr>
+<td>9 Observability</td>
+<td>Prometheus, Grafana, Loki, Alertmanager → ntfy; WebSocket-Probe auf das Spiel</td>
+<td>O-01/O-02, F-04 (lokal) · O-01 (Staging) · A-01-Negativkontrolle</td>
+<td>erreicht</td>
+<td>hängender Spielserver → Alarm aktiv nach 81 s, an ntfy versandt ≤ 96 s, 0 Fehlschläge, Push kommt am Handy an (O-01); Verfügbarkeits-SLI sieht einen 5-min-Ausfall korrekt (0,75 statt erwartet 0,748). Lücke gefunden: cAdvisor lieferte in der Cloud keine Container-Metriken → behoben, neuer Alarm <code>ContainerMetricsMissing</code>, in der Cloud bestätigt (POSTMORTEM.md)</td>
+</tr>
+<tr>
+<td>10 Dokumentation</td>
+<td><code>HANDOVER.md</code>, <code>RUNBOOK.md</code>, <code>DATENSCHUTZ.md</code>, <code>evidence/INDEX.md</code>, CHANGELOG, Architekturbild</td>
+<td>D-02 (offen)</td>
+<td>teilweise</td>
+<td>RUNBOOK-Schritte im Staging-Nachweis selbst benutzt (Kapitel 4); unabhängige Nachprüfung durch ein Teammitglied offen (D-02)</td>
+</tr>
+<tr>
+<td>11 Kosten</td>
+<td>Kapazitätsplanung aus Messungen (RAM-Budget 12 GB), Kosten je Ressource, Stufe 1 nach dem Go-live gelöscht</td>
+<td>M-00, M-01, M-02, B-04 · K-01 · PK-01</td>
+<td>teilweise</td>
+<td>Stufe 1 gemessen 59,06 €/Monat; Stufe 2 geschätzt ~150 €/Monat statt ~209 € mit laufender Stufe 1 (K-01); RAM in der Cloud gemessen, app-prod ≤ 2,1 von 3,8 GiB (M-02); Messung nach Abrechnung der Plattform offen</td>
+</tr>
+<tr>
+<td>Container</td>
+<td>Multi-Stage-Image, nicht root, read-only, Deploy nach Digest</td>
+<td>ST-00, D-03 (lokal, Staging)</td>
+<td>erreicht</td>
+<td>alle Spielcontainer auf dem deployten Digest, geprüft im Host-Audit (D-03)</td>
+</tr>
+<tr>
+<td>SRE-Grundlagen</td>
+<td>SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day</td>
+<td>A-01, PM-01 · GD-01 (offen)</td>
+<td>teilweise</td>
+<td>Verfügbarkeit seit Go-live (12.12. 15:50 UTC) <strong>99,3 %</strong> (Stand 14.12.), knapp <strong>unter dem Ziel 99,5 %</strong> (A-01). Die Ausfälle liegen in Lasttest, Stresstest und Neustart-Test auf Prod, teils durch einen nachgewiesenen Messfehler; die Burn-Rate-Alarme haben darauf angeschlagen. Postmortem (PM-01)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Anti-Ziel Stufe 1 unberührt:</strong> RC-01 (der Stufe-1-Autoscaler kann Stufe-2-Einträge
+nicht übernehmen), I-05 (Snapshot vor und nach jedem Apply vom 12.12.
+identisch). Nach dem Go-live wurde die Stufe 1 am 12.12. geparkt (VM gelöscht,
+Snapshot und Template behalten) und am 13.12. endgültig entfernt: Template,
+Snapshots, Netz, IP und Firewall-Regeln (PK-01). Eine Rückkehr zur Stufe 1 ist
+nicht mehr vorgesehen.</p>
+<hr />
+<h2>2. Umsetzung und Entscheidungen</h2>
+<p>Jede Entscheidung mit Begründung und Preis; die Langfassung mit verworfenen
+Alternativen steht in <code>DESIGN.md</code> §4 (D1–D15).</p>
+<table>
+<thead>
+<tr>
+<th>Entscheidung</th>
+<th>Begründung (und Preis)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Eigenes Netz <code>team02-s2</code> (10.1.2.0/24) mit eigener öffentlicher IP neben Stufe 1 (D1)</td>
+<td>Stufe 1 bleibt eine unberührte Insel: OpenTofu kennt sie nicht, keine Regel teilt sich eine IP mit Code-verwalteten Regeln, also kann kein Apply sie verändern (geprüft vor/nach jedem Apply, I-05). Preis: eine zusätzliche IP (3,11 €/Monat).</td>
+</tr>
+<tr>
+<td>Cutover = Stufe 1 parken (12.12.), danach ganz löschen (13.12.) (D2)</td>
+<td>Clients finden Server über die Lobby, nicht über feste Ports; beide Stufen liefen daher bis zum Go-live parallel. Eine gestoppte VM zählt weiter gegen die 12 GB und kostet weiter, nur Löschen gibt RAM frei: 4 GB und 2 vCPU für Stufe 3. Nachdem Stufe 2 stabil lief, hat das Team auch Template, Snapshots, Netz und IP entfernt; frei sind damit zusätzlich eine IP und ein Netz. Preis: kein Rückweg zur Stufe 1 (PK-01).</td>
+</tr>
+<tr>
+<td>Eigene Staging-VM, Postgres dort als Container (D3)</td>
+<td>Echte Trennung von Prod bei gleichem Image. Preis: Staging testet den Netzweg App → DB-VM und das Log-Shipping nicht (beides lokal und auf Prod geprüft).</td>
+</tr>
+<tr>
+<td>cloud-init statt Ansible, Änderung = VM ersetzen (D4)</td>
+<td>Kein SSH zum Provisionieren, ein Werkzeug, unveränderliche VMs; Daten liegen auf eigenen Volumes, die „fail-closed“ eingebunden werden (ohne Marker startet keine leere DB). Eine geänderte User Data erzwingt per Hash eine Ersetzung, Team-Schlüssel ausgenommen.</td>
+</tr>
+<tr>
+<td>Eigene DB-VM für Prod, zwei DB-Rollen (D5)</td>
+<td>App-VMs werden zustandslos (Vorbereitung Stufe 3), die DB ist von außen nicht erreichbar. Spielcontainer kennen nur <code>labyrinth_app</code> (keine DDL); Migrationen laufen im Pipeline-Job mit <code>labyrinth_owner</code>.</td>
+</tr>
+<tr>
+<td>Backups: age-verschlüsselt, Object Lock „Compliance“ 14 Tage, Restore vom Laptop (D6)</td>
+<td>Selbst mit unserem eigenen S3-Schlüssel kann niemand eine Sicherung vor Ablauf löschen (Governance hätte der Schlüssel umgehen können). Der private Schlüssel erreicht nie eine VM. Snapshot-Zeilen mit Spielernamen sind vom Dump ausgenommen.</td>
+</tr>
+<tr>
+<td>Runner auf der ops-VM, Deploy per Image-Digest, Rollout mit Drain (D7)</td>
+<td>App-VMs brauchen keinen Agenten mit Docker-Rechten; ein Digest ist im Gegensatz zu einem Tag unveränderlich. Instanzen werden erst ersetzt, wenn sie leer sind (max. 10 min, dann Snapshot-Restore); ein Rollback überspringt den Drain (&lt; 5 min).</td>
+</tr>
+<tr>
+<td>Keine Pflicht-Reviewer für Prod; Freigabe = geprüfter, gemergter PR + <code>live</code> in <code>prod.json</code> (R41)</td>
+<td>Das Team ist klein und nicht ständig erreichbar; das Gate ist im Code nachvollziehbar und testbar (<code>prod-gate</code>, Workflow-Sicherheitstest). Preis: innerhalb eines Laufs gibt es keinen menschlichen Halt zwischen Staging und Prod.</td>
+</tr>
+<tr>
+<td><code>tofu</code> läuft vom Laptop, State verschlüsselt in S3 mit Lock (D9)</td>
+<td>API-Schlüssel sind persönlich, und die ops-VM wird selbst von <code>tofu</code> erstellt (Henne-Ei). Vor jedem Apply prüft <code>plan_guard.sh</code> den Plan (keine Löschungen ohne ausdrückliche Freigabe).</td>
+</tr>
+<tr>
+<td>Nur Environment-Secrets, je Umgebung ein eigener Deploy-Schlüssel (D10)</td>
+<td>Repository-Secrets wären für jeden Workflow auf jedem Branch sichtbar. Deploy-Schlüssel gelten nur von ops aus (<code>from="10.1.2.10"</code>). Vault wäre ein weiterer Dienst zum Betreiben und Absichern.</td>
+</tr>
+<tr>
+<td>Prometheus/Grafana/Loki/Alertmanager → ntfy; die Probe prüft das Spiel, nicht Traefik (D11)</td>
+<td>Ein TCP-Check würde auch bei totem Spiel gelingen; der WebSocket-Handshake auf <code>/game</code> (101) nicht. SLO-Alarme mit zwei Burn-Rate-Fenstern statt einer festen Schwelle.</td>
+</tr>
+<tr>
+<td>Datenschutz: keine Spielernamen speichern, Fristen 24 h / 90 Tage, Maskierung in Logs (D12)</td>
+<td>Namen wurden nur geschrieben, nie gelesen; Migration V3 entfernt die Spalte. Laufende Spiele behalten Namen nur, solange sie zur Wiederaufnahme nötig sind. Details: <code>DATENSCHUTZ.md</code>.</td>
+</tr>
+<tr>
+<td>Robustheit gegen andere Gruppen ohne Spiel-Code-Änderung: Traefik-Limits je Quell-IP, Container-Härtung, ufw als einzige Firewall (D13)</td>
+<td>Die echte Quell-IP wird verwendet, nie <code>X-Forwarded-For</code>. Kein Container veröffentlicht Ports an Docker vorbei. Restrisiken (Lobby-Squatting, Nachrichtenfluten in offener Verbindung) sind in Kapitel 5 benannt.</td>
+</tr>
+<tr>
+<td>Fake-Lobby für lokale Tests und CI (D15)</td>
+<td>Kein Test meldet sich in der gemeinsamen Lobby an; Spoofing und hängende Lobby sind testbar, ohne andere Gruppen zu stören.</td>
+</tr>
+<tr>
+<td>Portweiterleitungen und Snapshot-Policies per Skript statt Provider-Ressource (R45, 12.12.)</td>
+<td>Der CloudStack-Provider 0.7.0 findet Projekt-VMs beim Anlegen einer Portweiterleitung nicht (bekannter Fehler, upstream #355); der erste Apply scheiterte daran. Die Skripte rufen <code>cmk</code> mit dem Projekt auf, bleiben Teil des Applies und entfernen nicht gewollte Regeln wie zuvor. Preis: <code>tofu</code> erkennt Abweichungen dort nicht mehr selbst; die API-Prüfung S-20 deckt das ab.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>3. Architektur</h2>
+<p><img alt="Architektur Stufe 2" src="architektur_stufe2.png" /></p>
+<p class="caption"><em>Abbildung 1: Architektur Stufe 2 (Stand 14.12.2026).</em></p>
+<p>Stufe 2 läuft in einem eigenen isolierten Netz <code>team02-s2</code> (10.1.2.0/24) mit einer
+eigenen Source-NAT-IP (172.16.20.22). Alle
+Ports sind nur aus dem VPN (10.98.0.0/16) erreichbar:</p>
+<table>
+<thead>
+<tr>
+<th>Öffentlicher Port</th>
+<th>Ziel</th>
+<th>Zweck</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>22</td>
+<td>ops 10.1.2.10</td>
+<td>Bastion (SSH für Team und Deploy)</td>
+</tr>
+<tr>
+<td>3000</td>
+<td>ops</td>
+<td>Grafana</td>
+</tr>
+<tr>
+<td>9082–9091</td>
+<td>app-prod 10.1.2.20</td>
+<td>bis zu 10 Spielinstanzen hinter Traefik</td>
+</tr>
+<tr>
+<td>9182</td>
+<td>app-staging 10.1.2.30</td>
+<td>eine Staging-Instanz</td>
+</tr>
+</tbody>
+</table>
+<p>db-prod (10.1.2.21) hat keinen öffentlichen Port; Postgres nimmt nur Verbindungen
+von app-prod an (ufw). Jede VM hat ufw als einzige Host-Firewall.</p>
+<p><strong>Genutzte CloudStack-Dienste:</strong> isoliertes Netz mit virtuellem Router,
+Source-NAT-IP, Firewall- und Portweiterleitungsregeln, VMs aus Compute Offerings,
+Datenvolumes, Snapshot-Policies, Object Storage (S3) für den Tofu-State und die
+Backups (Object Lock). <strong>Weitere Technologien:</strong> OpenTofu, cloud-init, Docker
+Compose, Traefik, GitHub Actions mit selbst gehostetem Runner auf ops, GHCR,
+Prometheus, Grafana, Loki/Alloy, Alertmanager, age. <strong>Externe Abhängigkeiten:</strong>
+Lobby der LV (<code>mgmt.dvl.spalx.dev</code>), GitHub/GHCR, ntfy.sh, NetBird-VPN.</p>
+<p><strong>RAM-Budget (Limit 12 GB; bis 12.12. voll ausgenutzt, seit dem Löschen der Stufe 1 8 GB belegt):</strong></p>
+<table>
+<thead>
+<tr>
+<th>VM</th>
+<th>Offering</th>
+<th>RAM</th>
+<th>Volumes</th>
+<th>Dienste</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>team02-app-prod</td>
+<td>s2.2c4g</td>
+<td>4 GB</td>
+<td>root</td>
+<td>10 Spielcontainer, Traefik, Autoscaler, Agenten</td>
+</tr>
+<tr>
+<td>team02-db-prod</td>
+<td>s2.1c1g</td>
+<td>1 GB</td>
+<td>root + 10 GB</td>
+<td>Postgres 17, Exporter, Backup-Job</td>
+</tr>
+<tr>
+<td>team02-app-staging</td>
+<td>s2.1c1g</td>
+<td>1 GB</td>
+<td>root + 10 GB</td>
+<td>1 Spielcontainer, Postgres-Container, Traefik, Backup-Job</td>
+</tr>
+<tr>
+<td>team02-ops</td>
+<td>s2.2c2g</td>
+<td>2 GB</td>
+<td>root + 20 GB</td>
+<td>Runner, Monitoring-Stack, Bastion</td>
+</tr>
+</tbody>
+</table>
+<p>Die Kapazität für app-prod ist gemessen, nicht geschätzt: lokal Spitze 158,8 MiB je
+Spielcontainer, also passen 10 Container plus 600 MB in 3,6 GB (M-00). In der Cloud
+bestätigt (M-02): unter Last und im Stresstest nutzt app-prod höchstens 2,1 von
+3,8 GiB, ein Spielcontainer höchstens 146 MiB; db-prod und app-staging je ≤ 0,5 von
+0,9 GiB, ops 0,9 von 1,9 GiB.</p>
+<hr />
+<h2>4. Verifikation</h2>
+<p><strong>Vorgehen.</strong> Jede Prüfung steht in <code>evidence/INDEX.md</code> mit Ziel, Prüfschritt,
+Bestehenskriterium und – wo möglich – einer Negativkontrolle, <strong>bevor</strong> sie zum
+ersten Mal läuft; Kriterien werden nach einem Ergebnis nicht mehr geändert.
+Jeder Lauf hat eine Datei <code>evidence/&lt;Datum&gt;_&lt;ID&gt;.txt</code> mit Befehlen, Zeiten (UTC),
+Git-Stand, Image-Digest, Rohausgabe und Ergebnis. Fehlgeschlagene Läufe bleiben
+stehen. Lokal läuft alles über <code>tests/check.sh</code> (Unit-, Image-, Stack-, Full-,
+Fehler- und QEMU-Boot-Ebene); CI führt die schnellen Ebenen bei jedem PR aus.
+Die Cloud-Prüfungen liefen vor dem Merge über einen kurzlebigen Prüf-Branch, der
+danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.</p>
+<p><strong>Ausgewählte Ergebnisse in der Cloud (12.12.2026)</strong></p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Prüfung</th>
+<th>Kriterium</th>
+<th>Ergebnis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>I-02, I-05</td>
+<td><code>tofu plan</code> nach jedem Apply; Stufe 1 vorher/nachher</td>
+<td>keine Änderung; identisch</td>
+<td>bestanden</td>
+</tr>
+<tr>
+<td>C-02, C-03</td>
+<td>Pipeline bis Staging bzw. Prod</td>
+<td>grün inkl. Host-Audit und Spiel-Prüfung</td>
+<td>bestanden</td>
+</tr>
+<tr>
+<td>R-03</td>
+<td>Tabelle auf Staging löschen, vom Laptop wiederherstellen</td>
+<td>Fingerprints gleich, &lt; 30 min</td>
+<td>bestanden, 15 s</td>
+</tr>
+<tr>
+<td>S-18</td>
+<td>gesperrte Sicherung löschen (auch mit Bypass)</td>
+<td>abgewiesen</td>
+<td>bestanden</td>
+</tr>
+<tr>
+<td>F-11</td>
+<td>JVM-Absturz (SIGSEGV), 3 Läufe</td>
+<td>wieder routbar &lt; 12 s</td>
+<td>bestanden, 7,01 / 6,30 / 7,17 s</td>
+</tr>
+<tr>
+<td>F-03</td>
+<td>Kaltstart bei gestoppter DB, 0,5 CPU</td>
+<td>healthy &lt; 15 s, routbar &lt; 12 s</td>
+<td>bestanden, ≤ 9,68 / 6,66 s</td>
+</tr>
+<tr>
+<td>O-01</td>
+<td>hängender Spielserver</td>
+<td>Alarm am Empfänger &lt; 2 min</td>
+<td>bestanden, an ntfy ≤ 96 s, am Handy angekommen</td>
+</tr>
+<tr>
+<td>I-03</td>
+<td>VM-Ersetzung durch Code-Änderung</td>
+<td>Ersetzung, Daten erhalten</td>
+<td>bestanden, 1:32 min bis VM mit Daten</td>
+</tr>
+<tr>
+<td>P-01</td>
+<td>10 Spiele × 4 Spieler, 3 Läufe</td>
+<td>p95 &lt; 200 ms</td>
+<td>bestanden, p95 54 / 48 / 47 ms (ein Laptop statt zwei)</td>
+</tr>
+<tr>
+<td>S-11, S-12</td>
+<td>Verbindungsflut, fehlerhafte Nachrichten</td>
+<td>≤ 5 je IP, Container bleibt</td>
+<td>bestanden, 5 von 200</td>
+</tr>
+<tr>
+<td>S-13, S-14, S-20</td>
+<td>Portscans, Regeln per API</td>
+<td>nur Soll-Ports</td>
+<td>bestanden</td>
+</tr>
+<tr>
+<td>G-01, G-02</td>
+<td>Prod-Spiel „Alice“/„Bob“, Loki-Suche; Tabellenschema</td>
+<td>0 Treffer; keine Namensspalte</td>
+<td>bestanden</td>
+</tr>
+<tr>
+<td>S-21, S-22</td>
+<td>Secrets in Historie/State; Branch-Regeln</td>
+<td>keine; Review + Checks erzwungen</td>
+<td>bestanden (S-22 im zweiten Anlauf)</td>
+</tr>
+<tr>
+<td>S-03</td>
+<td>6 Verbindungen von einer Quelle, gleichzeitig eine zweite Quelle</td>
+<td>6. abgewiesen, zweite Quelle zugelassen</td>
+<td>bestanden (zweite Quelle intern statt zweiter Laptop)</td>
+</tr>
+<tr>
+<td>A-01 Negativkontrolle</td>
+<td>Staging-Spiel 302 s gestoppt</td>
+<td>SLI sinkt entsprechend</td>
+<td>bestanden, 0,75 (erwartet 0,748)</td>
+</tr>
+<tr>
+<td>F-21</td>
+<td>Neustart app-prod per API</td>
+<td>&lt; 60 s zurück in der Lobby</td>
+<td>bestanden (1 Lauf statt 3), 51,4 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Fehlschläge und was daraus wurde</strong></p>
+<ul>
+<li><strong>Erster Apply (I-01):</strong> zwei Fehler des CloudStack-Providers mit
+  Projekt-Ressourcen (Portweiterleitung, Snapshot-Policy) → durch getestete
+  <code>cmk</code>-Skripte ersetzt.</li>
+<li><strong>Erster Boot (Task 16):</strong> <code>sshd -t</code> scheiterte am fehlenden <code>/run/sshd</code>
+  (Socket-Aktivierung), die Einrichtung brach ab; auf ops verdeckt, weil nur der
+  letzte <code>runcmd</code>-Exit-Code zählte → behoben, Regressionstest, VMs neu erstellt.</li>
+<li><strong>Erster ops-Deploy:</strong> cAdvisor wurde nie „healthy“, weil sein Health-Check
+  <code>localhost</code> fragt, er aber nur auf der internen Adresse lauscht; der lokale Test
+  hatte zufällig <code>127.0.0.1</code> als Adresse → Test auf <code>127.0.0.2</code> umgestellt.</li>
+<li><strong>Zweiter ops-Deploy:</strong> Host-Audit lief eine Sekunde nach einem Loki-Neustart
+  → der Deploy wartet jetzt auf „healthy“ nach jedem Neustart.</li>
+<li><strong>Plan vor der VM-Ersetzung:</strong> die Portweiterleitung wäre nur „aktualisiert“
+  worden (Skripte laufen nur beim Anlegen) → vor dem Apply erkannt und behoben.</li>
+<li><strong>Lokal:</strong> F-03 einmal 15,44 s (&gt; 15 s), danach unter Last gemessen; F-08
+  <code>docker pause</code> wurde zunächst nie geheilt (Lücke im Autoscaler); D-03 erster
+  Deploy brach an einem Zählfehler unter <code>set -e</code> ab — alle behoben und mit Tests
+  abgesichert.</li>
+<li><strong>S-22 (09.12.):</strong> der Regelsatz galt für keinen Branch, Pflicht-Checks waren
+  nicht erzwungen → korrigiert, Wiederholung am 12.12. bestanden.</li>
+<li><strong>Container-Metriken (P-01):</strong> Prometheus hatte keine einzige Container-Reihe,
+  obwohl cAdvisor als erreichbar galt: Docker 29 legt auf frisch installierten
+  VMs Images im containerd-Store ab, den cAdvisor v0.53 nicht lesen kann; auf den
+  aktualisierten Laptops nie sichtbar. Im QEMU-Boot-Test reproduziert, mit
+  cAdvisor v0.61.1 behoben (in der Cloud bestätigt), neuer Alarm
+  <code>ContainerMetricsMissing</code>; Postmortem in <code>POSTMORTEM.md</code>.</li>
+<li><strong>Verfügbarkeits-SLI während des Stresstests:</strong> freie, beitretbare Instanzen
+  zählten als „nicht laufend“, weil der pausierte Autoscaler seine Metriken nicht
+  mehr schrieb (von Hand gestartete Instanzen). Behoben (Metriken auch in der
+  Pause, Test); der gemessene A-01-Wert bleibt trotzdem das Kriterium.</li>
+<li><strong>F-21, erster Versuch:</strong> falsche VM-ID, der Fehler der API wurde vom Skript
+  nicht ausgewertet; nicht gezählt, Skript prüft jetzt Antwort und <code>boot_id</code>.</li>
+</ul>
+<h2>5. Offene Punkte und Reflexion</h2>
+<p><strong>Offene Nachweise</strong></p>
+<ul>
+<li>S-03 ergänzend mit einem zweiten Laptop und dem echten Client.</li>
+<li>A-01: Verfügbarkeit seit Go-live 99,3 % (Stand 14.12.), knapp unter dem Ziel
+  99,5 %; das Messfenster umfasst knapp 2 Tage statt 7.</li>
+<li>P-01: Container-Werte unter Last und ein zweiter Laptop; GD-01: die Angriffs-Stunde des Teams auf Prod.</li>
+<li>K-01: Kosten von Stufe 2 messen, sobald die Plattform die Tage ab 11.12.
+  abgerechnet hat (bis dahin geschätzt).</li>
+<li>D-02: ein Teammitglied führt „VM ersetzen“ und „DB-Passwort rotieren“ nur mit
+  dem RUNBOOK durch.</li>
+<li>Hinweis S-15: 3 Schwachstellen „HIGH“ in glibc des Ubuntu-Basisimages, für die
+  es ein Update gibt; ein Neubau auf dem aktuellen Basisimage behebt sie.</li>
+</ul>
+<p><strong>Bekannte Restrisiken</strong></p>
+<ul>
+<li>Lobby-Squatting von vielen IPs und Nachrichtenfluten innerhalb einer offenen
+  Verbindung (nur durch CPU-Limits begrenzt): ohne Änderungen am Spiel-Code nicht
+  lösbar, bewusst akzeptiert. Lobby-Spoofing kann uns höchstens hochskalieren
+  lassen, nie ein laufendes Spiel stoppen.</li>
+<li>Staging teilt sich eine VM für App und DB und verschickt keine Logs; den Netzweg
+  App → DB und das Log-Shipping prüfen wir lokal und auf Prod.</li>
+<li>Die Plattform ist ein einzelner Server; unser Verfügbarkeits-SLO hängt davon ab.
+  Angekündigte Plattformausfälle zählen nicht gegen das Error Budget und werden
+  gesondert aufgeführt.</li>
+<li>Es gibt keine Rückfallebene neben Stufe 2 mehr: die Stufe 1 ist seit 13.12.
+  vollständig gelöscht (PK-01). Bei einem Totalausfall bleibt der Neuaufbau aus
+  Code und Sicherung (I-03, R-03).</li>
+<li>Spring-Boot-4-Migration offen: 2 CVEs bis 31.01.2027 bewusst akzeptiert.</li>
+<li>Ein entfernter Team-Schlüssel bleibt auf laufenden VMs bis zum nächsten
+  <code>team_users.sh</code>-Lauf gültig.</li>
+</ul>
+<p><strong>Was der erste echte Cloud-Lauf gezeigt hat (12.12.).</strong> Trotz Unit-, Image-,
+Stack-, Fehler- und QEMU-Boot-Tests scheiterte der erste Apply an drei Stellen,
+die nur in der echten Umgebung auftreten (siehe „Fehlschläge“ in Kapitel 4). Die
+Lehre: lokale Tests ersetzen den frühen Durchstich in die echte Umgebung nicht;
+wir hätten den ersten Apply früher machen sollen.</p>
+<p><strong>Ausblick Stufe 3.</strong> Heute ist ein Spiel an eine Instanz gebunden
+(<code>game.instance_id</code>); nach einem Absturz setzt nur dieselbe Instanz es fort. Für
+mehrere Server pro Spiel braucht es eine Suche nach Spiel statt nach Instanz und
+Nebenläufigkeitskontrolle bei der Übernahme (die Snapshot-Tabelle hat dafür
+bereits eine <code>version</code>-Spalte). Load Balancing und Autoscaling über mehrere
+App-VMs setzen auf der zustandslosen App-VM und der eigenen DB-VM aus Stufe 2 auf.</p>
+<p><strong>Reflexion.</strong> Neben vielen technischen Erkenntnissen nehmen wir aus Stufe 2 vor
+allem organisatorische Lehren mit. Gemeinsame Termine für Meetings waren schwer zu
+finden, und der Austausch im Team verlief eher sporadisch. Wie wertvoll ein
+gemeinsamer Stand ist, zeigte ein Nachtest auf einem macOS-Laptop (13.12.): Stack
+und Spiel liefen, die Prüfskripte jedoch nur unter Linux, und ein bereits aus
+Stufe 1 bekannter Client-Fehler (falsche „Server URL“) trat erneut auf. Für
+Stufe 3 nehmen wir uns deshalb vor: einen festen wöchentlichen Termin und einen
+kurzen schriftlichen Wochenstand, Cloud-Schritte gemeinsam durchführen und die
+Laptop-Anleitung auf allen Betriebssystemen prüfen.</p></body></html>
