@@ -1,34 +1,10 @@
-<!--
-SCHREIBANLEITUNG (vor der Abgabe löschen)
-
-- Abgabe: Mo 14.12.2026, 4–8 Seiten, Deutsch. Gliederung laut Folien: 1 Zielerreichung,
-  2 Umsetzung und Entscheidungen, 3 Architektur, 4 Verifikation, 5 Offene Punkte und
-  Reflexion. Qualität und Nachvollziehbarkeit vor Länge.
-- Ton und Aufbau wie der Stufe-1-Bericht `../project_report.md`: kurze Sätze, Tabellen,
-  konkrete Zahlen mit Datum, offen sagen, was nicht erreicht ist.
-- Jede Aussage über ein Ergebnis braucht eine Nachweis-ID aus `evidence/INDEX.md`
-  (z. B. „F-01, 6,31 s“). Ohne ID keine Behauptung.
-- „erreicht“ nur, wenn alle Nachweise des Ziels bestanden sind. Lokal bewiesen, Cloud
-  offen = „teilweise“. Fehlgeschlagene Läufe gehören in Kapitel 4 (sie stehen in INDEX).
-- Entscheidungen (Kapitel 2) in eigenen Worten begründen. DESIGN-Abschnitte und
-  D-Nummern dürfen genannt werden, ersetzen aber die Begründung nicht.
-- Plan B, falls die Cloud-Schritte nicht rechtzeitig fertig werden: die Ziele bleiben
-  „teilweise erreicht“ mit den lokalen Nachweisen, die Cloud-Schritte stehen in
-  Kapitel 5 als offene Punkte. Nie etwas als erreicht melden, das nicht gemessen ist.
-- QM-Durchsicht (So 13.12.): jede Zahl gegen INDEX prüfen, jedes „erreicht“ gegen
-  die Nachweisdatei.
-- Stellen mit TODO füllen oder streichen. Tabellen unten sind mit dem Stand vom
-  09.12.2026 vorbefüllt (nur lokale Nachweise, kein Cloud-Apply).
-- PDF-Export: z. B. `pandoc bericht_stufe2.md -o bericht_stufe2.pdf`.
--->
-
 # Technischer Statusbericht Stufe 2: Engineer it for the Cloud
 
 **Team 02** · Cloud Application Project WS 2026/27 · MCI Master DiBSE
 
 **Autor:innen:** Miralem Djedovic, Fabian Egger, Clemens Huber, Romed Kelmer, Thomas Klammer, Christian Plattner
 
-**Stand:** 12.12.2026 (vor der QM-Prüfung; offene Nachweise sind als solche markiert)
+**Stand:** 14.12.2026 (offene Nachweise sind als solche markiert)
 
 ---
 
@@ -48,9 +24,8 @@ Unter 10 parallelen Spielen mit 40 Spielern antwortet der Server im p95 in 48 ms
 (P-01, Ziel < 200 ms); ein abgestürzter Spielserver ist nach 7 s wieder erreichbar
 (F-11), ein Restore aus der verschlüsselten, unlöschbaren Sicherung dauert 15 s
 (R-03). Spielernamen werden weder gespeichert noch in Loki abgelegt (G-01, G-02).
-Offen sind vor allem: die
-Verfügbarkeitsmessung bis 13.12.
-20:00 (A-01), und der Game Day.
+Die Verfügbarkeit seit dem Go-live liegt bei 99,3 % und damit knapp unter dem
+Ziel von 99,5 % (A-01); offen ist vor allem der Game Day.
 
 ### Ziele und Nachweise
 
@@ -59,7 +34,7 @@ zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 
 | Ziel | Umsetzung | Nachweis (ID) | Status | Messwert |
 |---|---|---|---|---|
-| 2 Performance | Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container | ST-00, P-00, F-09 (lokal) · P-01, P-04 (Prod) · F-03 (Staging) | erreicht | Zug-Antwort p95 54 / 48 / 47 ms, Median 48 ms bei 10 Spielen × 4 Spielern (P-01); Stresstest bis 64 Rotationen je Zug: p95 ≤ 48 ms, 0 Fehler, CPU ≤ 73 % — Grenze ist die Zulassung (10 × 4 Spieler), nicht die Leistung (P-04); Kaltstart routbar 6,66 s bei 0,5 CPU (F-03) |
+| 2 Performance | Traefik vor bis zu 10 Spielcontainern, Limits je Quell-IP, CPU-Limit 0,5 je Container | ST-00, P-00, F-09 (lokal) · P-01, P-04 (Prod) · F-03 (Staging) | erreicht | Zug-Antwort p95 54 / 48 / 47 ms in drei Läufen, Median 31–32 ms bei 10 Spielen × 4 Spielern (P-01); Stresstest mit 8 Spielen × 4 Spielern bis 64 Rotationen je Zug: p95 ≤ 48 ms, 0 Fehler, CPU ≤ 73 % — Grenze ist die Zulassung (10 × 4 Spieler), nicht die Leistung (P-04); Kaltstart routbar 6,66 s bei 0,5 CPU (F-03) |
 | 4 Wiederherstellbarkeit | eigene DB-VM mit Datenvolume (fail-closed), nächtliche age-verschlüsselte Backups mit Object Lock, Snapshots, Restore vom Laptop | F-01, F-02, F-06, F-08, F-10, F-12, R-08 (lokal) · R-02, R-03, S-18, F-11, I-03 (Staging) · R-04, R-06, F-21 (Cloud) · R-05 (13.12.) | erreicht | Restore-Drill: Tabelle gelöscht → wiederhergestellt in 15 s, Fingerprints gleich (R-03); Absturz → routbar Median 7,01 s (F-11); VM ersetzt, Daten erhalten (I-03, 1:32 min); Löschen gesperrter Backups abgewiesen (S-18); Kopie aus Volume-Snapshot mit gleichem Fingerprint in ~45 s (R-06); app-prod nach Neustart in 51 s wieder in der Lobby (F-21); erste nächtliche Prod-Sicherung am 13.12. 03:01 vorhanden, Alarme still (R-05) |
 | 5 Sicherheit | nur VPN-Quellen, Bastion, ufw als einzige Host-Firewall, DB-Rollen, Environment-Secrets, Traefik-Limits, Container-Härtung, Trivy/CodeQL/gitleaks | S-01, S-02, S-19, F-05, F-07 (lokal) · S-03, S-11..S-16, S-20, S-21, S-22 (Cloud/GitHub) | erreicht | 5 von 200 Verbindungen einer IP angenommen, 195 × 429 (S-11); Quelladressen kommen unmaskiert an, eine zweite Quelle wird zugelassen, während die erste ihr Limit ausschöpft (S-03, mit zweiter Quelle aus dem internen Netz statt zweitem Laptop); öffentlich nur 22, 3000, 9082–9091, 9182 (S-13); DB nur von app-prod erreichbar (S-16); 0 CRITICAL im Image (S-15); keine Secrets in Historie und State (S-21) |
 | 6 Datenschutz | keine Spielernamen gespeichert (V3), Bereinigung nach 24 h/90 Tagen, Dumps ohne Snapshot-Zeilen, Maskierung in Logs, Verzeichnis `DATENSCHUTZ.md` | R-07, R-08, G-01, E2E-01 (lokal) · G-01, G-02 (Prod) · R-02 (Staging) | erreicht | 0 Treffer für Testnamen und VPN-Adressen in Loki nach einem Prod-Spiel (G-01); keine Spalte `username` (G-02); Dump enthält keine Snapshot-Zeilen (R-02) |
@@ -69,7 +44,7 @@ zugehörigen Prüfungen bestanden sind; Nachweise in `evidence/INDEX.md`.
 | 10 Dokumentation | `HANDOVER.md`, `RUNBOOK.md`, `DATENSCHUTZ.md`, `evidence/INDEX.md`, CHANGELOG, Architekturbild | D-02 (offen) | teilweise | RUNBOOK-Schritte im Staging-Nachweis selbst benutzt (Kapitel 4); unabhängige Nachprüfung durch ein Teammitglied offen (D-02) |
 | 11 Kosten | Kapazitätsplanung aus Messungen (RAM-Budget 12 GB), Kosten je Ressource, Stufe 1 nach dem Go-live gelöscht | M-00, M-01, M-02, B-04 · K-01 · PK-01 | teilweise | Stufe 1 gemessen 59,06 €/Monat; Stufe 2 geschätzt ~150 €/Monat statt ~209 € mit laufender Stufe 1 (K-01); RAM in der Cloud gemessen, app-prod ≤ 2,1 von 3,8 GiB (M-02); Messung nach Abrechnung der Plattform offen |
 | Container | Multi-Stage-Image, nicht root, read-only, Deploy nach Digest | ST-00, D-03 (lokal, Staging) | erreicht | alle Spielcontainer auf dem deployten Digest, geprüft im Host-Audit (D-03) |
-| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01 (läuft), PM-01 · GD-01 (offen) | teilweise | Go-live 12.12. 15:50 UTC; Zwischenstand 93,3 % (18:34) nach Lasttest, Stresstest und Neustart-Test auf Prod; die Burn-Rate-Alarme haben darauf angeschlagen. Hochrechnung bis 13.12. 20:00: ≈ 99,35 % gemessen, **unter dem Ziel 99,5 %**; ≈ 99,64 % ohne einen nachgewiesenen Messfehler während des Stresstests (A-01). Zwischenstand 13.12. 08:32 UTC: 98,93 % gemessen seit Go-live (A-01); Endwert: TODO. Postmortem (PM-01) |
+| SRE-Grundlagen | SLOs, Error Budget, Burn-Rate-Alarme, Runbook, Game Day | A-01, PM-01 · GD-01 (offen) | teilweise | Verfügbarkeit seit Go-live (12.12. 15:50 UTC) **99,3 %** (Stand 14.12.), knapp **unter dem Ziel 99,5 %** (A-01). Die Ausfälle liegen in Lasttest, Stresstest und Neustart-Test auf Prod, teils durch einen nachgewiesenen Messfehler; die Burn-Rate-Alarme haben darauf angeschlagen. Postmortem (PM-01) |
 
 **Anti-Ziel Stufe 1 unberührt:** RC-01 (der Stufe-1-Autoscaler kann Stufe-2-Einträge
 nicht übernehmen), I-05 (Snapshot vor und nach jedem Apply vom 12.12.
@@ -140,15 +115,6 @@ Lobby der LV (`mgmt.dvl.spalx.dev`), GitHub/GHCR, ntfy.sh, NetBird-VPN.
 | team02-app-staging | s2.1c1g | 1 GB | root + 10 GB | 1 Spielcontainer, Postgres-Container, Traefik, Backup-Job |
 | team02-ops | s2.2c2g | 2 GB | root + 20 GB | Runner, Monitoring-Stack, Bastion |
 
-**Welche VM welche Dienste betreibt, und warum:**
-
-| VM | Dienste | Warum genau hier |
-|---|---|---|
-| team02-app-prod | 10 Spielcontainer, Traefik, Autoscaler, node-exporter, cAdvisor, Alloy | Einzige VM, die Spielverkehr annimmt; zustandslos (Daten liegen auf db-prod), damit sie in Stufe 3 vervielfacht werden kann. Hat bewusst keinen Deploy-Agenten mit Docker-Rechten (D7) und keinen Swap, weil Latenz zählt. |
-| team02-db-prod | Postgres 17, postgres-exporter, node-exporter, Alloy, nächtlicher Backup-Job | Eigene VM mit eigenem Datenvolume (D5): Daten überleben das Ersetzen der VM, die DB ist von außen nicht erreichbar, nur app-prod darf auf 5432. Der Backup-Job läuft hier, weil der Dump lokal entsteht und dann age-verschlüsselt nach S3 geht. |
-| team02-app-staging | 1 Spielcontainer, Postgres-Container, Traefik, node-exporter, Backup-Job | Echte Trennung von Prod bei gleichem Image (D3). Wegen des 12-GB-Limits teilen sich App und DB eine VM und nur ein Agent läuft; deshalb testet Staging weder den Netzweg App → DB noch das Log-Shipping. |
-| team02-ops | GitHub-Runner, Prometheus, Grafana, Alertmanager, Loki, blackbox-exporter, lobby-exporter, Bastion | Betriebsplatz außerhalb der Spiel-VMs (D7, D11): Der Runner liegt im Cloud-Netz, weil GitHub-gehostete Runner das VPN nicht erreichen; er deployt auf Staging und Prod. Das Monitoring liegt hier, damit ein Ausfall von app-prod die Alarme nicht mitreißt. ops ist auch die einzige SSH-Tür von außen (ProxyJump). |
-
 Die Kapazität für app-prod ist gemessen, nicht geschätzt: lokal Spitze 158,8 MiB je
 Spielcontainer, also passen 10 Container plus 600 MB in 3,6 GB (M-00). In der Cloud
 bestätigt (M-02): unter Last und im Stresstest nutzt app-prod höchstens 2,1 von
@@ -181,17 +147,14 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 | F-03 | Kaltstart bei gestoppter DB, 0,5 CPU | healthy < 15 s, routbar < 12 s | bestanden, ≤ 9,68 / 6,66 s |
 | O-01 | hängender Spielserver | Alarm am Empfänger < 2 min | bestanden, an ntfy ≤ 96 s, am Handy angekommen |
 | I-03 | VM-Ersetzung durch Code-Änderung | Ersetzung, Daten erhalten | bestanden, 1:32 min bis VM mit Daten |
-| P-01 | 10 Spiele × 4 Spieler, 3 Läufe | p95 < 200 ms | bestanden, Median 48 ms (ein Laptop statt zwei) |
+| P-01 | 10 Spiele × 4 Spieler, 3 Läufe | p95 < 200 ms | bestanden, p95 54 / 48 / 47 ms (ein Laptop statt zwei) |
 | S-11, S-12 | Verbindungsflut, fehlerhafte Nachrichten | ≤ 5 je IP, Container bleibt | bestanden, 5 von 200 |
 | S-13, S-14, S-20 | Portscans, Regeln per API | nur Soll-Ports | bestanden |
 | G-01, G-02 | Prod-Spiel „Alice“/„Bob“, Loki-Suche; Tabellenschema | 0 Treffer; keine Namensspalte | bestanden |
 | S-21, S-22 | Secrets in Historie/State; Branch-Regeln | keine; Review + Checks erzwungen | bestanden (S-22 im zweiten Anlauf) |
 | S-03 | 6 Verbindungen von einer Quelle, gleichzeitig eine zweite Quelle | 6. abgewiesen, zweite Quelle zugelassen | bestanden (zweite Quelle intern statt zweiter Laptop) |
 | A-01 Negativkontrolle | Staging-Spiel 302 s gestoppt | SLI sinkt entsprechend | bestanden, 0,75 (erwartet 0,748) |
-| P-04 | Last bis 64 Rotationen je Zug | Bruchpunkt finden | keiner unterhalb der Zulassungsgrenze; p95 ≤ 48 ms |
-| R-06 | Kopie aus Volume-Snapshot | Fingerprints gleich | bestanden, ~45 s |
-| F-21 | Neustart app-prod per API | < 60 s zurück in der Lobby | bestanden, 51,4 s |
-| D-01 | Rollback auf den vorherigen Digest | < 5 min | bestanden, Staging 42 s, Prod 2:08 min |
+| F-21 | Neustart app-prod per API | < 60 s zurück in der Lobby | bestanden (1 Lauf statt 3), 51,4 s |
 
 **Fehlschläge und was daraus wurde**
 - **Erster Apply (I-01):** zwei Fehler des CloudStack-Providers mit
@@ -228,17 +191,15 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 
 ## 5. Offene Punkte und Reflexion
 
-**Offene Nachweise (Stand 12.12.)**
+**Offene Nachweise**
 - S-03 ergänzend mit einem zweiten Laptop und dem echten Client.
-- A-01:
-  Verfügbarkeit von Go-live bis 13.12. 20:00 (Fenster ca. 1 Tag statt 7).
-- Screenshots für die Präsentation (ntfy-Push, Grafana); P-01: Container-Werte
-  unter Last und ein zweiter Laptop; GD-01: die Angriffs-Stunde des Teams auf Prod.
+- A-01: Verfügbarkeit seit Go-live 99,3 % (Stand 14.12.), knapp unter dem Ziel
+  99,5 %; das Messfenster umfasst knapp 2 Tage statt 7.
+- P-01: Container-Werte unter Last und ein zweiter Laptop; GD-01: die Angriffs-Stunde des Teams auf Prod.
 - K-01: Kosten von Stufe 2 messen, sobald die Plattform die Tage ab 11.12.
   abgerechnet hat (bis dahin geschätzt).
 - D-02: ein Teammitglied führt „VM ersetzen“ und „DB-Passwort rotieren“ nur mit
   dem RUNBOOK durch.
-- Aus der Cut-Liste doch erledigt: P-04, R-06, F-21 (ein statt drei Läufe).
 - Hinweis S-15: 3 Schwachstellen „HIGH“ in glibc des Ubuntu-Basisimages, für die
   es ein Update gibt; ein Neubau auf dem aktuellen Basisimage behebt sie.
 
@@ -258,24 +219,12 @@ danach samt seiner Umgebungsfreigaben wieder gelöscht wurde.
 - Spring-Boot-4-Migration offen: 2 CVEs bis 31.01.2027 bewusst akzeptiert.
 - Ein entfernter Team-Schlüssel bleibt auf laufenden VMs bis zum nächsten
   `team_users.sh`-Lauf gültig.
-- Portweiterleitungen und Snapshot-Policies laufen über Skripte, weil der
-  Provider 0.7.0 Projekt-Ressourcen nicht findet (upstream #355). Sobald ein
-  korrigiertes Release erscheint, sollten sie zurück in Provider-Ressourcen.
 
-**Was der erste echte Cloud-Lauf gezeigt hat (12.12.).** Alles war lokal getestet
-(Unit-, Image-, Stack-, Fehler- und QEMU-Boot-Tests), trotzdem scheiterte der erste
-Apply an drei Stellen, die lokal nicht sichtbar waren:
-1. zwei Provider-Fehler mit Projekt-Ressourcen (siehe oben), die nur gegen die
-   echte API auftreten — die Mock-Tests von `tofu test` können sie nicht finden;
-2. auf dem Ubuntu-Image der Plattform startet sshd per Socket-Aktivierung, daher
-   fehlte `/run/sshd` beim ersten Boot und die Einrichtung brach vor dem
-   Datenvolume ab. Der Boot-Test hatte das verdeckt, weil seine eigene
-   SSH-Verbindung das Verzeichnis vorher anlegt;
-3. auf ops blieb das unbemerkt, weil cloud-init alle `runcmd`-Einträge als ein
-   Skript ausführt und nur der letzte Exit-Code zählt.
-Alle drei sind behoben und mit Tests abgesichert. Die Lehre: lokale Tests ersetzen
-den frühen Durchstich in die echte Umgebung nicht. Wir hätten den ersten Apply
-früher machen sollen statt zuerst alles lokal fertigzustellen.
+**Was der erste echte Cloud-Lauf gezeigt hat (12.12.).** Trotz Unit-, Image-,
+Stack-, Fehler- und QEMU-Boot-Tests scheiterte der erste Apply an drei Stellen,
+die nur in der echten Umgebung auftreten (siehe „Fehlschläge“ in Kapitel 4). Die
+Lehre: lokale Tests ersetzen den frühen Durchstich in die echte Umgebung nicht;
+wir hätten den ersten Apply früher machen sollen.
 
 **Ausblick Stufe 3.** Heute ist ein Spiel an eine Instanz gebunden
 (`game.instance_id`); nach einem Absturz setzt nur dieselbe Instanz es fort. Für
@@ -284,4 +233,12 @@ Nebenläufigkeitskontrolle bei der Übernahme (die Snapshot-Tabelle hat dafür
 bereits eine `version`-Spalte). Load Balancing und Autoscaling über mehrere
 App-VMs setzen auf der zustandslosen App-VM und der eigenen DB-VM aus Stufe 2 auf.
 
-**Reflexion.** TODO (Team: Zusammenarbeit, Übergabe, was wir anders machen würden).
+**Reflexion.** Neben vielen technischen Erkenntnissen nehmen wir aus Stufe 2 vor
+allem organisatorische Lehren mit. Gemeinsame Termine für Meetings waren schwer zu
+finden, und der Austausch im Team verlief eher sporadisch. Wie wertvoll ein
+gemeinsamer Stand ist, zeigte ein Nachtest auf einem macOS-Laptop (13.12.): Stack
+und Spiel liefen, die Prüfskripte jedoch nur unter Linux, und ein bereits aus
+Stufe 1 bekannter Client-Fehler (falsche „Server URL“) trat erneut auf. Für
+Stufe 3 nehmen wir uns deshalb vor: einen festen wöchentlichen Termin und einen
+kurzen schriftlichen Wochenstand, Cloud-Schritte gemeinsam durchführen und die
+Laptop-Anleitung auf allen Betriebssystemen prüfen.
