@@ -79,10 +79,21 @@ function t(s, text, o) {
   text = typeof text === "string" ? nb(text) : text.map((r) => ({ text: nb(r.text), options: r.options }));
   s.addText(text, Object.assign({ isTextBox: true, margin: 0, fontSize: 14, color: C.text1, valign: "top" }, o));
 }
-function slide(master, sectionTitle, title, notes) {
+function slide(master, sectionTitle, title, notes, hidden) {
   const s = pres.addSlide({ masterName: master, sectionTitle });
   if (title) s.addText(title, { placeholder: "title" });
-  if (notes) s.addNotes(notes);
+  if (notes) {
+    const m = notes.match(/^Sprecher (\d)\n/);
+    if (HAND[title]) notes += "\n\n" + HAND[title];
+    const words = notes.split(/\s+/).length;
+    const min = words / 130;
+    if (m && !hidden) SPEAK[m[1]] = (SPEAK[m[1]] || 0) + min;
+    const mm = Math.floor(min), ss = Math.round((min - mm) * 60);
+    notes = notes.replace(/^Sprecher (\d)\n/, `Sprecher $1 · ca. ${mm}:${String(ss).padStart(2, "0")} min\n`);
+    s.addNotes(notes);
+    // visible speaker tag, so the split is clear on the slide itself
+    if (m) s.addText("Sprecher " + m[1], { x: W - M - 1.5, y: 0.1, w: 1.5, h: 0.28, fontSize: 11, bold: true, align: "right", margin: 0, color: master === "Inhalt" ? HEX.accent4 : HEX.accent1 });
+  }
   return s;
 }
 // ★ marks what goes beyond the requirement (legend on slide 2 and on every slide that uses it)
@@ -100,7 +111,34 @@ function decision(s, text, y = 6.2) {
 function chevron(s, x, y, i) {
   return icon("FaChevronRight", HEX.accent5).then((d) => s.addImage({ data: d, x, y, w: 0.16, h: 0.16, altText: "weiter", objectName: "Pfeil " + i }));
 }
-const N = (teil, zeit, text) => `Teil ${teil} · ca. ${zeit} min\n${text}`;
+// Notes header: speaker and speaking time (130 words/min); per-speaker totals are printed after the build
+const SPEAK = {};
+const HAND = {
+  "Architektur": "Übergabe an Sprecher 2: „Wie das alles aus Code entsteht und was es kostet, zeigt [Name].“",
+  "Infrastructure as Code (8)": "Übergabe an Sprecher 3: „Wie neuer Code sicher in Produktion kommt und wie wir ihn absichern, zeigt [Name].“",
+  "Storage und Wiederherstellung (4)": "Übergabe an Sprecher 4: „Was passiert, wenn trotzdem etwas ausfällt, und wie wir es sehen: [Name].“",
+  "Grafana: SLO und Error Budget": "Übergabe an Sprecher 5: „Ob wir unsere Ziele wirklich erreicht haben und was wir gelernt haben: [Name].“",
+};
+
+// Screenshot slot: uses screenshots/<file> when it exists, otherwise a dashed placeholder that says what to capture
+const SHOTS = path.join(HERE, "screenshots");
+function shot(s, file, x, y, w, h, hint) {
+  const f = path.join(SHOTS, file);
+  if (fs.existsSync(f)) {
+    const png = fs.readFileSync(f);
+    const pw = png.readUInt32BE(16), ph = png.readUInt32BE(20);
+    const k = Math.min(w / pw, h / ph), iw = pw * k, ih = ph * k;
+    s.addShape(pres.shapes.RECTANGLE, { x: x + (w - iw) / 2 - 0.03, y: y + (h - ih) / 2 - 0.03, w: iw + 0.06, h: ih + 0.06, fill: { color: "D5DDE3" }, line: { type: "none" }, objectName: "Rahmen " + file });
+    s.addImage({ path: f, x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih, altText: hint, objectName: "Screenshot " + file });
+    return true;
+  }
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: C.text1 }, line: { color: C.accent5, width: 1.5, dashType: "dash" }, objectName: "Platz " + file });
+  t(s, "Screenshot fehlt: screenshots/" + file + "\n" + hint, { x: x + 0.5, y: y + h / 2 - 0.6, w: w - 1.0, h: 1.2, color: C.accent1, align: "center", valign: "middle", fontSize: 16 });
+  MISSING.push(file);
+  return false;
+}
+const MISSING = [];
+const N = (sp, _zeit, text) => `Sprecher ${sp}\n${text}`;
 const SEC = ["Ergebnis", "Architektur und Betrieb", "Umsetzung je Anforderung", "Verifikation", "Offene Punkte und Ausblick"];
 const zw = Object.fromEntries(V.zielwerte.map((z) => [z.nr, z]));
 const nOk = V.zielwerte.filter((z) => z.erreicht).length;
@@ -123,12 +161,26 @@ async function applyTheme(file) {
   fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
 }
 
+
+// Cost estimate, derived from the November statement (K-01); nothing typed twice
+const r2 = (x) => Math.round(x * 100) / 100;
+const eur = (x) => x.toFixed(2).replace(".", ",");
+const COST = (() => {
+  // the statement's 4-decimal values rounded to cents first, as in K-01
+  const n = { vm: r2(V.kosten.nov.vm), ip: r2(V.kosten.nov.ip), volume: r2(V.kosten.nov.volume), volume_gb: V.kosten.nov.volume_gb, vm_ram_gb: V.kosten.nov.vm_ram_gb };
+  const perGB = n.vm / n.vm_ram_gb, vol = n.volume / n.volume_gb;
+  const vm = { prod: n.vm, ops: r2(perGB * 2), stg: r2(perGB), db: r2(perGB) };
+  const s2 = { vm: r2(vm.prod + vm.ops + vm.stg + vm.db), vol: r2(vol * V.kosten.stufe2.volumes_gb), ip: n.ip };
+  const s1 = r2(n.vm + n.ip + n.volume);
+  return { n, perGB, vol, vm, s2, s1, total: r2(s2.vm + s2.vol + s2.ip), both: r2(s2.vm + s2.vol + s2.ip + s1) };
+})();
+
 (async () => {
   // ================= 1 Titel =================
   pres.addSection({ title: SEC[0] });
   {
     const s = slide("Titel", SEC[0], null, N(1, "0:20",
-      "Begrüßung. Stufe 1 hat den Spieleserver auf eine per Hand eingerichtete VM gebracht. In Stufe 2 haben wir daraus ein System gemacht, das aus Code entsteht, über eine Pipeline ausgeliefert wird, seine Daten sichert und sich selbst überwacht. Wir gehen die Anforderungen der Reihe nach durch: jeweils was wir gebaut haben, warum, und wie wir es geprüft haben. Wir sprechen zu sechst, jede:r einen Teil."));
+      "Begrüßung. Stufe 1 hat den Spieleserver auf eine per Hand eingerichtete VM gebracht. In Stufe 2 haben wir daraus ein System gemacht, das aus Code entsteht, über eine Pipeline ausgeliefert wird, seine Daten sichert und sich selbst überwacht. Wir gehen die Anforderungen der Reihe nach durch: jeweils was wir gebaut haben, warum, und wie wir es geprüft haben. Wir sprechen zu fünft, jede:r einen Teil; die Übergaben stehen jeweils am Ende der Notizen."));
     t(s, "Engineer it for the Cloud", { x: 0.6, y: 2.0, w: 8.6, h: 1.0, fontSize: 44, bold: true, color: C.background1, fontFace: THEME.head, valign: "middle" });
     t(s, "Stufe 2 · Das Verrückte Labyrinth: containerisiert, per Code gebaut, überwacht", { x: 0.6, y: 3.05, w: 8.6, h: 0.5, fontSize: 18, color: C.accent1 });
     t(s, "Team 02 · Miralem Djedovic, Fabian Egger, Clemens Huber, Romed Kelmer, Thomas Klammer, Christian Plattner", { x: 0.6, y: 5.35, w: 11.5, h: 0.4, fontSize: 14, color: C.background1 });
@@ -140,7 +192,7 @@ async function applyTheme(file) {
   {
     const open = req.filter((r) => !r.erreicht).map((r) => r.name.replace(/ \(\d+\)/, "")).join(", ");
     const s = slide("Inhalt", SEC[0], "Ergebnis auf einen Blick", N(1, "1:20",
-      `Die Aufgabe nennt für Stufe 2: Container, IaC (8), Storage (4), Sicherheit (5) und Datenschutz (6), CI/CD (7), Observability (9), Performance (2), Kostenbewusstsein (11) und SRE-Grundlagen; Dokumentation (10) gilt weiter. ${nReq} von ${req.length} sind erreicht. „Erreicht“ heißt bei uns: jede zugehörige Prüfung bestanden. Teilweise (${open}) heißt: gebaut, aber ein Nachweis fehlt noch, zum Beispiel weil die erste nächtliche Prod-Sicherung oder die echte Abrechnung erst nach dem Go-live kommen. Dazu haben wir acht überprüfbare Zielwerte selbst festgelegt, bevor wir gemessen haben; ${nOk} von 8 sind erreicht, die Tabelle kommt in Teil 5. Der Stern auf den folgenden Folien markiert, was über die Anforderung hinausgeht.`));
+      `Die Aufgabe nennt für Stufe 2: Container, IaC (8), Storage (4), Sicherheit (5) und Datenschutz (6), CI/CD (7), Observability (9), Performance (2), Kostenbewusstsein (11) und SRE-Grundlagen; Dokumentation (10) gilt weiter. ${nReq} von ${req.length} sind erreicht. „Erreicht“ heißt bei uns: jede zugehörige Prüfung bestanden. Teilweise (${open}) heißt: gebaut, aber ein Nachweis fehlt noch, zum Beispiel weil die erste nächtliche Prod-Sicherung oder die echte Abrechnung erst nach dem Go-live kommen. Dazu haben wir acht überprüfbare Zielwerte selbst festgelegt, bevor wir gemessen haben; ${nOk} von 8 sind erreicht, die Tabelle zeigt Sprecher 5. Der Stern auf den folgenden Folien markiert, was über die Anforderung hinausgeht.`));
     const cols = 4, gap = 0.25, w = (CW - (cols - 1) * gap) / cols, h = 1.32;
     for (let i = 0; i < V.anforderungen.length; i++) {
       const { erreicht: ok, name, wie } = V.anforderungen[i];
@@ -166,17 +218,64 @@ async function applyTheme(file) {
   // ================= 3 Architektur =================
   pres.addSection({ title: SEC[1] });
   {
-    const s = slide("Inhalt", SEC[1], "Architektur", N(2, "1:00",
+    const s = slide("Inhalt", SEC[1], "Architektur", N(1, "1:00",
       "Unten das neue Netz team02-s2 mit eigener öffentlicher IP. Vier VMs mit klaren Rollen: ops ist Bastion, Pipeline-Runner und Monitoring; app-staging; app-prod mit Traefik vor bis zu 10 Spielcontainern und dem Autoscaler; db-prod mit Postgres auf einem eigenen Datenvolume, ohne öffentlichen Port. Oben GitHub: Actions bauen und prüfen das Image, GHCR speichert es, der Runner auf ops holt die Deploy-Jobs. Rechts der Object Storage für den Tofu-State und die Backups. Die Stufe-1-VM lief bis zum Go-live unverändert daneben; seit 12.12. abends ist sie als Snapshot und Template geparkt und in wenigen Minuten wiederherstellbar."));
-    const png = fs.readFileSync(ARCH), pw = png.readUInt32BE(16), ph = png.readUInt32BE(20);
-    const w = Math.min(CW, 5.4 * pw / ph), ih = w * ph / pw;
-    s.addImage({ path: ARCH, x: (W - w) / 2, y: 1.35, w, h: ih, altText: "Architektur Stufe 2: GitHub (Actions, GHCR, Environments), CloudStack-Projekt mit Netz team02-s2 (ops, app-staging, app-prod, db-prod) und geparkter Stufe 1, Object Storage, ntfy und Lobby", objectName: "Architekturdiagramm" });
+    // Native shapes in three bands: access and delivery (top), the CloudStack project (below)
+    const frame = (x, y, w, h, title, o = {}) => {
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: o.fill || C.background1 }, line: { color: o.line || HEX.accent5, width: 1.25, dashType: o.dash ? "dash" : "solid" }, objectName: "Rahmen " + title });
+      t(s, title, { x: x + 0.12, y: y + 0.05, w: w - 0.24, h: 0.26, fontSize: 11, bold: true, color: o.titleColor || HEX.accent4, valign: "middle", align: o.right ? "right" : "left" });
+    };
+    const box = (x, y, w, h, name, lines, o = {}) => {
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.06, fill: { color: o.fill || C.background1 }, line: { color: o.line || HEX.accent4, width: 1, dashType: o.dash ? "dash" : "solid" }, objectName: name });
+      t(s, name, { x: x + 0.1, y: y + 0.07, w: w - 0.2, h: 0.28, fontSize: o.big ? 14 : 12, bold: true, valign: "middle" });
+      t(s, lines.map((l, i) => ({ text: l, options: { breakLine: i < lines.length - 1, color: i === 0 && o.sub ? HEX.accent5 : C.text2 } })), { x: x + 0.1, y: y + 0.37, w: w - 0.2, h: h - 0.42, fontSize: 10, paraSpaceAfter: 2 });
+    };
+    const vline = (x, y1, y2, label, dash) => {
+      s.addShape(pres.shapes.LINE, { x, y: y1, w: 0, h: y2 - y1, line: { color: HEX.dk2, width: 1.5, endArrowType: "triangle", dashType: dash ? "dash" : "solid" }, objectName: "Pfeil " + label });
+      t(s, label, { x: x + 0.1, y: 2.62, w: 2.4, h: 0.28, fontSize: 10, italic: true, color: HEX.accent4, valign: "middle" });
+    };
+    const hline = (x1, x2, y, label) => s.addShape(pres.shapes.LINE, { x: x1, y, w: x2 - x1, h: 0, line: { color: HEX.dk2, width: 1.5, endArrowType: "triangle" }, objectName: "Pfeil " + label });
+
+    // top band
+    frame(M, 1.3, 2.6, 1.3, "Team und Spieler");
+    box(M + 0.1, 1.65, 2.4, 0.85, "Laptop, Game-Client", ["NetBird-VPN 10.98.0.0/16"], { sub: false });
+    frame(3.4, 1.3, 5.4, 1.3, "GitHub");
+    box(3.5, 1.65, 1.55, 0.85, "Actions", ["Build, Tests, Trivy, CodeQL"]);
+    box(5.3, 1.65, 1.55, 0.85, "GHCR", ["Image, nur per Digest"]);
+    box(7.1, 1.65, 1.55, 0.85, "Environments", ["Secrets, Freigaben"]);
+    hline(5.05, 5.3, 2.07, "Actions zu GHCR");
+    frame(9.0, 1.3, W - M - 9.0, 1.3, "Extern");
+    box(9.1, 1.65, 1.75, 0.85, "ntfy.sh", ["Alarme aufs Handy"]);
+    box(10.95, 1.65, 1.68, 0.85, "Lobby der LV", ["Registrierung"]);
+
+    // cloud band
+    frame(M, 2.95, CW, 3.85, "", {});
+    t(s, "CloudStack-Projekt team02", { x: 7.8, y: 3.0, w: W - M - 7.8 - 0.15, h: 0.26, fontSize: 11, bold: true, color: HEX.accent4, align: "right", valign: "middle" });
+    frame(0.8, 3.3, 9.2, 2.5, "", { fill: "EEF4FB", line: HEX.accent4 });
+    t(s, "Netz team02-s2 · 10.1.2.0/24 · öffentliche IP 172.16.20.22, Firewall nur aus dem VPN", { x: 0.95, y: 5.43, w: 8.9, h: 0.3, fontSize: 11, bold: true, color: HEX.accent4, valign: "middle" });
+    const cw = 2.05, gap = (9.2 - 0.3 - 4 * cw) / 3, cy = 3.45, ch = 1.9;
+    const cx = (i) => 0.95 + i * (cw + gap);
+    box(cx(0), cy, cw, ch, "ops", ["10.1.2.10 · 2c2g", "Runner, Prometheus, Grafana, Loki, Alertmanager", "Daten 20 GB"], { fill: "FFF7E0", line: HEX.accent1, big: true });
+    box(cx(1), cy, cw, ch, "app-staging", ["10.1.2.30 · 1c1g", "Traefik, 1 Spiel, Postgres", "Daten 10 GB · Port 9182"], { big: true });
+    box(cx(2), cy, cw, ch, "app-prod", ["10.1.2.20 · 2c4g", "Traefik, bis zu 10 Spielcontainer, Autoscaler", "Ports 9082–9091"], { big: true });
+    box(cx(3), cy, cw, ch, "db-prod", ["10.1.2.21 · 1c1g", "Postgres 17, kein öffentlicher Port", "Daten 10 GB, tägl. Snapshot"], { big: true });
+    hline(cx(2) + cw, cx(3), cy + 1.5, "app-prod zu db-prod");
+    box(10.25, 3.3, 2.35, 1.55, "Object Storage", ["team02-tfstate: Tofu-State", "team02-backups: Dumps, age-verschlüsselt, Object Lock 14 Tage"], { line: HEX.accent2, fill: "EAF5EE" });
+    hline(cx(3) + cw, 10.25, 4.05, "db-prod zu Object Storage");
+    box(10.25, 5.0, 2.35, 0.8, "Stufe 1", ["geparkt seit 12.12.: Snapshot + Template"], { dash: true, line: HEX.accent5, fill: C.background2 });
+    t(s, "ops deployt per SSH auf app-staging, app-prod und db-prod · app-prod → db-prod: Postgres 5432", { x: 0.8, y: 5.95, w: 9.2, h: 0.3, fontSize: 11, italic: true, color: C.text2, align: "center", valign: "middle" });
+    t(s, "Der Runner auf ops holt die Deploy-Jobs von GitHub; alle Deploys laufen von dort", { x: 0.8, y: 6.3, w: 9.2, h: 0.3, fontSize: 11, italic: true, color: C.text2, align: "center", valign: "middle" });
+
+    // links between the bands
+    vline(cx(0) + cw / 2, 2.6, cy, "SSH 22, Grafana 3000");
+    vline(cx(2) + 0.45, 2.6, cy, "Pull per Digest", true);
+    t(s, "Spielzugang für alle Clients über das VPN: 9082–9091 (prod), 9182 (staging)", { x: 10.25, y: 6.0, w: 2.35, h: 0.7, fontSize: 10, italic: true, color: C.accent4 });
   }
 
   // ================= 4 Ressourcen, RAM und Kosten =================
   {
     const s = slide("Inhalt", SEC[1], "Ressourcen, RAM und Kosten (11)", N(2, "1:00",
-      "Alles hier entsteht aus OpenTofu. Kostenbewusstsein heißt für uns: Größen messen statt schätzen. Rechts die Spitzen aus Prometheus während des Lasttests mit 40 Spielern und des Stresstests: app-prod nutzt höchstens etwa die Hälfte seines RAM, ein Spielcontainer höchstens 146 MiB. Darum reicht eine 4-GB-VM für 10 Spiele. Seit Stufe 2 läuft, haben wir die Stufe-1-VM geparkt: Snapshot und Template behalten, VM gelöscht. Das gibt 4 GB RAM für Stufe 3 frei und spart die Kosten der VM. Kosten: Stufe 1 laut Abrechnung 59 € im Monat; Stufe 2 aus denselben Einheitspreisen auf etwa 150 € geschätzt, mit laufender Stufe 1 wären es 209 €. Den echten Wert lesen wir aus der Abrechnung, sobald die Plattform die Tage ab 11.12. verbucht hat."));
+      "Alles hier entsteht aus OpenTofu. Kostenbewusstsein heißt für uns: Größen messen statt schätzen. Rechts die Spitzen aus Prometheus während des Lasttests mit 40 Spielern und des Stresstests: app-prod nutzt höchstens etwa die Hälfte seines RAM, ein Spielcontainer höchstens 146 MiB. Darum reicht eine 4-GB-VM für 10 Spiele. Seit Stufe 2 läuft, haben wir die Stufe-1-VM geparkt: Snapshot und Template behalten, VM gelöscht. Das spart die Kosten der VM. Die Kosten und wie wir auf die Zahl kommen, zeigt die nächste Folie."));
     const rows = [
       ["Netz", "team02-s2, isolated, 10.1.2.0/24"],
       ["Public IP", "172.16.20.22 (Source NAT), Firewall nur aus dem VPN"],
@@ -184,7 +283,7 @@ async function applyTheme(file) {
       ["Volumes", "Daten 10 + 10 + 20 GB, DB-Volumes täglich als Snapshot"],
       ["Object Storage", "team02-tfstate (State), team02-backups (Object Lock)"],
       ["Stufe 1", "geparkt seit 12.12.: Snapshot + Template, Netz und IP bleiben"],
-      ["Kosten (K-01)", V.kosten.zeile],
+      ["Kosten (K-01)", `~${eur(COST.total)} €/Monat geschätzt, Herleitung auf der nächsten Folie`],
     ];
     const hdr = { bold: true, color: C.background1, fill: { color: C.text2 }, fontSize: 13 };
     const cell = { fontSize: 13, color: C.text1 };
@@ -208,10 +307,52 @@ async function applyTheme(file) {
     t(s, V.ram.fussnote, { x: 8.1, y: 5.45, w: 4.63, h: 0.6, fontSize: 13, italic: true, color: C.accent4 });
   }
 
+  // ================= 4b Kosten =================
+  {
+    const E = COST, n = E.n;
+    const s = slide("Inhalt", SEC[1], "Kosten (11): so ist die Schätzung entstanden", N(2, "1:00",
+      `Stufe 1 kennen wir aus der Abrechnung für den ganzen November: VM ${eur(n.vm)} €, öffentliche IP ${eur(n.ip)} €, Volume ${eur(n.volume)} €, zusammen ${eur(E.s1)} € im Monat. Das ist die einzige echte Preisbasis, denn die Plattform bietet Teams keine Tarif-API. Für Stufe 2 haben wir diese Preise auf unsere Größen übertragen: Die app-prod-VM hat dieselbe Größe wie die Stufe-1-VM und kostet gleich. Ops, Staging und Datenbank sind kleiner; ihren Preis haben wir anteilig nach RAM angesetzt, also ${eur(E.perGB)} € je GB im Monat. Das ist eine Annahme und orange markiert. Die Volumes rechnen wir mit dem gemessenen Preis je GB. Ergebnis: etwa ${eur(E.total)} € im Monat. Hätten wir Stufe 1 weiterlaufen lassen, wären es ${eur(E.both)} €; deshalb ist sie geparkt. Den Schätzwert ersetzen wir durch die Abrechnung, sobald die Plattform die Tage seit dem Go-live verbucht hat.`));
+    const hdr = { bold: true, color: C.background1, fill: { color: C.text2 }, fontSize: 12 };
+    const cell = { fontSize: 12, color: C.text1 }, num = { ...cell, align: "right" };
+    const est = { ...cell, color: C.accent3 };
+    const row = (a, b, assumed, s1, s2, bold) => [
+      { text: a, options: { ...cell, bold: !!bold } },
+      { text: nb(b), options: assumed ? est : cell },
+      { text: s1, options: { ...num, bold: !!bold } },
+      { text: s2, options: { ...num, bold: true } },
+    ];
+    s.addTable([
+      ["Posten", "Berechnung", "Stufe 1", "Stufe 2"].map((h, i) => ({ text: h, options: { ...hdr, align: i > 1 ? "right" : "left" } })),
+      row("VM 2c4g (app-prod)", "gemessen, November", false, eur(E.n.vm), eur(E.vm.prod)),
+      row("VM 2c2g (ops)", `${eur(E.n.vm)} ÷ 4 GB × 2 GB`, true, "–", eur(E.vm.ops)),
+      row("VM 1c1g (app-staging)", `${eur(E.n.vm)} ÷ 4 GB × 1 GB`, true, "–", eur(E.vm.stg)),
+      row("VM 1c1g (db-prod)", `${eur(E.n.vm)} ÷ 4 GB × 1 GB`, true, "–", eur(E.vm.db)),
+      row("Volumes", `${V.kosten.stufe2.volumes_gb} GB × ${E.vol.toFixed(3).replace(".", ",")} €/GB (Stufe 1: 20 GB)`, true, eur(E.n.volume), eur(E.s2.vol)),
+      row("Öffentliche IP", "gemessen, November", false, eur(E.n.ip), eur(E.s2.ip)),
+      row("Summe pro Monat in €", "24/7 laufend", false, eur(E.s1), "~" + eur(E.total), true),
+    ], { x: M, y: 1.35, w: 7.7, colW: [2.2, 3.2, 1.0, 1.3], rowH: 0.5, border: { type: "solid", pt: 0.75, color: "D5DDE3" }, valign: "middle", margin: [0.04, 0.1, 0.04, 0.1], objectName: "Kosten Tabelle" });
+    t(s, [{ text: "Orange", options: { color: C.accent3, bold: true } }, { text: " = angenommen, nicht gemessen · Quelle: K-01, Quota-Abrechnung 11/2026", options: {} }], { x: M, y: 5.45, w: 7.7, h: 0.3, fontSize: 11, color: C.accent5 });
+    const cx = 8.65, cw = W - M - cx;
+    const cards = [
+      ["FaReceipt", C.accent2, "Gemessen", `November, nur Stufe 1: ${eur(n.vm)} + ${eur(n.ip)} + ${eur(n.volume)} = ${eur(E.s1)} €`],
+      ["FaQuestion", C.accent3, "Angenommen", "keine Tarif-API: Preis kleinerer VMs anteilig nach RAM; der vCPU-Anteil fehlt, daher eine Näherung"],
+      ["FaSyncAlt", C.accent4, "Wird ersetzt", "durch die Abrechnung nach dem Go-live; die Plattform bucht mit mehreren Tagen Verzug"],
+    ];
+    for (let i = 0; i < 3; i++) {
+      const y = 1.35 + i * 1.3;
+      card(s, cx, y, cw, 1.18, C.background2, "Kosten Hinweis " + (i + 1));
+      await iconCircle(s, cards[i][0], cx + 0.15, y + 0.12, 0.4, cards[i][1], "FFFFFF", "Kosten Hinweis " + (i + 1) + " Icon");
+      t(s, cards[i][2], { x: cx + 0.7, y: y + 0.12, w: cw - 0.85, h: 0.4, fontSize: 14, bold: true, valign: "middle" });
+      t(s, cards[i][3], { x: cx + 0.15, y: y + 0.58, w: cw - 0.3, h: 0.58, fontSize: 11, color: C.text2 });
+    }
+    card(s, M, 5.95, CW, 0.62, C.text2, "Entscheidung Kosten");
+    t(s, [{ text: "Stufe 1 parken statt weiterlaufen lassen: ", options: { bold: true } }, { text: `~${eur(E.both)} € → ~${eur(E.total)} € im Monat. Größen aus Messung (M-02), nicht aus Gefühl.`, options: {} }], { x: M + 0.25, y: 5.95, w: CW - 0.5, h: 0.62, color: C.background1, fontSize: 14, valign: "middle" });
+  }
+
   // ================= 5 Infrastructure as Code =================
   pres.addSection({ title: SEC[2] });
   {
-    const s = slide("Inhalt", SEC[2], "Infrastructure as Code (8)", N(3, "1:00",
+    const s = slide("Inhalt", SEC[2], "Infrastructure as Code (8)", N(2, "1:00",
       "In Stufe 1 haben wir alles per Web-UI und cmk angelegt. Jetzt entsteht alles aus OpenTofu und cloud-init, links der Ablauf jedes Applies. Zwei Schritte gehen über die Anforderung hinaus: plan_guard.sh bricht ab, sobald ein Plan etwas löschen will, das nicht freigegeben ist, und weil Stufe 1 im selben Projekt lief, haben wir sie vor und nach jedem Apply per API festgehalten; sie war jedes Mal identisch. Rechts: eine VM per Code-Änderung ersetzt, Daten erhalten, in 1:32 min. Die Cloud-VMs booten wir vorher lokal in QEMU mit denselben cloud-init-Daten. Beim ersten echten Apply trafen wir auf einen bekannten Fehler im CloudStack-Provider (upstream #355) und haben ihn mit getesteten cmk-Skripten umgangen, die Teil des Applies bleiben."));
     const steps = [
       ["tofu plan", "Netz, IP, Regeln, VMs, Volumes, Snapshot-Policies als Code", false],
@@ -287,7 +428,7 @@ async function applyTheme(file) {
 
   // ================= 7 Sicherheit und Datenschutz =================
   {
-    const s = slide("Inhalt", SEC[2], "Sicherheit (5) und Datenschutz (6)", N(4, "1:00",
+    const s = slide("Inhalt", SEC[2], "Sicherheit (5) und Datenschutz (6)", N(3, "1:00",
       "Netz und Login wie in Stufe 1: nur aus dem VPN, SSH nur per Key. Neu ist, was dazukam. Beim Wettbewerb werden andere Gruppen unseren Server angreifen, deshalb begrenzt Traefik die Verbindungen je Quell-IP, ohne Änderung am gemeinsamen Protokoll; das Ergebnis steht in Z7. Die Datenbank hat keinen öffentlichen Port. In der Pipeline findet Trivy 0 kritische Lücken; die drei hohen liegen in glibc des Basis-Images und sind mit dem nächsten Neubau behoben. Keine Secrets in Git-Historie oder Tofu-State. Datenschutz rechts: Spielernamen wurden in Stufe 1 nur geschrieben, nie gelesen, also speichern wir sie gar nicht mehr. Nachweis auf Prod: ein Spiel mit „Alice“ und „Bob“, danach 0 Treffer in den Logs."));
     const rows = [
       ["FaNetworkWired", "Netz", "nur aus dem VPN; offen nur 22, 3000, 9082–9091, 9182; Regeln per API geprüft (S-13, S-20)", false],
@@ -321,7 +462,7 @@ async function applyTheme(file) {
 
   // ================= 8 Storage und Wiederherstellung =================
   {
-    const s = slide("Inhalt", SEC[2], "Storage und Wiederherstellung (4)", N(4, "1:00",
+    const s = slide("Inhalt", SEC[2], "Storage und Wiederherstellung (4)", N(3, "1:00",
       "In Stufe 1 lag der Spielstand nur im Arbeitsspeicher; ein Absturz hat das Spiel beendet. Jetzt Postgres auf einer eigenen VM mit eigenem Datenvolume. Oben die Sicherungskette: jede Nacht ein Dump, mit age verschlüsselt, der private Schlüssel liegt nie auf einer VM. Abgelegt mit Object Lock im Modus Compliance: 14 Tage kann niemand die Sicherung löschen, auch wir nicht; ausprobiert, AccessDenied. Der Restore vom Laptop ist Z4. Unten, was beim Absturz eines Spielservers mitten im Spiel passiert: Docker startet den Container neu, er ist nach etwa 7 s wieder erreichbar (Z2), die Clients verbinden sich automatisch, und dasselbe Spiel läuft bis zum Ende weiter. Die Zeit bis zum Wiederverbinden stammt aus dem lokalen Test (F-01), die Erreichbarkeit aus der Cloud (F-11)."));
     const chain = [
       ["Postgres", "eigene DB-VM, Volume fail-closed", false],
@@ -370,7 +511,7 @@ async function applyTheme(file) {
 
   // ================= 9 Observability und SRE =================
   {
-    const s = slide("Inhalt", SEC[2], "Observability (9) und SRE-Grundlagen", N(5, "1:00",
+    const s = slide("Inhalt", SEC[2], "Observability (9) und SRE-Grundlagen", N(4, "1:00",
       "In Stufe 1 wurde ein hängender Prozess nicht erkannt. Jetzt: Prometheus und Loki auf der ops-VM, Alertmanager, ntfy, Push aufs Handy; wie schnell, steht in Z6. Die Probe macht einen echten WebSocket-Handshake auf das Spiel, ein einfacher TCP-Check wäre auch bei totem Spiel grün. SRE-Grundlagen: SLOs mit Error Budget, Burn-Rate-Alarme über zwei Zeitfenster und für jeden Alarm ein Abschnitt im Runbook. Die Alarme haben bei unseren eigenen Last- und Neustart-Tests auf Prod angeschlagen, wie vorgesehen. Den Verfügbarkeitswert selbst haben wir geprüft: 302 s Ausfall auf Staging, erwartet 0,748, gemessen 0,75. Und unser eigenes Monitoring hatte eine Lücke: cAdvisor sah in der Cloud keine Container; dazu gibt es ein Postmortem ohne Schuldzuweisung mit sechs Maßnahmen."));
     const flow = [["FaChartLine", "Prometheus, Loki"], ["FaBell", "Alertmanager"], ["FaPaperPlane", "ntfy.sh"], ["FaMobileAlt", "Handy (Z6)"]];
     const fx = M, fw = 5.9, step = fw / 4;
@@ -405,12 +546,56 @@ async function applyTheme(file) {
     await starLegend(s);
   }
 
+  // ================= 9b Grafana: Überblick =================
+  {
+    const s = slide("Inhalt", SEC[2], "Grafana: Betrieb im Überblick", N(4, "1:00",
+      "Das ist unser Betriebs-Dashboard auf der ops-VM, so wie wir es im Alltag nutzen; der Screenshot ist von Prod. Oben die Kennzahlen, die ein Spieler spürt: Ist eine Lobby beitretbar, wie viele Spieler sind online, wie viele Instanzen laufen. Darunter jede Instanz einzeln: läuft sie, ist sie gesund, antwortet der Handshake durch Traefik, steht sie in der Lobby. Das ist die Spiel-Probe von der letzten Folie, hier sichtbar gemacht. Weiter unten CPU und RAM je Container; daraus stammen die 146 MiB je Spielcontainer. Ganz unten die Fehler aus den Logs, die Loki sammelt. Das Dashboard liegt als Code im Repository und wird mit ausgeliefert, niemand klickt es von Hand zusammen."));
+    shot(s, "grafana-overview.png", M, 1.3, 8.1, 5.35, "Dashboard „Labyrinth overview“ (uid labyrinth-overview), Zeitraum: Lasttest P-01 am 12.12. 16:00–16:10");
+    const cx = M + 8.35, cw = W - M - cx;
+    const items = [
+      ["FaHeartbeat", "Was der Spieler spürt", "Lobby erreichbar, beitretbare Spiele, Spieler online; 2 Burn-Rate-Alarme aus unseren Lasttests"],
+      ["FaPlug", "Jede Instanz einzeln", "läuft, gesund, Handshake durch Traefik, in der Lobby gelistet"],
+      ["FaMicrochip", "Weiter unten: Container", `CPU und RAM je Container; Spitze ≤ 146 MiB je Spiel (M-02)`],
+      ["FaCode", "Dashboards als Code", "im Repository versioniert, mit der Pipeline ausgeliefert"],
+    ];
+    for (let i = 0; i < items.length; i++) {
+      const y = 1.3 + i * 1.35;
+      card(s, cx, y, cw, 1.22, C.background2, "Grafana Hinweis " + (i + 1));
+      await iconCircle(s, items[i][0], cx + 0.15, y + 0.18, 0.45, C.accent4, "FFFFFF", "Grafana Hinweis " + (i + 1) + " Icon");
+      t(s, items[i][1], { x: cx + 0.75, y: y + 0.12, w: cw - 0.9, h: 0.4, fontSize: 14, bold: true, valign: "middle" });
+      t(s, items[i][2], { x: cx + 0.15, y: y + 0.62, w: cw - 0.3, h: 0.55, fontSize: 12, color: C.text2 });
+    }
+  }
+
+  // ================= 9c Grafana: SLO =================
+  {
+    const z8 = zw.Z8;
+    const s = slide("Inhalt", SEC[2], "Grafana: SLO und Error Budget", N(4, "0:45",
+      `Das zweite Dashboard ist das SLO-Dashboard. Links der Verfügbarkeitswert über den gewählten Zeitraum, hier die letzten vier Tage: 99,718 %, unser Ziel ist 99,5 %. Der Zwischenstand aus unserem Nachweis A-01 am 13.12. lag mit ${z8.ergebnis.replace(/ Zwischenstand.*/, "")} noch darunter; je länger die Messung läuft, desto weniger zählen unsere eigenen Tests am Anfang. Daneben das Error Budget: wie viel Ausfall wir uns noch leisten dürfen, und die Burn Rate über eine und sechs Stunden. Auf dieser Burn Rate beruhen die Alarme. Die Lücken im Graphen stammen von unseren eigenen Last- und Neustart-Tests auf Prod. Und weil ein Messwert nur etwas wert ist, wenn er einen Fehler auch sieht, haben wir ihn mit einem absichtlichen Ausfall von 302 Sekunden geprüft: erwartet 0,748, gemessen 0,75.`));
+    shot(s, "grafana-slo.png", M, 1.3, 8.1, 5.35, "Dashboard „Labyrinth SLO“ (uid labyrinth-slo), Zeitraum: seit Go-live 12.12. bis heute");
+    const cx = M + 8.35, cw = W - M - cx;
+    card(s, cx, 1.3, cw, 1.9, C.text2, "SLI Wert");
+    t(s, "99,718 %", { x: cx + 0.25, y: 1.45, w: cw - 0.5, h: 0.7, fontSize: 30, bold: true, color: C.background1, fontFace: THEME.head, valign: "middle" });
+    t(s, `Dashboard, letzte 4 Tage (16.12.) · Ziel 99,5 %. Zwischenstand A-01 am 13.12.: ${z8.ergebnis.replace(/ Zwischenstand.*/, "")}, Lücken aus unseren eigenen Tests auf Prod`, { x: cx + 0.25, y: 2.2, w: cw - 0.5, h: 0.9, fontSize: 13, color: C.background1 });
+    const items = [
+      ["FaBullseye", "Error Budget und Burn Rate", "Alarme über 1 h und 6 h, nicht über einzelne Ausreißer"],
+      ["FaCheckDouble", "Messung geprüft", "302 s Ausfall auf Staging: erwartet 0,748, gemessen 0,75 (A-01)"],
+    ];
+    for (let i = 0; i < items.length; i++) {
+      const y = 3.4 + i * 1.65;
+      card(s, cx, y, cw, 1.5, C.background2, "SLO Hinweis " + (i + 1));
+      await iconCircle(s, items[i][0], cx + 0.15, y + 0.18, 0.45, C.accent4, "FFFFFF", "SLO Hinweis " + (i + 1) + " Icon");
+      t(s, items[i][1], { x: cx + 0.75, y: y + 0.12, w: cw - 0.9, h: 0.4, fontSize: 14, bold: true, valign: "middle" });
+      t(s, items[i][2], { x: cx + 0.15, y: y + 0.65, w: cw - 0.3, h: 0.75, fontSize: 12, color: C.text2 });
+    }
+  }
+
   // ================= 10 Verifikation der Zielwerte =================
   pres.addSection({ title: SEC[3] });
   {
     const z8 = zw.Z8;
     const s = slide("Inhalt", SEC[3], "Verifikation der Zielwerte", N(5, "1:00",
-      `Die Zielwerte aus allen Teilen an einer Stelle. Wie in Stufe 1 hat jeder einen konkreten Test. Was über Stufe 1 hinausgeht: das Bestehenskriterium stand in evidence/INDEX.md, bevor der Test zum ersten Mal lief, und wo möglich gibt es eine Negativkontrolle, also einen absichtlichen Fehler, den der Test erkennen muss. Fehlgeschlagene Läufe bleiben in den Nachweisen stehen. ${nOk} von 8 erreicht. Z8 ${z8.erreicht ? "ist erreicht" : "nicht"}: ${V.zielwerte_fussnote} Wir berichten den gemessenen Wert, weil man ein Kriterium nicht nachträglich ändert. Grenzen offen nennen: Z1 von einem Laptop statt zwei, Z3 ein Lauf statt drei. [Stand ${V.stand}]`));
+      `Die Zielwerte aller Sprecher an einer Stelle. Wie in Stufe 1 hat jeder einen konkreten Test. Was über Stufe 1 hinausgeht: das Bestehenskriterium stand in evidence/INDEX.md, bevor der Test zum ersten Mal lief, und wo möglich gibt es eine Negativkontrolle, also einen absichtlichen Fehler, den der Test erkennen muss. Fehlgeschlagene Läufe bleiben in den Nachweisen stehen. ${nOk} von 8 erreicht. Z8 ${z8.erreicht ? "ist erreicht" : "nicht"}: ${V.zielwerte_fussnote} Wir berichten den gemessenen Wert, weil man ein Kriterium nicht nachträglich ändert. Grenzen offen nennen: Z1 von einem Laptop statt zwei, Z3 ein Lauf statt drei. [Stand ${V.stand}]`));
     const hdr = { bold: true, color: C.background1, fill: { color: C.text2 }, fontSize: 13 };
     const cell = { fontSize: 13, color: C.text1 };
     s.addTable([
@@ -430,7 +615,7 @@ async function applyTheme(file) {
   // ================= 11 Demo (ausgeblendet wie in Stufe 1) =================
   {
     const s = slide("Inhalt", SEC[3], "Demo: Absturz mitten im Spiel", N(5, "1:30",
-      "OPTIONAL, wie in Stufe 1 ausgeblendet; einblenden, wenn VPN und Zeit es erlauben. Nur Staging, nie Prod. Vorher: VPN an, Env-Datei geladen, demo/two_clients.sh --check grün. Zwei Clients auf „Team02 Staging #1“, Spiel starten, dann im Terminal kill -SEGV 1 im Container game-1 (Befehle in demo/DEMO.md). Die Clients verbinden sich nach etwa 7 s neu, das Spiel geht weiter. Optional Hänger für den Handy-Alarm (dauert ca. 1,5 min) und danach UNBEDINGT zurücksetzen: SIGCONT und Autoscaler-Timer starten. Rückfallebene: Clip bzw. Screenshot links."));
+      "OPTIONAL, wie in Stufe 1 ausgeblendet; einblenden, wenn VPN und Zeit es erlauben. Nur Staging, nie Prod. Vorher: VPN an, Env-Datei geladen, demo/two_clients.sh --check grün. Zwei Clients auf „Team02 Staging #1“, Spiel starten, dann im Terminal kill -SEGV 1 im Container game-1 (Befehle in demo/DEMO.md). Die Clients verbinden sich nach etwa 7 s neu, das Spiel geht weiter. Optional Hänger für den Handy-Alarm (dauert ca. 1,5 min) und danach UNBEDINGT zurücksetzen: SIGCONT und Autoscaler-Timer starten. Rückfallebene: Clip bzw. Screenshot links."), true);
     s.hidden = !process.env.SHOW_ALL;
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: M, y: 1.4, w: 7.4, h: 4.9, rectRadius: 0.08, fill: { color: C.text1 }, line: { color: C.accent5, width: 1.5, dashType: "dash" }, objectName: "Platz für Screenshot" });
     await iconCircle(s, "FaFilm", M + 3.7 - 0.4, 3.0, 0.8, C.accent4, "FFFFFF", "Clip");
@@ -450,8 +635,8 @@ async function applyTheme(file) {
   // ================= 12 Offene Punkte und Risiken =================
   pres.addSection({ title: SEC[4] });
   {
-    const s = slide("Inhalt", SEC[4], "Offene Punkte und Risiken", N(6, "1:00",
-      `Zuerst die Punkte, die wir in Stufe 1 angekündigt hatten. Spielstand und hängende Prozesse sind gelöst. TLS für die Spielverbindung haben wir zurückgestellt: dafür braucht es einen DNS-Namen, den wir nicht beantragt haben; es bleibt für Stufe 3. Dann die aktuellen Punkte: die Verfügbarkeit unter Ziel, verursacht durch unsere eigenen Tests. Die Plattform läuft auf einem Server, echte Hochverfügbarkeit ist deshalb nicht möglich. Gegen Lobby-Squatting und Nachrichtenfluten in einer offenen Verbindung hilft ohne Änderung am Spiel-Code nur das CPU-Limit; das akzeptieren wir bewusst. Und einige Nachweise sind noch offen. [Stand ${V.stand}]`));
+    const s = slide("Inhalt", SEC[4], "Offene Punkte und Risiken", N(5, "1:00",
+      `Zuerst die Punkte, die wir in Stufe 1 angekündigt hatten. Spielstand und hängende Prozesse sind gelöst. Dann die aktuellen Punkte: die Verfügbarkeit unter Ziel, verursacht durch unsere eigenen Tests. Gegen Lobby-Squatting und Nachrichtenfluten in einer offenen Verbindung hilft ohne Änderung am Spiel-Code nur das CPU-Limit; das akzeptieren wir bewusst. Und einige Nachweise sind noch offen. [Stand ${V.stand}]`));
     t(s, "Punkt", { x: M + 0.75, y: 1.25, w: 4, h: 0.3, fontSize: 12, color: C.accent5 });
     t(s, "Stand bzw. Maßnahme", { x: 6.45, y: 1.25, w: 4, h: 0.3, fontSize: 12, color: C.accent5 });
     const rh = 0.62, n = V.offen.length, gap = Math.min(0.1, (5.2 - n * rh) / Math.max(1, n - 1));
@@ -467,36 +652,28 @@ async function applyTheme(file) {
 
   // ================= 13 Erkenntnisse und nächste Schritte =================
   {
-    const s = slide("Inhalt dunkel", SEC[4], "Erkenntnisse und nächste Schritte", N(6, "0:45",
-      "Reflexion. Erstens: alles war lokal getestet, trotzdem scheiterte der erste echte Apply an drei Stellen, die nur in der Cloud sichtbar waren; den ersten Durchstich hätten wir früher machen sollen. Zweitens: eine Messung ist erst glaubwürdig, wenn eine Negativkontrolle zeigt, dass sie einen Fehler auch sieht. Drittens: Tests auf Prod kosten Error Budget, das muss man vorher einplanen. Stufe 3 am 04.02.: Spiele auf einer anderen Instanz fortsetzen, mehrere App-VMs mit Load Balancing und Autoscaling. Die Grundlage steht: zustandslose App-VMs, eine eigene DB-VM, und durch das Parken von Stufe 1 sind 4 GB RAM frei."));
-    const w = (CW - 0.4) / 2, y = 1.4, h = 3.6;
-    const boxes = [
-      ["FaLightbulb", "Was wir gelernt haben", [
-        "Lokale Tests ersetzen den frühen Durchstich in die Cloud nicht: drei Fehler zeigten sich erst dort",
-        "Eine Messung braucht eine Negativkontrolle: so fanden wir einen Fehler im eigenen SLI",
-        "Tests auf Prod kosten Error Budget: vorher einplanen",
-        "Kriterien vorher festlegen, Ergebnisse nachher nicht umdeuten",
-      ]],
-      ["FaRocket", "Stufe 3 (04.02.)", [
-        "Spiel auf einer anderen Instanz fortsetzen (Suche nach Spiel statt nach Instanz)",
-        "Mehrere App-VMs mit Load Balancing und Autoscaling, 4 GB RAM dafür frei",
-        "TLS für die Spielverbindung",
-        "Game Day: Angriffe wie beim Wettbewerb",
-      ]],
+    const s = slide("Inhalt dunkel", SEC[4], "Was wir gelernt haben", N(5, "1:15",
+      "Fünf Erkenntnisse, die wir mitnehmen. Erstens: Alles war lokal getestet, und trotzdem scheiterte der erste echte Apply an drei Stellen, die nur in der Cloud sichtbar waren. Wir bauen deshalb einen lokalen Boot-Test mit denselben cloud-init-Daten, der solche Fehler früher findet. Zweitens: Auch das Monitoring kann blind sein. cAdvisor sah in der Cloud eineinhalb Stunden lang keine Container, weil die VMs ein neueres Docker hatten als unsere Laptops; aufgefallen ist es nur per Hand. Seitdem gibt es einen Alarm auf fehlende Metriken. Drittens: Eine Messung ist erst glaubwürdig, wenn eine Negativkontrolle zeigt, dass sie einen Fehler auch sieht. Viertens: Tests auf Prod kosten Error Budget, das muss man einplanen; unser Verfügbarkeitswert liegt deshalb unter dem Ziel. Fünftens: Kriterien vorher festlegen und Ergebnisse nachher nicht umdeuten."));
+    const y = 1.35, h = 5.1, lw = CW;
+    const learn = [
+      ["Früh in die Cloud", "Lokale Tests ersetzen den ersten echten Apply nicht: drei Fehler zeigten sich erst dort. Gegenmittel: lokaler Boot-Test mit denselben cloud-init-Daten (B-01…B-05)"],
+      ["Auch Monitoring kann blind sein", "cAdvisor sah in der Cloud 1,5 h keine Container, nur per Hand entdeckt; jetzt Alarm auf fehlende Metriken (PM-01)"],
+      ["Messung braucht Negativkontrolle", "absichtlicher Ausfall von 302 s: erwartet 0,748, gemessen 0,75; so fanden wir einen Fehler im eigenen SLI (A-01)"],
+      ["Tests auf Prod kosten Error Budget", "unsere eigenen Tests drücken die Verfügbarkeit unter das Ziel (Z8); vorher einplanen"],
+      ["Kriterien vorher festlegen", "Bestehenskriterium steht im Nachweisverzeichnis, bevor der Test läuft; Fehlschläge bleiben stehen"],
     ];
-    for (let i = 0; i < 2; i++) {
-      const x = M + i * (w + 0.4);
-      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: "2E3E4E" }, line: { color: "4A5B6C", width: 0.75 }, objectName: boxes[i][1] });
-      await iconCircle(s, boxes[i][0], x + 0.3, y + 0.3, 0.55, C.accent1, "FFFFFF", boxes[i][1] + " Icon");
-      t(s, boxes[i][1], { x: x + 1.0, y: y + 0.3, w: w - 1.3, h: 0.55, fontSize: 18, bold: true, color: C.background1, valign: "middle" });
-      t(s, boxes[i][2].map((b, k, a) => ({ text: b, options: { bullet: true, breakLine: k < a.length - 1 } })),
-        { x: x + 0.3, y: y + 1.15, w: w - 0.6, h: h - 1.4, color: C.background1, paraSpaceAfter: 8 });
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: M, y, w: lw, h, rectRadius: 0.08, fill: { color: "2E3E4E" }, line: { color: "4A5B6C", width: 0.75 }, objectName: "Gelernt" });
+    for (let i = 0; i < learn.length; i++) {
+      const ry = y + 0.2 + i * 0.96;
+      await iconCircle(s, "FaLightbulb", M + 0.25, ry + 0.12, 0.5, C.accent1, "FFFFFF", "Erkenntnis " + (i + 1));
+      t(s, learn[i][0], { x: M + 1.0, y: ry, w: lw - 1.25, h: 0.36, fontSize: 18, bold: true, color: C.background1, valign: "middle" });
+      t(s, learn[i][1], { x: M + 1.0, y: ry + 0.38, w: lw - 1.25, h: 0.55, fontSize: 14, color: "C9D3DB" });
     }
   }
 
   // ================= 14 Danke =================
   {
-    const s = slide("Titel", SEC[4], null, N(6, "Rest",
+    const s = slide("Titel", SEC[4], null, N(5, "Rest",
       "Restzeit für Fragen. Mögliche Rückfragen: Warum kein TLS? (DNS-Name nötig, bewusst auf Stufe 3 verschoben.) Warum Compose statt Kubernetes? (Die Plattform bietet keinen Kubernetes-Dienst; ein Host je Rolle reicht für Stufe 2.) Warum keine Pflicht-Reviewer für Prod? (Freigabe ist der geprüfte, gemergte PR plus „live“ im Code; nachvollziehbar und testbar.) Warum liegt die Verfügbarkeit unter Ziel? (eigene Tests auf Prod; Messwert berichtet, Messfehler behoben.) Wie kommt Stufe 1 zurück? (VM aus dem Template team02-game-01-park-20261212, RUNBOOK.) Wo sind die Nachweise? (cloud-project/stufe2/evidence, jede ID auf den Folien.)"));
     t(s, "Danke! Fragen?", { x: 0.6, y: 2.9, w: 8.5, h: 1.0, fontSize: 44, bold: true, color: C.background1, fontFace: THEME.head, valign: "middle" });
     t(s, "Bericht, Runbook und Nachweise: Branch cloud-project", { x: 0.6, y: 3.95, w: 8.5, h: 0.5, fontSize: 18, color: C.accent1 });
@@ -506,4 +683,6 @@ async function applyTheme(file) {
   await pres.writeFile({ fileName: OUT });
   await applyTheme(OUT);
   console.log("wrote", OUT);
+  console.log("Sprechzeit (130 Wörter/min):", Object.entries(SPEAK).map(([k, v]) => `S${k} ${v.toFixed(1)} min`).join(" · "), "· gesamt", Object.values(SPEAK).reduce((a, b) => a + b, 0).toFixed(1), "min");
+  if (MISSING.length) console.log("Screenshots fehlen:", MISSING.join(", "));
 })().catch((e) => { console.error(e); process.exit(1); });

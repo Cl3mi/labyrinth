@@ -28,7 +28,7 @@ Render to check it: `soffice --headless --convert-to pdf ../Praesentation_Stufe2
    |---|---|---|
    | R-05: a file under `prod/` | `anforderungen` "Storage (4)" → `erreicht: true`, `wie` without "offen"; `offen` last row | after the first nightly backup (03:xx) |
    | A-01 final | `zielwerte` Z8 `ergebnis` (drop "≈"), `erreicht`; `zielwerte_fussnote` | after 13.12. 20:00 (check UTC vs local in INDEX) |
-   | K-01 billed | `kosten.zeile`, `kosten.gemessen`; `anforderungen` "Kosten (11)" | once `quotaStatement` shows the days from 11.12. |
+   | K-01 billed | `kosten.nov` (Preise aus der Abrechnung; alle Summen der Kostenfolie werden daraus berechnet), `kosten.gemessen`; `anforderungen` "Kosten (11)" | once `quotaStatement` shows the days from 11.12. |
    | D-02, GD-01 | `anforderungen` "Dokumentation (10)" / "SRE-Grundlagen"; `offen` | when done |
 
 3. Set `stand` to the date, `npm run build`, render, look at slides 2, 4, 10 and 12.
