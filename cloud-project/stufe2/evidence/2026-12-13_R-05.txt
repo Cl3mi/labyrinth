@@ -1,0 +1,15 @@
+R-05: first nightly prod backup, 2026-12-13 (read-only)
+
+Checked 2026-12-13 08:18 UTC with praesentation/collect.sh and a Prometheus query on ops.
+
+  aws s3 ls s3://team02-backups/prod/ --endpoint-url https://s3.cloud.dibse.at
+    2026-12-13 03:01:38      13392 2026-12-13T0200Z.dump.age
+    (listing time is Europe/Vienna = 02:01:38 UTC)
+
+  labyrinth_backup_last_success_timestamp_seconds{env="prod",vm="db-prod"} = 1797127302
+    = 2026-12-13 02:01:42 UTC, 22631 s (6.3 h) old at the time of the query
+
+  ALERTS{alertname=~"BackupTooOld|BackupMissing"} -> [] (neither firing)
+
+Pass criterion (object present, BackupTooOld and BackupMissing silent): met.
+Negative control: the promtool cases (unchanged, see the alert tests).

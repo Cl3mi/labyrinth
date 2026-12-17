@@ -53,6 +53,11 @@ work needs the others.
 
 ## Where we are (12.12.2026, evening)
 
+**Start here for the meeting on 13.12.: `MEETING_2026-12-13.md`** (state, decisions,
+who does what). PR #76 is merged into `cloud-project` (18:54 UTC, squash); keep
+branch `stufe2` for its history. The first deploy from `cloud-project` waits for
+Romed's key on the VMs (`team_users.sh`, then re-run the failed jobs).
+
 | Part | Tasks | Status |
 |---|---|---|
 | Everything built and tested locally | 0–13 | done, reviewed, CI green (C-01) |
@@ -71,7 +76,9 @@ The cloud was verified **before** the merge (decision of Clemens, ruling R42 in
 one commit that let the deploy jobs run on it) was added to the environments,
 used for every deploy on 12.12., and then deleted together with its environment
 policies. Everything that runs in the cloud is the code on `stufe2`. Stage 1
-(`team02-game-01`) is untouched (I-05) and stays the fallback.
+(`team02-game-01`) stayed untouched (I-05) until go-live and was **parked on 12.12.
+evening** (PK-01): root snapshot + template kept, VM deleted, network/IP/firewall
+kept. That freed 4 GB RAM and 2 vCPU; RUNBOOK §13 brings it back in ~5 min.
 
 ## What to read
 
@@ -380,8 +387,9 @@ Already done, no owner action needed:
 
 ## Rules that stay
 
-- Never touch Stage 1 (`team02-game-01`, 172.16.20.14): the plan guard and the
-  Stage 1 snapshot around every apply prove it.
+- Never touch Stage 1's network and IP (`team02-net`, 172.16.20.14) or its parked
+  snapshot/template: the plan guard checks every apply. The VM itself is parked
+  (PK-01); `stage1_snapshot.sh` reports it as not found until RUNBOOK §13 restores it.
 - No secrets in git; the CI secret scan and push protection check it.
 - Player names are never stored; logs mask them before they leave the VM.
 - Only the ports in `DESIGN.md` §5.3 are open, only from the VPN.

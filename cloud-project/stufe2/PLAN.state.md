@@ -2,11 +2,11 @@
 
 Plan: `cloud-project/stufe2/PLAN.md` (spec: `DESIGN.md`, same folder). Handover
 guide for the team: `HANDOVER.md` (read that first; it is the entry point).
-Position (12.12., evening): Tasks 15–18 done in the cloud, verified before the merge
-(R42, branch `stufe2-verify`, deleted again with its environment policies). Prod live
-since 12.12. 15:50 UTC. Next: merge PR #76 (Thomas' OK + a teammate's approval), then
-D-01, R-05 (13.12. morning), A-01 (13.12. 20:00), the open checks in HANDOVER "Order
-of work", report QM review, submit Mon 14.12., presentation Thu 17.12.
+Position (12.12., 20:00): Tasks 15–18 done; PR #76 merged into `cloud-project` (18:54,
+squash 03f8cef). First `cloud-project` deploy stopped at the host audit (Romed's key
+in the repo, not yet on the VMs). Next: `team_users.sh`, re-run the failed jobs, D-01,
+R-05 (13.12. morning), A-01 (13.12. 20:00), the decisions and actions in
+`MEETING_2026-12-13.md`, report (submit Mon 14.12.), presentation (Thu 17.12.).
 
 ## Completed task IDs
 - 0–18 (Task 17 except S-03 and D-01; R-06 cut)

@@ -1,0 +1,34 @@
+PK-01: Stage 1 parked (cutover, DESIGN D2), 2026-12-12
+
+Why: a stopped VM still counts against the project's 12 GB RAM and still costs
+(platform docs "Limits je Team", "Kosten"); only a deleted VM frees both. Decision
+of the team (Clemens, 12.12. evening): keep Stage 1 restorable as snapshot and
+template, delete the VM. Stage 2 prod untouched; A-01 window not affected.
+
+Baseline (read-only): evidence/2026-12-12_I-05-before-park.json
+  team02-game-01 4914418f-… Running, s2.2c4g, 10.1.0.158 in team02-net;
+  firewall 22 and 8082-8091 from 10.98.0.0/16; port forwards 22 and 8082-8091.
+  Project: RAM 12288 / 12288 MB, vCPU 8 / 12, VMs 5, snapshots 7 / 20, templates 0.
+
+21:01:27 UTC  stop virtualmachine 4914418f-…            -> Stopped (21:01:33)
+21:01:33 UTC  create snapshot volumeid=627d88fe-… (ROOT-206, 20 GB)
+              -> 3583b27e-1d68-4ba0-a49b-39ce51e5c23e team02-game-01-root-park-20261212
+                 BackedUp, 9244508160 bytes (21:01:58)
+21:02:03 UTC  create template snapshotid=3583b27e-… ostype e12d350a-… (Ubuntu 24.04)
+              -> d9a38281-9bad-4e7a-b196-66af3651559d team02-game-01-park-20261212
+                 Processing ... ready "Download Complete", 21474836480 bytes (checked 22:02 UTC)
+              (cmk's own wait gave up after 600 s with empty output; the job kept running
+               and the template was polled until ready)
+22:02:58 UTC  destroy virtualmachine 4914418f-… expunge=true -> done 22:03:08
+
+After:
+  VM 4914418f-…: not listed any more.
+  Project: RAM 8192 / 12288 MB, vCPU 6 / 12, VMs 4 / 7, snapshots 8, templates 1, volumes 7.
+  team02-net: Allocated (kept). IP 172.16.20.14: kept.
+  Firewall on 172.16.20.14: 22 and 8082-8091 from 10.98.0.0/16, Active (unchanged).
+  Port forwards on 172.16.20.14: 0 (removed with the VM; RUNBOOK §13 recreates them).
+
+Result: PASS. Snapshot BackedUp and template ready before the destroy; RAM in use
+-4096 MB, vCPU -2, VMs -1; network, IP and firewall rules unchanged.
+Note: stage1_snapshot.sh (I-05) now reports "Stage 1 VM not found" by design;
+I-05 applies again only after Stage 1 is restored (RUNBOOK §13).
